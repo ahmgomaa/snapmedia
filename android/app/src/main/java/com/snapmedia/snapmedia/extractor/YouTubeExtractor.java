@@ -242,8 +242,8 @@ public class YouTubeExtractor implements SiteExtractor {
         if (hasCipher(streaming) || hasN(streaming)) {
             js = playerScript(json);
         }
-        collect(result, streaming.optJSONArray("formats"), js, client);
-        collect(result, streaming.optJSONArray("adaptiveFormats"), js, client);
+        collect(result, streaming.optJSONArray("formats"), js, client, false);
+        collect(result, streaming.optJSONArray("adaptiveFormats"), js, client, true);
         return result;
     }
 
@@ -297,7 +297,18 @@ public class YouTubeExtractor implements SiteExtractor {
         return false;
     }
 
-    private void collect(VideoResult result, JSONArray formats, YouTubeJs js, Client client) {
+    /**
+     * Turns one format array into picker choices.
+     *
+     * {@code adaptive} matters: entries in {@code adaptiveFormats} are single-track streams, so a
+     * video entry there has no audio at all. Those are labelled "(video only, no sound)" and the
+     * matching audio track is offered as its own choice, because this layer cannot mux: a muxed
+     * choice would need SiteFormat to carry a second URL and the download path to run ffmpeg or
+     * MediaMuxer, neither of which is in this extractor. Entries in {@code formats} are muxed by
+     * YouTube and are labelled normally.
+     */
+    private void collect(VideoResult result, JSONArray formats, YouTubeJs js, Client client,
+                         boolean adaptive) {
         if (formats == null) {
             return;
         }
@@ -330,8 +341,14 @@ public class YouTubeExtractor implements SiteExtractor {
             int bitrate = entry.optInt("averageBitrate", entry.optInt("bitrate", 0)) / 1000;
             long size = entry.optLong("contentLength", 0L);
             String quality = entry.optString("qualityLabel", "");
+            boolean videoOnly = adaptive && !audio
+                    && !entry.has("audioQuality") && !entry.has("audioSampleRate");
             if (quality.length() == 0) {
                 quality = audio ? entry.optString("audioQuality", "audio") : "video";
+            }
+            if (videoOnly) {
+                // A silent file must never look like a normal video download.
+                quality = quality + " (video only, no sound)";
             }
             SiteFormat format = new SiteFormat(link, container, mime,
                     audio ? SiteFormat.AUDIO : SiteFormat.VIDEO, width, height, size, bitrate, quality);
