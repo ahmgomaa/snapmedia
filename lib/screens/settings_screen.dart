@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../l10n/l10n.dart';
 import '../services/download_manager_service.dart';
 import '../services/settings_service.dart';
+import 'help_screen.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import '../widgets/text_isolation.dart';
@@ -230,6 +231,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   onTap: () => _showConcurrentDialog(settings),
                 ),
               ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          _sectionLabel(context, 'Help'),
+          Card(
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: theme.dividerColor.withValues(alpha: 0.14)),
+            ),
+            child: ListTile(
+              leading: Icon(
+                Icons.help_outline_rounded,
+                color: theme.colorScheme.primary,
+              ),
+              title: const Text('How to use SnapMedia'),
+              subtitle: const Text(
+                'What works, how to pick a format, and where files go',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const HelpScreen()),
+              ),
             ),
           ),
           const SizedBox(height: 14),

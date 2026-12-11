@@ -34,3 +34,8 @@ flutter:
   # Generates lib/l10n/app_localizations.dart from the ARB files in lib/l10n.
   generate: true
   uses-material-design: true
+
+  # The help text is real content, not code: it ships as a document so it can be
+  # edited and reviewed as text, and lib/screens/help_screen.dart renders it.
+  assets:
+    - docs/help-en.md
