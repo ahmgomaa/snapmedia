@@ -89,7 +89,8 @@ public class ExtractorService extends Service {
         String label = TextUtils.isEmpty(title) ? getString(R.string.app_name) : title;
         startInForeground(label);
 
-        final long historyId = ExtractorHistory.add(this, "ex_" + System.currentTimeMillis(), title, page, url, mime, "downloading");
+        final String downloadId = "ex_" + System.currentTimeMillis();
+        ExtractorHistory.add(this, downloadId, title, page, url, mime, "downloading");
         final String base = baseName(title);
 
         new Thread(new Runnable() {
@@ -131,10 +132,10 @@ public class ExtractorService extends Service {
                 }
 
                 if (failure.length() == 0) {
-                    ExtractorHistory.finish(ExtractorService.this, String.valueOf(historyId), published, 0L, "done");
+                    ExtractorHistory.finish(ExtractorService.this, downloadId, published, 0L, "done");
                     notifyDone(label);
                 } else {
-                    ExtractorHistory.finish(ExtractorService.this, String.valueOf(historyId), "", 0L, "failed");
+                    ExtractorHistory.finish(ExtractorService.this, downloadId, "", 0L, "failed");
                     notifyFailed(label, failure);
                 }
                 stopSelf();
