@@ -1,5 +1,6 @@
 package com.snapmedia.snapmedia.extractor;
 
+import com.snapmedia.snapmedia.extractor.youtube.HlsMaster;
 import com.snapmedia.snapmedia.extractor.youtube.YouTubePoTokens;
 
 import org.json.JSONArray;
@@ -78,6 +79,12 @@ public class YouTubeExtractor implements SiteExtractor {
                     client.put("deviceMake", "Oculus");
                     client.put("deviceModel", "Quest 3");
                     break;
+                case "VISIONOS":
+                    client.put("deviceMake", "Apple");
+                    client.put("deviceModel", "RealityDevice17,1");
+                    client.put("osName", "visionOS");
+                    client.put("osVersion", "26.5.23O471");
+                    break;
                 default:
                     break;
             }
@@ -117,6 +124,19 @@ public class YouTubeExtractor implements SiteExtractor {
             new Client("ANDROID_VR", "1.62.27", YouTubeClientKeys.ANDROID, "28", VR_UA, false),
     };
 
+    /**
+     * The Apple clients answer with an HLS manifest instead of file URLs. That manifest needs no
+     * proof-of-origin token and no JavaScript challenge, which is why it is asked for first: it is
+     * the one path that reaches full resolution without either.
+     */
+    private static final String VISION_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) "
+            + "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15";
+
+    private static final Client[] HLS_CLIENTS = new Client[]{
+            new Client("VISIONOS", "1.02", YouTubeClientKeys.WEB, "101", VISION_UA, false),
+            new Client("IOS", "20.10.4", YouTubeClientKeys.ANDROID, "5", IOS_UA, false),
+    };
+
     /** Clients that only answer with a proof-of-origin token. */
     private static final Client[] WITH_TOKEN = new Client[]{
             new Client("WEB", "2.20261209.09.00", YouTubeClientKeys.WEB, "1", null, true),
@@ -147,6 +167,22 @@ public class YouTubeExtractor implements SiteExtractor {
         }
         List<String> attempts = new ArrayList<>();
         String lastReason = "";
+
+        for (Client client : HLS_CLIENTS) {
+            try {
+                VideoResult result = viaHls(client, id);
+                if (result != null && !result.isEmpty()) {
+                    result.logLine = "youtube: " + result.formats.size() + " HLS renditions via client "
+                            + client.name + " " + client.version
+                            + (attempts.isEmpty() ? "" : " [" + join(attempts) + "]");
+                    return result;
+                }
+                attempts.add(client.name + " no manifest");
+            } catch (Exception e) {
+                lastReason = message(e);
+                attempts.add(client.name + " " + shorten(lastReason));
+            }
+        }
 
         for (Client client : TOKENLESS) {
             try {
@@ -245,6 +281,84 @@ public class YouTubeExtractor implements SiteExtractor {
         collect(result, streaming.optJSONArray("formats"), js, client, false);
         collect(result, streaming.optJSONArray("adaptiveFormats"), js, client, true);
         pairAudio(result);
+        return result;
+    }
+
+    /**
+     * Asks an Apple client and turns its HLS manifest into one row per rendition.
+     *
+     * Every row points at the same master playlist, suffixed so the app recognises it as HLS; the
+     * height on the row is what the segment downloader uses to pick the variant, and the variant's
+     * separate audio rendition is followed by the same downloader. Nothing is downloaded here.
+     */
+    private VideoResult viaHls(Client client, String id) throws Exception {
+        String visitor = PoTokenStore.visitorData();
+        JSONObject body = new JSONObject();
+        body.put("context", client.context(visitor));
+        body.put("videoId", id);
+        body.put("contentCheckOk", true);
+        body.put("racyCheckOk", true);
+
+        String response = Http.post(PLAYER + "?key=" + client.key + "&prettyPrint=false",
+                body.toString(), client.headers(visitor));
+        JSONObject json = new JSONObject(response);
+
+        JSONObject responseContext = json.optJSONObject("responseContext");
+        if (responseContext != null) {
+            String visitorData = responseContext.optString("visitorData", "");
+            if (visitorData.length() > 0) {
+                PoTokenStore.setVisitorData(visitorData);
+            }
+        }
+
+        JSONObject status = json.optJSONObject("playabilityStatus");
+        String state = status == null ? "" : status.optString("status", "");
+        if (!"OK".equals(state)) {
+            String reason = status == null ? "no playability status" : status.optString("reason", state);
+            throw new IllegalStateException(reason.length() == 0 ? state : reason);
+        }
+
+        JSONObject streaming = json.optJSONObject("streamingData");
+        String manifest = streaming == null ? "" : streaming.optString("hlsManifestUrl", "");
+        if (manifest.length() == 0) {
+            throw new IllegalStateException("no HLS manifest");
+        }
+
+        // The manifest URL has no .m3u8 suffix, and the app tells an HLS task by that suffix, so
+        // the master is asked for at its own path with one appended. YouTube answers it as the same
+        // master (verified against the live endpoint), and the downloader parses it as a master.
+        String masterUrl = manifest.endsWith(".m3u8") ? manifest : manifest + "/index.m3u8";
+        Map<String, String> headers = new HashMap<>();
+        headers.put("User-Agent", client.userAgent == null ? Http.DESKTOP_UA : client.userAgent);
+        headers.put("Referer", "https://www.youtube.com/");
+        String playlist = Http.get(masterUrl, headers);
+        List<HlsMaster.Variant> variants = HlsMaster.variants(playlist);
+        if (variants.isEmpty()) {
+            throw new IllegalStateException("empty HLS ladder");
+        }
+
+        VideoResult result = new VideoResult();
+        result.site = name();
+        JSONObject details = json.optJSONObject("videoDetails");
+        if (details != null) {
+            result.title = details.optString("title", "");
+            result.author = details.optString("author", "");
+            result.durationSeconds = details.optInt("lengthSeconds", 0);
+            JSONObject thumbs = details.optJSONObject("thumbnail");
+            JSONArray list = thumbs == null ? null : thumbs.optJSONArray("thumbnails");
+            if (list != null && list.length() > 0) {
+                result.thumbnailUrl = list.optJSONObject(list.length() - 1).optString("url", "");
+            }
+        }
+        for (HlsMaster.Variant variant : variants) {
+            SiteFormat format = new SiteFormat(masterUrl, "mp4", "video/mp4", SiteFormat.VIDEO,
+                    variant.width, variant.height, 0L, variant.bandwidthKbps, variant.label());
+            format.withAudio(true)
+                    .withHeader("User-Agent",
+                            client.userAgent == null ? Http.DESKTOP_UA : client.userAgent)
+                    .withHeader("Referer", "https://www.youtube.com/");
+            result.formats.add(format);
+        }
         return result;
     }
 
