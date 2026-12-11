@@ -21,6 +21,12 @@
     <string name="download_error_bad_url">That link is not a valid address.</string>
     <string name="download_error_no_folder">Could not create a folder for the download.</string>
 
+    <!-- Streams (HLS). -->
+    <string name="download_error_stream_manifest">The stream playlist could not be read (%1$s).</string>
+    <string name="download_error_stream_empty">The stream playlist has no segments to download.</string>
+    <string name="download_error_stream_live">This is a live stream, so there is no finished file to save. Wait for the recording to be published.</string>
+    <string name="download_state_segments">Downloading %1$d of %2$d parts</string>
+
     <!-- Muxing: a video-only stream joined with its audio-only partner. -->
     <string name="download_error_mux_codec">This quality is %1$s video with %2$s audio, which cannot be saved with sound in this build. Pick an MP4 (H.264 + AAC) quality.</string>
     <string name="download_error_mux_short">This quality cannot be saved with sound.</string>

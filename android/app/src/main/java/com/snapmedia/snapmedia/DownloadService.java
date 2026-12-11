@@ -348,9 +348,15 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         primary = task;
         acquireWakeLock();
         DownloadQueue.get(this).save();
-        Download engine = task.audio != null
-                ? new MuxDownload(this, task, this)
-                : new DownloadEngine(this, task, this);
+        Download engine;
+        if (task.audio != null) {
+            engine = new MuxDownload(this, task, this);
+        } else if (!android.text.TextUtils.isEmpty(task.manifestUrl)
+                || !task.segmentUrls.isEmpty()) {
+            engine = new SegmentDownload(this, task, this);
+        } else {
+            engine = new DownloadEngine(this, task, this);
+        }
         engines.put(task.id, engine);
         Thread thread = new Thread(engine::start, "snapmedia-transfer-" + engines.size());
         thread.setDaemon(true);

@@ -44,6 +44,16 @@ public final class DownloadTask {
      * when the format already carries sound.
      */
     public DownloadTask audio;
+    /** HLS playlist this task downloads segment by segment. Empty for a plain file. */
+    public String manifestUrl = "";
+    /** Resolved segment URLs, in order, kept in the queue so a resume needs no re-parse. */
+    public List<String> segmentUrls = new ArrayList<>();
+    /** fMP4 initialisation segment that has to be written before the first media segment. */
+    public String initUrl = "";
+    /** How many segments are already in the part file. */
+    public int segmentDone = 0;
+    /** Byte length of the part file when the current segment started, for a clean pause. */
+    public long segmentStartOffset = 0L;
     /** True when this task's file is an intermediate that must never be published on its own. */
     public boolean temporary = false;
     /** Runtime only: the muxer publishes the finished file, not the transfer. */
@@ -59,6 +69,8 @@ public final class DownloadTask {
     public String etag = "";
     public String lastModified = "";
     public int connections = 1;
+    /** Height the picker asked for, used to choose an HLS variant. */
+    public int height = 0;
 
     public List<SegmentPlan.Segment> segments = new ArrayList<>();
 
@@ -148,6 +160,15 @@ public final class DownloadTask {
         if (audio != null) {
             object.put("audio", audio.toJson());
         }
+        object.put("manifestUrl", manifestUrl);
+        JSONArray segmentArray = new JSONArray();
+        for (String segment : segmentUrls) {
+            segmentArray.put(segment);
+        }
+        object.put("segmentUrls", segmentArray);
+        object.put("initUrl", initUrl);
+        object.put("segmentDone", segmentDone);
+        object.put("segmentStartOffset", segmentStartOffset);
         object.put("temporary", temporary);
         object.put("pendingUri", pendingUri);
         object.put("savedPath", savedPath);
@@ -157,6 +178,7 @@ public final class DownloadTask {
         object.put("etag", etag);
         object.put("lastModified", lastModified);
         object.put("connections", connections);
+        object.put("height", height);
         JSONArray array = new JSONArray();
         for (SegmentPlan.Segment segment : segments) {
             JSONObject entry = new JSONObject();
@@ -200,6 +222,19 @@ public final class DownloadTask {
             task.audio = DownloadTask.fromJson(audioObject);
             task.audio.audio = null;
         }
+        task.manifestUrl = object.optString("manifestUrl", "");
+        JSONArray segmentArray = object.optJSONArray("segmentUrls");
+        if (segmentArray != null) {
+            for (int i = 0; i < segmentArray.length(); i++) {
+                String uri = segmentArray.optString(i, "");
+                if (uri.length() > 0) {
+                    task.segmentUrls.add(uri);
+                }
+            }
+        }
+        task.initUrl = object.optString("initUrl", "");
+        task.segmentDone = object.optInt("segmentDone", 0);
+        task.segmentStartOffset = object.optLong("segmentStartOffset", 0L);
         task.temporary = object.optBoolean("temporary", false);
         task.pendingUri = object.optString("pendingUri", "");
         task.savedPath = object.optString("savedPath", "");
@@ -209,6 +244,7 @@ public final class DownloadTask {
         task.etag = object.optString("etag", "");
         task.lastModified = object.optString("lastModified", "");
         task.connections = object.optInt("connections", 1);
+        task.height = object.optInt("height", 0);
         JSONArray array = object.optJSONArray("segments");
         if (array != null) {
             for (int i = 0; i < array.length(); i++) {

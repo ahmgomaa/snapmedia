@@ -64,7 +64,9 @@ public final class Downloads {
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
             return new Result("", app.getString(R.string.download_error_bad_url), null);
         }
-        if (item.isStream()) {
+        boolean hls = isHls(item);
+        if (item.isStream() && !hls) {
+            // DASH (.mpd) is not read yet: say so instead of saving a playlist file.
             return new Result("", app.getString(R.string.stream_not_supported), null);
         }
         if (item.extractor && TextUtils.isEmpty(item.formatSelector) && TextUtils.isEmpty(item.url)) {
@@ -113,6 +115,14 @@ public final class Downloads {
         }
 
         final DownloadTask task = newTask(resolved, fileName, partPath);
+        if (hls) {
+            task.manifestUrl = item.url;
+            task.extension = "ts";
+            task.mime = "video/mp2t";
+            task.fileName = NameAllocator.buildName(Downloader.titleWithQuality(item), "ts");
+            task.partPath = DownloadStorage.partPath(app, task.fileName, task.id);
+            task.height = item.height;
+        }
         if (item.hasAudioTrack()) {
             DownloadTask audio = new DownloadTask();
             audio.id = task.id + "_a";
@@ -146,6 +156,18 @@ public final class Downloads {
             }
         });
         return new Result(task.id, "", task);
+    }
+
+    private static boolean isHls(MediaItem item) {
+        if (item == null || TextUtils.isEmpty(item.url)) {
+            return false;
+        }
+        String path = item.url.toLowerCase(Locale.US);
+        int cut = path.indexOf('?');
+        if (cut >= 0) {
+            path = path.substring(0, cut);
+        }
+        return path.endsWith(".m3u8");
     }
 
     private static DownloadTask newTask(MediaItem item, String fileName, String partPath) {

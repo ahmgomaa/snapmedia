@@ -20,6 +20,10 @@ public final class DownloadError {
     public static final String FORBIDDEN = "forbidden";
     public static final String PUBLISH = "publish";
     /** The two streams cannot be joined by MediaMuxer (VP9/Opus/WebM). */
+    /** A stream playlist that could not be read, was empty, or is live. */
+    public static final String STREAM_MANIFEST = "stream_manifest";
+    public static final String STREAM_EMPTY = "stream_empty";
+    public static final String STREAM_LIVE = "stream_live";
     public static final String MUX_UNSUPPORTED = "mux_unsupported";
     public static final String MUX_FAILED = "mux_failed";
     public static final String CANCELED = "canceled";
@@ -58,6 +62,16 @@ public final class DownloadError {
         }
         if (PERMISSION.equals(code)) {
             return context.getString(R.string.download_error_permission);
+        }
+        if (STREAM_LIVE.equals(code)) {
+            return context.getString(R.string.download_error_stream_live);
+        }
+        if (STREAM_EMPTY.equals(code)) {
+            return context.getString(R.string.download_error_stream_empty);
+        }
+        if (STREAM_MANIFEST.equals(code)) {
+            return TextUtils.isEmpty(extra)
+                    ? context.getString(R.string.download_error_stream_manifest, "?") : extra;
         }
         if (MUX_UNSUPPORTED.equals(code) || MUX_FAILED.equals(code)) {
             return TextUtils.isEmpty(extra)
