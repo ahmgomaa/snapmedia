@@ -76,7 +76,9 @@ class SnapMediaApp extends StatelessWidget {
             // device language fall back to Arabic, so English stays first and
             // an Arabic phone still resolves to `ar`.
             localizationsDelegates: AppLocalizations.localizationsDelegates,
-            supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
+            // English only: an Arabic system language resolves to English
+            // rather than to an Arabic layout.
+            supportedLocales: const <Locale>[Locale('en')],
             home: const AppShell(),
           );
         },

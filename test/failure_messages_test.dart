@@ -88,65 +88,43 @@ void main() {
 
   group('One sentence per cause', () {
     late AppLocalizations english;
-    late AppLocalizations arabic;
 
     setUpAll(() async {
       english = await AppLocalizations.delegate.load(const Locale('en'));
-      arabic = await AppLocalizations.delegate.load(const Locale('ar'));
     });
 
-    test('every cause has its own English and Arabic sentence', () {
+    test('every cause has its own sentence', () {
       for (final cause in FailureCause.values) {
-        final en = failureMessage(english, cause);
-        final ar = failureMessage(arabic, cause);
-        expect(en.trim(), isNotEmpty, reason: '$cause en');
-        expect(ar.trim(), isNotEmpty, reason: '$cause ar');
-        expect(ar, isNot(en), reason: '$cause should be translated');
+        expect(
+          failureMessage(english, cause).trim(),
+          isNotEmpty,
+          reason: '$cause',
+        );
       }
 
       // Each cause reads differently from every other one.
-      final englishMessages = <String>{
+      final messages = <String>{
         for (final cause in FailureCause.values) failureMessage(english, cause),
       };
-      final arabicMessages = <String>{
-        for (final cause in FailureCause.values) failureMessage(arabic, cause),
-      };
-      expect(englishMessages, hasLength(FailureCause.values.length));
-      expect(arabicMessages, hasLength(FailureCause.values.length));
+      expect(messages, hasLength(FailureCause.values.length));
     });
 
     test('no message claims the site changed or that an update exists', () {
       // The app cannot know either, so it must not say them.
-      const forbidden = [
-        'update',
-        'changed',
-        'new version',
-        'تحديث',
-        'غيّر',
-        'اتغير',
-      ];
+      const forbidden = ['update', 'changed', 'new version'];
       for (final cause in FailureCause.values) {
-        for (final message in [
-          failureMessage(english, cause),
-          failureMessage(arabic, cause),
-        ]) {
-          final lower = message.toLowerCase();
-          for (final word in forbidden) {
-            expect(
-              lower.contains(word),
-              isFalse,
-              reason: '"$word" in: $message',
-            );
-          }
+        final message = failureMessage(english, cause).toLowerCase();
+        for (final word in forbidden) {
+          expect(
+            message.contains(word),
+            isFalse,
+            reason: '"$word" in: $message',
+          );
         }
       }
     });
 
     test('the expired-link copy tells the user to fetch a fresh link', () {
-      expect(
-        failureMessage(arabic, FailureCause.linkExpired),
-        contains('لينك'),
-      );
       expect(
         failureMessage(english, FailureCause.linkExpired).toLowerCase(),
         contains('fresh link'),

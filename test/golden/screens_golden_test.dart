@@ -13,13 +13,9 @@ import 'package:snapmedia/models/media_item.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
 import 'package:snapmedia/theme/app_theme.dart';
-import 'package:snapmedia/widgets/app_bottom_bar.dart';
 import 'package:snapmedia/widgets/download_task_card.dart';
 import 'package:snapmedia/widgets/format_picker_sheet.dart';
-import 'package:snapmedia/widgets/empty_state.dart';
-import 'package:snapmedia/widgets/section_header.dart';
 
-import '../test_fonts.dart';
 
 /// Screenshots of the shell, rendered by the real widget tree at phone size
 /// (1080x2400 at 2.625x, the Pixel-class baseline).
@@ -176,7 +172,7 @@ void main() {
         debugShowCheckedModeBanner: false,
         // The pieces below read their strings from the app's localizations.
         localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
+        supportedLocales: const <Locale>[Locale('en')],
         theme: AppTheme.darkTheme,
         home: Scaffold(
           body: Builder(
@@ -270,7 +266,7 @@ void main() {
         debugShowCheckedModeBanner: false,
         // The pieces below read their strings from the app's localizations.
         localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
+        supportedLocales: const <Locale>[Locale('en')],
         theme: AppTheme.darkTheme,
         home: Scaffold(
           appBar: AppBar(title: const Text('Download states')),
@@ -356,113 +352,6 @@ void main() {
       matchesGoldenFile('download_card_states_dark.png'),
     );
   });
-
-  testWidgets('components under Arabic, right to left', (tester) async {
-    tester.view.physicalSize = phone;
-    tester.view.devicePixelRatio = dpr;
-    addTearDown(tester.view.reset);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        debugShowCheckedModeBanner: false,
-        // The pieces below read their strings from the app's localizations.
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
-        theme: withArabicFallback(AppTheme.darkTheme),
-        // The app's own labels in that golden are Arabic too, not English.
-        locale: const Locale('ar'),
-        home: Directionality(
-          textDirection: TextDirection.rtl,
-          child: Scaffold(
-            body: ListView(
-              children: [
-                const SectionHeader(
-                  title: 'التنزيلات الجارية',
-                  subtitle: 'ملف واحد قيد التنزيل وملف جاهز للمشاهدة',
-                  icon: Icons.downloading_rounded,
-                  actionLabel: 'عرض الكل',
-                  onAction: _noop,
-                ),
-                DownloadTaskCard(
-                  task: DownloadTask(
-                    id: 'ar_task',
-                    mediaTitle: 'حلقة وثائقية عن المحيطات مدتها ساعة كاملة',
-                    thumbnailUrl: '',
-                    sourceName: 'أرشيف الإنترنت',
-                    formatLabel: 'جودة 1080p',
-                    container: 'mp4',
-                    isAudio: false,
-                    requiresAudioExtraction: false,
-                    url: 'https://example.invalid/ar.mp4',
-                    savePath: '/storage/emulated/0/Download/ar.mp4',
-                    status: DownloadStatus.downloading,
-                    downloadedBytes: 41200000,
-                    totalBytes: 61878609,
-                    speedBytesPerSec: 1800000,
-                    createdAt: DateTime.utc(2026, 12, 11, 9),
-                  ),
-                  onTogglePause: _noop,
-                  onCancel: _noop,
-                ),
-                const Padding(
-                  padding: EdgeInsets.all(AppTheme.gutter),
-                  child: EmptyState(
-                    compact: true,
-                    icon: Icons.download_rounded,
-                    title: 'لا يوجد تنزيل بعد',
-                    message:
-                        'الصق رابطًا من يوتيوب أو تيك توك لتبدأ التنزيل، وستجد الملفات في ملفاتي.',
-                    actionLabel: 'لصق رابط',
-                    onAction: _noop,
-                  ),
-                ),
-              ],
-            ),
-            bottomNavigationBar: AppBottomBar(
-              selectedIndex: 0,
-              onSelected: (_) {},
-              items: const [
-                AppBottomBarItem(
-                  icon: Icons.home_outlined,
-                  selectedIcon: Icons.home_rounded,
-                  label: 'الرئيسية',
-                ),
-                AppBottomBarItem(
-                  icon: Icons.link_rounded,
-                  selectedIcon: Icons.link_rounded,
-                  label: 'الرابط',
-                ),
-                AppBottomBarItem(
-                  icon: Icons.language_outlined,
-                  selectedIcon: Icons.language_rounded,
-                  label: 'المتصفح',
-                  badgeCount: 3,
-                  badgeLabel: 'ثلاثة عناصر',
-                ),
-                AppBottomBarItem(
-                  icon: Icons.folder_outlined,
-                  selectedIcon: Icons.folder_rounded,
-                  label: 'ملفاتي',
-                  badgeCount: 2,
-                  badgeLabel: 'تنزيلان',
-                ),
-                AppBottomBarItem(
-                  icon: Icons.person_outline_rounded,
-                  selectedIcon: Icons.person_rounded,
-                  label: 'أنا',
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('arabic_rtl_dark.png'),
-    );
-  }, skip: !arabicFontAvailable);
 }
 
 const _pickerItem = MediaItem(
@@ -508,45 +397,3 @@ const _pickerItem = MediaItem(
         ),
       ],
     );
-
-
-void _noop() {}
-
-/// Gives every text style an Arabic-capable fallback face so the Arabic golden
-/// shows real glyphs instead of missing-glyph boxes. Test-only: the app itself
-/// relies on the platform font, which already covers Arabic on device.
-ThemeData withArabicFallback(ThemeData base) {
-  const fallback = <String>['ArabicFallback'];
-  TextTheme withFallback(TextTheme theme) =>
-      theme.apply(fontFamilyFallback: fallback);
-
-  WidgetStateProperty<TextStyle?>? buttonText(
-    WidgetStateProperty<TextStyle?>? property,
-  ) {
-    if (property == null) return null;
-    return WidgetStateProperty.resolveWith((states) {
-      return property.resolve(states)?.copyWith(
-            fontFamilyFallback: fallback,
-          );
-    });
-  }
-
-  return base.copyWith(
-    textTheme: withFallback(base.textTheme),
-    chipTheme: base.chipTheme.copyWith(
-      labelStyle: base.chipTheme.labelStyle?.copyWith(
-        fontFamilyFallback: fallback,
-      ),
-    ),
-    filledButtonTheme: FilledButtonThemeData(
-      style: base.filledButtonTheme.style?.copyWith(
-        textStyle: buttonText(base.filledButtonTheme.style?.textStyle),
-      ),
-    ),
-    textButtonTheme: TextButtonThemeData(
-      style: base.textButtonTheme.style?.copyWith(
-        textStyle: buttonText(base.textButtonTheme.style?.textStyle),
-      ),
-    ),
-  );
-}

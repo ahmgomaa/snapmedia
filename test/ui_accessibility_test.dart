@@ -209,7 +209,7 @@ void main() {
         MaterialApp(
           // The card reads its strings from the app's localizations.
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
+          supportedLocales: const <Locale>[Locale('en')],
           theme: AppTheme.darkTheme,
           home: MediaQuery(
             data: MediaQueryData(
@@ -390,7 +390,7 @@ void main() {
         MaterialApp(
           // The card reads its strings from the app's localizations.
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
+          supportedLocales: const <Locale>[Locale('en')],
           theme: AppTheme.darkTheme,
           home: MediaQuery(
             data: const MediaQueryData(
