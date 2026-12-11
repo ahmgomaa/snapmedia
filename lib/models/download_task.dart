@@ -6,7 +6,6 @@ enum DownloadStatus {
   extractingAudio,
   completed,
   failed,
-  canceled,
 }
 
 class DownloadTask {
