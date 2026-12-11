@@ -215,6 +215,15 @@ public final class DownloadLogicTest {
         check(!HttpRange.acceptsRanges("none"), "accept-ranges: none");
         equal("bytes=100-", HttpRange.header(100, -1), "open-ended range header");
         equal("bytes=100-199", HttpRange.header(100, 199), "closed range header");
+
+        // Google's DASH media URLs carry their own byte range; a Range header breaks them.
+        check(HttpRange.hasFixedRange(
+                "https://rr3---sn-abc.googlevideo.com/videoplayback?expire=1&range=0-913841&sig=x"),
+                "a fixed range parameter is recognised");
+        check(HttpRange.hasFixedRange("https://host/v?itag=137&range=0-99"), "range in the middle");
+        check(!HttpRange.hasFixedRange("https://host/video.mp4"), "a plain URL has no fixed range");
+        check(!HttpRange.hasFixedRange("https://host/v?itag=137&signature=abc"),
+                "a URL without the parameter is left alone");
     }
 
     // ------------------------------------------------------------------ mux policy

@@ -417,7 +417,7 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
         if (!TextUtils.isEmpty(task.pageUrl) && !task.headers.containsKey("Referer")) {
             connection.setRequestProperty("Referer", task.pageUrl);
         }
-        if (range != null) {
+        if (range != null && !HttpRange.hasFixedRange(url)) {
             connection.setRequestProperty("Range", range);
         }
         openConnection = connection;

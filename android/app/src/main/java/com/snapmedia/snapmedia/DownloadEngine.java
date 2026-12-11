@@ -129,7 +129,14 @@ public final class DownloadEngine implements Download {
         }
 
         if (!task.probed) {
-            probe();
+            if (HttpRange.hasFixedRange(task.url)) {
+                // The URL is one fixed byte range: a probe with our own Range header would be
+                // refused. Ask for the whole thing and take what the server sends.
+                task.supportsRange = false;
+                task.probed = true;
+            } else {
+                probe();
+            }
             if (canceled) {
                 task.state = DownloadTask.STATE_CANCELED;
                 listener.onState(task);
@@ -715,7 +722,7 @@ public final class DownloadEngine implements Download {
                 conn.setRequestProperty("User-Agent", agent);
             }
         }
-        if (from >= 0) {
+        if (from >= 0 && !HttpRange.hasFixedRange(task.url)) {
             conn.setRequestProperty("Range", HttpRange.header(from, to));
         }
         if (!TextUtils.isEmpty(task.etag)) {
