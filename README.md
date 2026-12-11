@@ -1,11 +1,23 @@
 # SnapMedia
 
 An Android downloader and offline player for video links, built with Flutter. Paste a link or
-share one from another app, pick a real format the site reports, and the file lands in
-`Download/SnapMedia` with a player and a downloads list built in.
+share one from another app, pick a real format the site reports, and the file lands on the
+device with a player and a downloads list built in.
 
-Android only. There is no web target and no browser inside the app: links come in through the
-share sheet or the **Link** tab.
+Android only. There is no web target. Links come in three ways: the share sheet, the paste
+field on **Home** or the **Link** tab, and a **Browser** tab that opens a page in a WebView and
+lists the HTML5 video and audio it finds there.
+
+## Where files land
+
+- Downloads started in the app are written to the app's own private storage, not to the public
+  `Download` folder, and they are removed with the app.
+- Downloads started from the share sheet go through Android's `DownloadManager` and land in
+  `Download/SnapMedia`, where other apps can see them.
+- Files marked private are moved to a `.private_vault` folder that holds a `.nomedia` file, so
+  the gallery skips it. The 4-digit PIN gates the app's own view of that folder. The files are
+  not encrypted, and the PIN is a hash in shared preferences, so this is app-level privacy, not
+  disk encryption.
 
 ## What works today
 
@@ -43,11 +55,19 @@ the download service do not change.
 Every resolution writes a per-site log line (`tiktok: 5 formats from page JSON`,
 `youtube: ... via client ANDROID [...]`), which is what the Link screen shows under the title.
 
-Flutter talks to this layer over one method channel, `com.snapmedia.app/extractor`:
+Flutter talks to this layer over the method channel `com.snapmedia.app/extractor`:
 
-- `resolve` - link in, formats out
-- `status` - which extractors are compiled in
-- `download` - hand a resolved format to the Android download manager
+- `resolve` - link in, formats out. This is the only method the Flutter side calls.
+
+The same channel also answers `status`, `recentDownloads` and `openPicker`, which the native
+share picker (`ShareReceiverActivity`) uses; it drives the extractors without going through
+Flutter. The `com.snapmedia.app/extractor_progress` event channel next to it is wired up on
+both sides, but nothing sends progress events and nothing listens for them yet.
+
+Extracting an audio track is a second channel, `com.snapmedia.app/audio_extractor`, handled in
+`MainActivity.kt`. It copies the audio track of a downloaded video into an M4A file with
+`MediaExtractor` and `MediaMuxer`. The muxer writes MPEG-4, so it only works when the source
+audio is AAC or AMR; the Opus audio inside WebM files makes it fail.
 
 ## About the InnerTube keys
 
