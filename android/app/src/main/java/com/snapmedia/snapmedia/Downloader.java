@@ -22,8 +22,15 @@ public final class Downloader {
             return -1L;
         }
         if (item.extractor) {
-            // Extractor formats carry their own headers; the system manager handles them like any file.
-            item.extractor = false;
+            // An extractor item is a page plus a yt-dlp selector, not a file url: handing it to
+            // DownloadManager would save the HTML page as "<title>.mp4". Only the ytdlp flavor
+            // can run it; the native flavor never builds such items.
+            if (YtDlpEngine.isAvailable()) {
+                ExtractorService.start(context, item);
+                return -1L;
+            }
+            Toast.makeText(context, R.string.error_generic, Toast.LENGTH_LONG).show();
+            return -1L;
         }
         String lower = item.url.toLowerCase(Locale.US);
         if (lower.startsWith("blob:") || lower.startsWith("data:")) {

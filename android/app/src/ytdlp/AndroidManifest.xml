@@ -1,0 +1,10 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- yt-dlp downloads run in a foreground service. The declaration lives in this flavor's
+         manifest because the service class is only compiled into the ytdlp flavor. -->
+    <application>
+        <service
+            android:name=".ExtractorService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+    </application>
+</manifest>

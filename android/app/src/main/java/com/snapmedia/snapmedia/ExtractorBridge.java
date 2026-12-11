@@ -28,6 +28,11 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
     public ExtractorBridge(Context context) {
         this.context = context.getApplicationContext();
         com.snapmedia.snapmedia.extractor.PoTokenStore.attach(this.context);
+        // Native flavor: isAvailable() is false and nothing starts. ytdlp flavor: this is the
+        // call that used to be missing, which left the whole engine inert.
+        if (YtDlpEngine.isAvailable()) {
+            YtDlpEngine.initAsync(this.context);
+        }
     }
 
     @Override
