@@ -15,7 +15,7 @@
     <string name="error_unsupported">That site is not supported.</string>
     <string name="error_unavailable">That video is not available: removed, private, or blocked in your region.</string>
     <string name="error_generic">The extractor could not read that link.</string>
-    <string name="notification_channel">Downloads</string>
+    <string name="notification_channel">SnapMedia downloads</string>
     <string name="notification_channel_desc">Progress for downloads running in the background.</string>
     <string name="notification_downloading">Downloading</string>
     <string name="notification_done">Download finished. Saved in Download/SnapMedia.</string>
