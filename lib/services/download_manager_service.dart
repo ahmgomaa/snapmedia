@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -413,6 +414,66 @@ class DownloadManagerService extends ChangeNotifier {
         : task.savePath;
   }
 
+  /// What the user is told when a download fails.
+  ///
+  /// Never the exception: a status code or a Dio type is not a sentence a
+  /// person can act on. The raw error goes to the log, the card gets this.
+  static String _friendlyError(Object error) {
+    // A failure the app itself diagnosed (the audio extractor, for instance)
+    // already carries a sentence meant for a person.
+    if (error is PlatformException) {
+      final message = error.message;
+      if (message != null && message.trim().isNotEmpty) return message.trim();
+      return 'That file could not be converted to audio.';
+    }
+    if (error is DioException) {
+      final code = error.response?.statusCode;
+      if (code == 401 || code == 403) {
+        return 'The site refused this download. Open the page again and retry.';
+      }
+      if (code == 404 || code == 410) {
+        return 'That file is no longer on the site.';
+      }
+      if (code == 416) {
+        return 'The download could not be resumed, so it was restarted.';
+      }
+      if (code != null && code >= 500) {
+        return 'The site had a problem. Try again in a moment.';
+      }
+      switch (error.type) {
+        case DioExceptionType.connectionTimeout:
+        case DioExceptionType.sendTimeout:
+        case DioExceptionType.receiveTimeout:
+          return 'The connection timed out. Check your connection and retry.';
+        case DioExceptionType.connectionError:
+          return 'No connection to the site.';
+        case DioExceptionType.badCertificate:
+          return 'The site could not be verified.';
+        case DioExceptionType.cancel:
+          return 'The download was stopped.';
+        case DioExceptionType.badResponse:
+        case DioExceptionType.transformTimeout:
+        case DioExceptionType.unknown:
+          break;
+      }
+      return 'The download failed. Tap retry.';
+    }
+    return 'The download failed. Tap retry.';
+  }
+
+  /// Exposed for the test that pins the rule.
+  static bool hasFixedRangeForTesting(String url) => _hasFixedRange(url);
+
+  /// True when the URL already names the byte range it will serve.
+  static bool _hasFixedRange(String url) {
+    final query = Uri.tryParse(url)?.query ?? '';
+    if (query.isEmpty) return false;
+    for (final pair in query.split('&')) {
+      if (pair.split('=').first.toLowerCase() == 'range') return true;
+    }
+    return false;
+  }
+
   String _partFilePath(DownloadTask task) {
     return '${_tempVideoFilePath(task)}.part';
   }
@@ -451,7 +512,17 @@ class DownloadManagerService extends ChangeNotifier {
 
     RandomAccessFile? raf;
     try {
-      var existingBytes = await partFile.exists() ? await partFile.length() : 0;
+      // A YouTube video-only URL carries its byte range in the query string
+      // (&range=0-913841) and serves exactly that range. Asking for another
+      // one with a Range header earns a 403, so such a URL is always fetched
+      // whole from zero, never resumed.
+      final fixedRange = _hasFixedRange(task.url);
+      var existingBytes = fixedRange
+          ? 0
+          : (await partFile.exists() ? await partFile.length() : 0);
+      if (fixedRange && await partFile.exists()) {
+        await partFile.delete();
+      }
 
       final response = await _dio.get<ResponseBody>(
         task.url,
@@ -460,13 +531,14 @@ class DownloadManagerService extends ChangeNotifier {
           responseType: ResponseType.stream,
           headers: <String, dynamic>{
             ...task.headers,
-            if (existingBytes > 0) 'Range': 'bytes=$existingBytes-',
+            if (existingBytes > 0 && !fixedRange)
+              'Range': 'bytes=$existingBytes-',
           },
           validateStatus: (s) => s != null && (s == 200 || s == 206 || s == 416),
         ),
       );
 
-      if (response.statusCode == 416 && existingBytes > 0) {
+      if (response.statusCode == 416 && existingBytes > 0 && !fixedRange) {
         await partFile.delete();
         return await _retryFromZero(taskId, ownClaim);
       }
@@ -611,7 +683,7 @@ class DownloadManagerService extends ChangeNotifier {
           (t) => t.copyWith(
             status: DownloadStatus.failed,
             speedBytesPerSec: 0,
-            errorMessage: e.message ?? 'Network error during download',
+            errorMessage: _friendlyError(e),
           ),
         );
         await _saveTasks();
@@ -623,7 +695,7 @@ class DownloadManagerService extends ChangeNotifier {
         (t) => t.copyWith(
           status: DownloadStatus.failed,
           speedBytesPerSec: 0,
-          errorMessage: e.toString(),
+          errorMessage: _friendlyError(e),
         ),
       );
       await _saveTasks();
