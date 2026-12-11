@@ -107,7 +107,13 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
         if (task.segmentDone == 0 && file.length() > 0) {
             // A previous attempt died before it recorded anything: start clean.
             file.setLength(0);
+        } else if (file.length() < task.segmentStartOffset) {
+            // The part file lost bytes (or went away) while the queue still claims finished
+            // segments. Starting again is the only way to avoid publishing a file with a hole.
+            file.setLength(0);
+            task.segmentDone = 0;
         }
+        task.segmentStartOffset = file.length();
         task.state = DownloadTask.STATE_RUNNING;
         task.updatedAt = System.currentTimeMillis();
         listener.onState(task);
@@ -171,6 +177,22 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
         if (!playlist.ended) {
             throw new StreamException(DownloadError.STREAM_LIVE,
                     context.getString(R.string.download_error_stream_live));
+        }
+        if (playlist.encrypted) {
+            // The bytes would be ciphertext; a file that will not play is worse than a refusal.
+            throw new StreamException(DownloadError.STREAM_ENCRYPTED,
+                    context.getString(R.string.download_error_stream_encrypted));
+        }
+        if (playlist.byteRanges) {
+            // Several segments inside one object: appending whole objects would duplicate media.
+            throw new StreamException(DownloadError.STREAM_UNSUPPORTED,
+                    context.getString(R.string.download_error_stream_ranges));
+        }
+        if (!TextUtils.isEmpty(playlist.audioUri)) {
+            // The variant keeps its audio in a separate playlist; saving the video alone would be
+            // a silent download, which this app does not do.
+            throw new StreamException(DownloadError.STREAM_UNSUPPORTED,
+                    context.getString(R.string.download_error_stream_split_audio));
         }
         task.initUrl = playlist.initUri;
         task.segmentUrls.clear();

@@ -299,6 +299,15 @@ public final class DownloadLogicTest {
         check(segments.ended, "ENDLIST marks a finished stream");
         equal(7.5, segments.totalDuration(), "durations add up");
 
+        StreamPlaylist.Playlist encrypted = StreamPlaylist.parse(
+                "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXTINF:4.0,\nseg0.ts\n#EXT-X-ENDLIST\n",
+                "https://cdn.example/enc.m3u8");
+        check(encrypted.encrypted, "an AES-128 key is noticed");
+        check(!StreamPlaylist.parse("#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:4.0,\nseg0.ts\n#EXT-X-ENDLIST\n",
+                "https://cdn.example/x.m3u8").encrypted, "METHOD=NONE is not encryption");
+        check(StreamPlaylist.parse("#EXTM3U\n#EXTINF:4.0,\n#EXT-X-BYTERANGE:1000@0\nseg.ts\n#EXT-X-ENDLIST\n",
+                "https://cdn.example/r.m3u8").byteRanges, "byte-range segments are noticed");
+
         StreamPlaylist.Playlist live = StreamPlaylist.parse(
                 "#EXTM3U\n#EXTINF:4.0,\nseg0.ts\n", "https://cdn.example/live.m3u8");
         check(!live.ended, "a playlist without ENDLIST is live");

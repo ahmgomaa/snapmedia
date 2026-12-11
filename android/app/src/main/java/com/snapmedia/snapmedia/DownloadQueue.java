@@ -272,8 +272,10 @@ public final class DownloadQueue {
     }
 
     private static String readFile(File file) throws IOException {
-        if (file.length() > 8L * 1024L * 1024L) {
-            return "";
+        if (file.length() > 64L * 1024L * 1024L) {
+            // Refusing to read a large queue silently threw away every pending download; the file
+            // only gets this big if something else went wrong.
+            Log.w(TAG, "queue file is " + file.length() + " bytes; loading it anyway");
         }
         try (FileInputStream in = new FileInputStream(file)) {
             byte[] buffer = new byte[(int) Math.max(16, file.length())];

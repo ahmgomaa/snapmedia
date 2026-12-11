@@ -25,6 +25,12 @@ public final class MuxDownload implements Download, DownloadEngine.Listener {
     private volatile DownloadEngine current;
     private volatile boolean paused;
     private volatile boolean canceled;
+    /** Per-stream completion, kept apart from the parent task's state. */
+    private volatile boolean videoFinished;
+    private volatile boolean audioFinished;
+    /** The streams' own byte totals, so the aggregate never overwrites them. */
+    private volatile long videoTotal;
+    private volatile long audioTotal;
 
     public MuxDownload(Context context, DownloadTask task, DownloadEngine.Listener listener) {
         this.context = context.getApplicationContext();
@@ -59,14 +65,27 @@ public final class MuxDownload implements Download, DownloadEngine.Listener {
     public void start() {
         try {
             task.deferPublish = true;
-            if (task.audio != null) {
-                task.audio.temporary = true;
-                task.audio.deferPublish = true;
-                if (task.audio.state != DownloadTask.STATE_DONE && !runTrack(task.audio)) {
-                    return;
-                }
+            DownloadTask videoTrack = task.video;
+            DownloadTask audioTrack = task.audio;
+            if (videoTrack == null || audioTrack == null) {
+                fail(DownloadError.MUX_FAILED,
+                        context.getString(R.string.download_error_mux_missing_audio));
+                return;
             }
-            if (task.state != DownloadTask.STATE_DONE && !runTrack(task)) {
+            videoTrack.temporary = true;
+            videoTrack.deferPublish = true;
+            audioTrack.temporary = true;
+            audioTrack.deferPublish = true;
+            if (videoTrack.state == DownloadTask.STATE_DONE) {
+                videoFinished = true;
+            }
+            if (audioTrack.state == DownloadTask.STATE_DONE) {
+                audioFinished = true;
+            }
+            if (!audioFinished && !runTrack(audioTrack, false)) {
+                return;
+            }
+            if (!videoFinished && !runTrack(videoTrack, true)) {
                 return;
             }
             if (canceled) {
@@ -83,32 +102,34 @@ public final class MuxDownload implements Download, DownloadEngine.Listener {
     }
 
     /** Runs one stream to the end. @return true when it finished, false when it stopped. */
-    private boolean runTrack(DownloadTask track) {
+    private boolean runTrack(DownloadTask track, boolean isVideo) {
         DownloadEngine engine = new DownloadEngine(context, track, this);
         current = engine;
         engine.start();
         current = null;
-        return track.state == DownloadTask.STATE_DONE;
+        return isVideo ? videoFinished : audioFinished;
     }
 
     private void mux() {
-        if (task.audio == null) {
+        DownloadTask videoTrack = task.video;
+        DownloadTask audioTrack = task.audio;
+        if (videoTrack == null || audioTrack == null) {
             fail(DownloadError.MUX_FAILED, context.getString(R.string.download_error_mux_missing_audio));
             return;
         }
-        int mode = MuxPolicy.modeFor(task.mime, task.extension,
-                task.audio.mime, task.audio.extension);
+        int mode = MuxPolicy.modeFor(videoTrack.mime, videoTrack.extension,
+                audioTrack.mime, audioTrack.extension);
         if (mode != MuxPolicy.MP4_MUXER) {
-            String videoCodec = MuxPolicy.codecLabel(task.mime, task.extension);
-            String audioCodec = MuxPolicy.codecLabel(task.audio.mime, task.audio.extension);
+            String videoCodec = MuxPolicy.codecLabel(videoTrack.mime, videoTrack.extension);
+            String audioCodec = MuxPolicy.codecLabel(audioTrack.mime, audioTrack.extension);
             cleanupParts();
             fail(DownloadError.MUX_UNSUPPORTED,
                     context.getString(R.string.download_error_mux_codec, videoCodec, audioCodec));
             return;
         }
 
-        File video = new File(task.partPath);
-        File audio = new File(task.audio.partPath);
+        File video = new File(videoTrack.partPath);
+        File audio = new File(audioTrack.partPath);
         if (!video.exists() || !audio.exists()) {
             fail(DownloadError.MUX_FAILED, context.getString(R.string.download_error_mux_missing_file));
             return;
@@ -123,6 +144,17 @@ public final class MuxDownload implements Download, DownloadEngine.Listener {
                 task.doneBytes = (task.totalBytes * percent) / 100L;
                 listener.onProgress(task, 0L, -1L);
             });
+            if (canceled) {
+                // The user cancelled while the mux ran; nothing should land in Downloads.
+                if (out.exists() && !out.delete()) {
+                    Log.w(TAG, "could not delete the muxed file after a cancel");
+                }
+                cleanupParts();
+                task.state = DownloadTask.STATE_CANCELED;
+                task.bytesPerSecond = 0;
+                listener.onState(task);
+                return;
+            }
             if (!Mp4Muxer.hasBothTracks(out)) {
                 // The whole point of this path is that no format is saved without sound.
                 if (out.exists() && !out.delete()) {
@@ -160,10 +192,13 @@ public final class MuxDownload implements Download, DownloadEngine.Listener {
     }
 
     private void cleanupParts() {
-        DownloadStorage.deletePart(task);
+        if (task.video != null) {
+            DownloadStorage.deletePart(task.video);
+        }
         if (task.audio != null) {
             DownloadStorage.deletePart(task.audio);
         }
+        DownloadStorage.deletePart(task);
     }
 
     private void fail(String code, String detail) {
@@ -183,62 +218,94 @@ public final class MuxDownload implements Download, DownloadEngine.Listener {
 
     @Override
     public void onProgress(DownloadTask track, long bytesPerSecond, long secondsLeft) {
+        noteTotals(track);
         aggregate();
         listener.onProgress(task, bytesPerSecond, secondsLeft);
     }
 
+    /** Remembers each stream's own size once, so the aggregate never feeds back into it. */
+    private void noteTotals(DownloadTask track) {
+        if (track == task.video && videoTotal <= 0 && track.totalBytes > 0) {
+            videoTotal = track.totalBytes;
+        } else if (track == task.audio && audioTotal <= 0 && track.totalBytes > 0) {
+            audioTotal = track.totalBytes;
+        }
+    }
+
     @Override
     public void onState(DownloadTask track) {
-        if (track == task) {
+        if (track == task.video) {
             if (track.state == DownloadTask.STATE_DONE) {
                 // The video stream is only half the download; the mux decides when it is done.
-                task.state = DownloadTask.STATE_RUNNING;
-                return;
-            }
-            if (track.state == DownloadTask.STATE_SAVING) {
-                return;
-            }
-            if (track.state == DownloadTask.STATE_RUNNING) {
+                videoFinished = true;
+                noteTotals(track);
+                aggregate();
                 listener.onState(task);
                 return;
             }
-            // Paused, canceled or failed: the whole job stops with the same reason.
-            listener.onState(task);
+            forwardStop(track);
             return;
         }
-        if (track.state == DownloadTask.STATE_DONE) {
+        if (track == task.audio) {
+            if (track.state == DownloadTask.STATE_DONE) {
+                audioFinished = true;
+                noteTotals(track);
+                aggregate();
+                return;
+            }
+            forwardStop(track);
             return;
         }
+        listener.onState(task);
+    }
+
+    /** A stream stopped for a reason the user should see on the task. */
+    private void forwardStop(DownloadTask track) {
         if (track.state == DownloadTask.STATE_RUNNING || track.state == DownloadTask.STATE_SAVING) {
             listener.onState(task);
             return;
         }
-        // The audio stream stopped: carry its state and message up to the task the user sees.
         task.state = track.state;
         task.errorCode = track.errorCode;
         task.errorMessage = track.errorMessage;
-        task.doneBytes = task.audio == null ? track.doneBytes : 0;
         aggregate();
         listener.onState(task);
     }
 
-    /** The user's progress bar covers both streams. */
+    /**
+     * The user's progress bar covers both streams. The per-stream totals live in their own tasks
+     * and are never written back into, so a resumed stream cannot size its file from an inflated
+     * number.
+     */
     private void aggregate() {
-        long videoDone = task.state == DownloadTask.STATE_DONE && task.audio == null
-                ? task.doneBytes : taskDone(task);
-        long audioDone = task.audio == null ? 0 : taskDone(task.audio);
-        long videoTotal = task.totalBytes;
-        long audioTotal = task.audio == null ? 0 : task.audio.totalBytes;
-        if (videoTotal > 0 && (task.audio == null || audioTotal > 0)) {
-            task.totalBytes = videoTotal + audioTotal;
+        long done = doneOf(task.video) + doneOf(task.audio);
+        long total = totalOf(task.video) + totalOf(task.audio);
+        if (total > 0) {
+            task.totalBytes = total;
         }
-        task.doneBytes = videoDone + audioDone;
+        task.doneBytes = done;
     }
 
-    private long taskDone(DownloadTask track) {
+    private long doneOf(DownloadTask track) {
+        if (track == null) {
+            return 0;
+        }
         if (track.totalBytes > 0 && track.state == DownloadTask.STATE_DONE) {
             return track.totalBytes;
         }
         return Math.max(0, track.doneBytes);
+    }
+
+    private long totalOf(DownloadTask track) {
+        if (track == null) {
+            return 0;
+        }
+        if (track == task.video && videoTotal > 0) {
+            return videoTotal;
+        }
+        if (track == task.audio && audioTotal > 0) {
+            return audioTotal;
+        }
+        return Math.max(0, track.totalBytes);
     }
 }

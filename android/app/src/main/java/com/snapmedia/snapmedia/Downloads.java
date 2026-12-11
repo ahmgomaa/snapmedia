@@ -124,6 +124,24 @@ public final class Downloads {
             task.height = item.height;
         }
         if (item.hasAudioTrack()) {
+            // The video stream gets its own task so the parent only ever carries the aggregate the
+            // user sees; a stream's own size must never be overwritten by the sum of both.
+            DownloadTask video = new DownloadTask();
+            video.id = task.id + "_v";
+            video.url = task.url;
+            video.pageUrl = task.pageUrl;
+            video.title = task.title;
+            video.mime = task.mime;
+            video.extension = task.extension;
+            video.headers = new java.util.LinkedHashMap<>(task.headers);
+            video.fileName = fileName;
+            video.partPath = partPath;
+            video.temporary = true;
+            video.createdAt = task.createdAt;
+            video.updatedAt = task.createdAt;
+            task.video = video;
+            task.partPath = "";
+
             DownloadTask audio = new DownloadTask();
             audio.id = task.id + "_a";
             audio.url = item.audioUrl;

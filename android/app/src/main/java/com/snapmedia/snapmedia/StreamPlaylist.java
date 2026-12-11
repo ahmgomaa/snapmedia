@@ -40,6 +40,10 @@ public final class StreamPlaylist {
         /** EXT-X-MEDIA audio rendition, when the master points at a separate audio track. */
         public String audioUri = "";
         public String audioCodecs = "";
+        /** EXT-X-KEY with a real method: the segments are ciphertext. */
+        public boolean encrypted;
+        /** EXT-X-BYTERANGE: several segments share one object. */
+        public boolean byteRanges;
 
         public boolean isEmpty() {
             return variants.isEmpty() && segments.isEmpty();
@@ -105,6 +109,18 @@ public final class StreamPlaylist {
                 if (uri != null) {
                     playlist.initUri = resolve(baseUrl, uri);
                 }
+                continue;
+            }
+            if (line.startsWith("#EXT-X-KEY")) {
+                String attributes = attributesOf(line);
+                String method = value(attributes, "METHOD");
+                if (method != null && !"NONE".equalsIgnoreCase(method)) {
+                    playlist.encrypted = true;
+                }
+                continue;
+            }
+            if (line.startsWith("#EXT-X-BYTERANGE")) {
+                playlist.byteRanges = true;
                 continue;
             }
             if (line.startsWith("#EXT-X-ENDLIST")) {

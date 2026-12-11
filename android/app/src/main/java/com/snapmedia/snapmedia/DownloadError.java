@@ -24,6 +24,8 @@ public final class DownloadError {
     public static final String STREAM_MANIFEST = "stream_manifest";
     public static final String STREAM_EMPTY = "stream_empty";
     public static final String STREAM_LIVE = "stream_live";
+    public static final String STREAM_ENCRYPTED = "stream_encrypted";
+    public static final String STREAM_UNSUPPORTED = "stream_unsupported";
     public static final String MUX_UNSUPPORTED = "mux_unsupported";
     public static final String MUX_FAILED = "mux_failed";
     public static final String CANCELED = "canceled";
@@ -62,6 +64,13 @@ public final class DownloadError {
         }
         if (PERMISSION.equals(code)) {
             return context.getString(R.string.download_error_permission);
+        }
+        if (STREAM_ENCRYPTED.equals(code)) {
+            return context.getString(R.string.download_error_stream_encrypted);
+        }
+        if (STREAM_UNSUPPORTED.equals(code)) {
+            return TextUtils.isEmpty(extra)
+                    ? context.getString(R.string.download_error_stream_ranges) : extra;
         }
         if (STREAM_LIVE.equals(code)) {
             return context.getString(R.string.download_error_stream_live);

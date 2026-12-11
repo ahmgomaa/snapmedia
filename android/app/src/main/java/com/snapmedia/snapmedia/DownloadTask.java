@@ -44,6 +44,11 @@ public final class DownloadTask {
      * when the format already carries sound.
      */
     public DownloadTask audio;
+    /**
+     * The video-only stream of a task that is being muxed. Kept separate from the task itself so
+     * the task's own totals are only ever the aggregate the user sees.
+     */
+    public DownloadTask video;
     /** HLS playlist this task downloads segment by segment. Empty for a plain file. */
     public String manifestUrl = "";
     /** Resolved segment URLs, in order, kept in the queue so a resume needs no re-parse. */
@@ -160,12 +165,19 @@ public final class DownloadTask {
         if (audio != null) {
             object.put("audio", audio.toJson());
         }
-        object.put("manifestUrl", manifestUrl);
-        JSONArray segmentArray = new JSONArray();
-        for (String segment : segmentUrls) {
-            segmentArray.put(segment);
+        if (video != null) {
+            object.put("video", video.toJson());
         }
-        object.put("segmentUrls", segmentArray);
+        object.put("manifestUrl", manifestUrl);
+        if (state != STATE_DONE && state != STATE_CANCELED) {
+            // A finished task needs no segment list, and keeping thousands of URLs is what makes
+            // the queue file grow past what the reader accepts.
+            JSONArray segmentArray = new JSONArray();
+            for (String segment : segmentUrls) {
+                segmentArray.put(segment);
+            }
+            object.put("segmentUrls", segmentArray);
+        }
         object.put("initUrl", initUrl);
         object.put("segmentDone", segmentDone);
         object.put("segmentStartOffset", segmentStartOffset);
@@ -217,6 +229,12 @@ public final class DownloadTask {
         task.totalBytes = object.optLong("totalBytes", -1L);
         task.doneBytes = object.optLong("doneBytes", 0L);
         task.partPath = object.optString("partPath", "");
+        JSONObject videoObject = object.optJSONObject("video");
+        if (videoObject != null) {
+            task.video = DownloadTask.fromJson(videoObject);
+            task.video.video = null;
+            task.video.audio = null;
+        }
         JSONObject audioObject = object.optJSONObject("audio");
         if (audioObject != null) {
             task.audio = DownloadTask.fromJson(audioObject);
