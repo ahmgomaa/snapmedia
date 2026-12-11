@@ -19,7 +19,13 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
-class MainActivity : FlutterActivity() {
+/**
+ * The app's activity. Open so the share target can extend it: ShareFlutterActivity
+ * needs exactly the same channels (extractor, download queue, playback) that
+ * this activity installs, and duplicating them would be the same drift the
+ * share picker was.
+ */
+open class MainActivity : FlutterActivity() {
     private val channelName = "com.snapmedia.app/audio_extractor"
     private val playbackChannelName = "com.snapmedia.app/playback"
     private val executor = Executors.newSingleThreadExecutor()
