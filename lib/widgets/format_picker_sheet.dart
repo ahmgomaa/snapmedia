@@ -56,9 +56,10 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final audioOptions =
-        _resolvedItem.formats.where((f) => f.isAudio).toList();
+        _resolvedItem.formats.where((f) => f.isAudio && !f.isImage).toList();
     final videoOptions =
-        _resolvedItem.formats.where((f) => !f.isAudio).toList();
+        _resolvedItem.formats.where((f) => !f.isAudio && !f.isImage).toList();
+    final imageOptions = _resolvedItem.formats.where((f) => f.isImage).toList();
 
     final selectedOption = _resolvedItem.formats
         .where((f) => f.id == _selectedFormatId)
@@ -128,7 +129,7 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                       child: Padding(
                         padding: EdgeInsets.all(24),
                         child: Text(
-                          'No directly downloadable MP4/MP3/WebM streams were found for this item.',
+                          'No downloadable video, audio or photo file was found for this item.',
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -157,6 +158,17 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                               ),
                               const SizedBox(height: 8),
                               _buildFormatGrid(videoOptions),
+                              const SizedBox(height: 18),
+                            ],
+                            if (imageOptions.isNotEmpty) ...[
+                              _sectionHeader(
+                                context,
+                                icon: Icons.image_rounded,
+                                title: 'Photos',
+                                accentColor: AppTheme.accentGold,
+                              ),
+                              const SizedBox(height: 8),
+                              _buildFormatGrid(imageOptions),
                               const SizedBox(height: 16),
                             ],
                           ],

@@ -17,6 +17,7 @@ class DownloadTask {
     required this.formatLabel,
     required this.container,
     required this.isAudio,
+    this.isImage = false,
     required this.requiresAudioExtraction,
     required this.url,
     required this.savePath,
@@ -36,6 +37,9 @@ class DownloadTask {
   final String formatLabel;
   final String container;
   final bool isAudio;
+
+  /// A downloaded photo: play means preview, and the file is an image.
+  final bool isImage;
   final bool requiresAudioExtraction;
   final String url;
   final String savePath;
@@ -65,6 +69,7 @@ class DownloadTask {
     String? formatLabel,
     String? container,
     bool? isAudio,
+    bool? isImage,
     bool? requiresAudioExtraction,
     String? url,
     String? savePath,
@@ -85,6 +90,7 @@ class DownloadTask {
       formatLabel: formatLabel ?? this.formatLabel,
       container: container ?? this.container,
       isAudio: isAudio ?? this.isAudio,
+      isImage: isImage ?? this.isImage,
       requiresAudioExtraction:
           requiresAudioExtraction ?? this.requiresAudioExtraction,
       url: url ?? this.url,
@@ -109,6 +115,7 @@ class DownloadTask {
       'formatLabel': formatLabel,
       'container': container,
       'isAudio': isAudio,
+      'isImage': isImage,
       'requiresAudioExtraction': requiresAudioExtraction,
       'url': url,
       'savePath': savePath,
@@ -136,6 +143,7 @@ class DownloadTask {
       formatLabel: json['formatLabel']?.toString() ?? 'MP4',
       container: json['container']?.toString() ?? 'mp4',
       isAudio: json['isAudio'] == true,
+      isImage: json['isImage'] == true,
       requiresAudioExtraction: json['requiresAudioExtraction'] == true,
       url: json['url']?.toString() ?? '',
       savePath: json['savePath']?.toString() ?? '',

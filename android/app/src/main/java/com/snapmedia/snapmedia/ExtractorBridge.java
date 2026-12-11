@@ -122,7 +122,10 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
                                 entry.put("quality", format.quality);
                                 entry.put("container", format.extension);
                                 entry.put("mime", format.mime);
-                                entry.put("kind", kindName(format.kind));
+                                // The Dart side decides audio/image/video from this
+                                // string alone, so an image must never arrive as
+                                // "video" and be offered as a playable stream.
+                                entry.put("kind", kindOf(format.kind));
                                 entry.put("height", format.height);
                                 entry.put("width", format.width);
                                 entry.put("sizeBytes", format.sizeBytes);
@@ -168,6 +171,17 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
             default:
                 result.notImplemented();
         }
+    }
+
+    /** The kind the Flutter side maps to its own format flags. */
+    private static String kindOf(int kind) {
+        if (kind == com.snapmedia.snapmedia.extractor.SiteFormat.AUDIO) {
+            return "audio";
+        }
+        if (kind == com.snapmedia.snapmedia.extractor.SiteFormat.IMAGE) {
+            return "image";
+        }
+        return "video";
     }
 
     @SuppressWarnings("unused")
