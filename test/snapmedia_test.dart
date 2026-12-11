@@ -1,10 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snapmedia/main.dart';
@@ -99,6 +99,8 @@ Map<String, dynamic> _taskJson({
     };
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('ExtractorSites', () {
     test('routes the sites whose pages never expose HTML5 media', () {
       expect(
@@ -494,6 +496,63 @@ void main() {
       expect(manager.completedTasks, hasLength(50));
       expect(manager.completedTasks.last.id, 'dl_59');
       expect(manager.completedTasks.first.id, 'dl_10');
+    });
+  });
+
+
+  group('Image posts', () {
+    test('an image format is mapped to an image, not a video', () {
+      final format = ExtractorFormat.fromMap({
+        'label': 'Photo',
+        'url': 'https://example.invalid/photo.jpg',
+        'container': 'jpg',
+        'kind': 'image',
+        'quality': '1080x1920',
+        'sizeBytes': 12345,
+        'headers': <String, String>{},
+      });
+
+      expect(format.isImage, isTrue);
+      expect(format.isAudio, isFalse);
+    });
+
+    test('an image download saves with an image extension', () async {
+      // path_provider has no platform implementation under flutter test.
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        (call) async => Directory.systemTemp.path,
+      );
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+          const MethodChannel('plugins.flutter.io/path_provider'),
+          null,
+        );
+      });
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final settings = SettingsService();
+      await settings.init(prefs);
+      final manager = DownloadManagerService(settingsService: settings);
+      await manager.init(prefs);
+
+      final task = await manager.enqueueDirect(
+        title: 'A photo post',
+        url: 'https://example.invalid/photo.jpg',
+        // The site calls it a video container; the kind says photo.
+        container: 'mp4',
+        isAudio: false,
+        isImage: true,
+        sizeBytes: 12345,
+        sourceName: 'example.test',
+        headers: const {},
+      );
+
+      expect(task.isImage, isTrue);
+      expect(task.container, 'jpg');
+      expect(task.savePath.endsWith('.jpg'), isTrue);
+      expect(task.formatLabel, 'photo');
     });
   });
 

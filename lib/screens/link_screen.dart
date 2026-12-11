@@ -76,6 +76,7 @@ class _LinkScreenState extends State<LinkScreen> {
         url: format.url,
         container: format.container,
         isAudio: format.isAudio,
+        isImage: format.isImage,
         sizeBytes: format.sizeBytes,
         sourceName: result.site.isEmpty ? 'Site' : result.site,
         headers: format.headers,

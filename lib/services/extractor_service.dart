@@ -8,6 +8,7 @@ class ExtractorFormat {
     required this.url,
     required this.container,
     required this.isAudio,
+    required this.isImage,
     required this.quality,
     required this.sizeBytes,
     required this.headers,
@@ -17,6 +18,7 @@ class ExtractorFormat {
   final String url;
   final String container;
   final bool isAudio;
+  final bool isImage;
   final String quality;
   final int sizeBytes;
   final Map<String, String> headers;
@@ -34,6 +36,7 @@ class ExtractorFormat {
       url: '${map['url'] ?? ''}',
       container: '${map['container'] ?? 'mp4'}',
       isAudio: '${map['kind'] ?? ''}' == 'audio',
+      isImage: '${map['kind'] ?? ''}' == 'image',
       quality: '${map['quality'] ?? ''}',
       sizeBytes: (map['sizeBytes'] as num?)?.toInt() ?? 0,
       headers: headers,
