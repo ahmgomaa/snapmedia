@@ -21,6 +21,8 @@ public final class DownloadError {
     public static final String PUBLISH = "publish";
     /** The two streams cannot be joined by MediaMuxer (VP9/Opus/WebM). */
     /** A stream playlist that could not be read, was empty, or is live. */
+    /** The transfer moved no bytes for long enough that something is wrong. */
+    public static final String STALL = "stalled";
     public static final String STREAM_MANIFEST = "stream_manifest";
     public static final String STREAM_EMPTY = "stream_empty";
     public static final String STREAM_LIVE = "stream_live";
@@ -83,6 +85,9 @@ public final class DownloadError {
         if (STREAM_UNSUPPORTED.equals(code)) {
             return TextUtils.isEmpty(extra)
                     ? context.getString(R.string.download_error_stream_ranges) : extra;
+        }
+        if (STALL.equals(code)) {
+            return context.getString(R.string.download_error_stalled);
         }
         if (STREAM_LIVE.equals(code)) {
             return context.getString(R.string.download_error_stream_live);
