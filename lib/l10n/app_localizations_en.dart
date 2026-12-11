@@ -700,4 +700,58 @@ class AppLocalizationsEn extends AppLocalizations {
   String removedFromLibraryMany(num count) {
     return 'Removed $count files from My Files. The ones in Downloads stay on your phone.';
   }
+
+  @override
+  String get playbackSpeed => 'Playback speed';
+
+  @override
+  String get speedNormal => 'Normal (1x)';
+
+  @override
+  String get queueTitle => 'Queue';
+
+  @override
+  String queueCount(String count) {
+    return '$count in queue';
+  }
+
+  @override
+  String get queueNowPlaying => 'Now playing';
+
+  @override
+  String get queueRemove => 'Remove from queue';
+
+  @override
+  String get queueEmpty => 'Nothing queued yet.';
+
+  @override
+  String upNext(String title) {
+    return 'Up next: $title';
+  }
+
+  @override
+  String stillDownloadingPercent(String percent) {
+    return 'Still downloading ($percent%). It plays when the download finishes.';
+  }
+
+  @override
+  String get stillDownloading =>
+      'Still downloading. It plays when the download finishes.';
+
+  @override
+  String get fileMissing =>
+      'The file is missing from this device. It may have been deleted or moved.';
+
+  @override
+  String get noFileForDownload => 'This download has no file on the device.';
+
+  @override
+  String get fileUnreadable => 'The file could not be opened.';
+
+  @override
+  String get downloadIncomplete =>
+      'This download did not finish. Resume it from My Files to play it.';
+
+  @override
+  String get playbackFailed => 'This file could not be played.';
 }

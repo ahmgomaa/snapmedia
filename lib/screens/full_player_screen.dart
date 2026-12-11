@@ -2,12 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
+
 import '../l10n/l10n.dart';
 import '../services/player_controller_service.dart';
 import '../theme/app_theme.dart';
-import '../utils/format_utils.dart';
-import '../widgets/audio_artwork_card.dart';
 import '../widgets/directional_icon.dart';
+import '../widgets/audio_artwork_card.dart';
+import '../widgets/playback_seek_bar.dart';
+import '../widgets/queue_sheet.dart';
+import '../widgets/text_isolation.dart';
 
 class FullPlayerScreen extends StatefulWidget {
   const FullPlayerScreen({super.key});
@@ -25,7 +28,8 @@ class FullPlayerScreen extends StatefulWidget {
 }
 
 class _FullPlayerScreenState extends State<FullPlayerScreen> {
-  static const List<double> _speeds = [0.75, 1.0, 1.25, 1.5, 2.0];
+  static const List<double> _speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0];
+
   bool _isLandscape = false;
 
   Future<void> _toggleOrientation() async {
@@ -55,10 +59,36 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
     Navigator.of(context).pop();
   }
 
+  /// Why the current file cannot play, in the reader's language. The player
+  /// reports the reason as a kind, so the wording lives here with the rest of
+  /// the text.
+  String _failureMessage(BuildContext context, PlayerControllerService player) {
+    final l10n = context.l10n;
+    switch (player.failure) {
+      case PlaybackFailure.stillDownloading:
+        final percent = player.downloadPercent;
+        return percent > 0
+            ? l10n.stillDownloadingPercent(isolateLtr('$percent'))
+            : l10n.stillDownloading;
+      case PlaybackFailure.downloadFailed:
+        return l10n.downloadIncomplete;
+      case PlaybackFailure.missingFile:
+        return l10n.fileMissing;
+      case PlaybackFailure.noFileForDownload:
+        return l10n.noFileForDownload;
+      case PlaybackFailure.fileUnreadable:
+        return l10n.fileUnreadable;
+      case PlaybackFailure.playerError:
+        return l10n.playbackFailed;
+      case PlaybackFailure.none:
+        return '';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final player = context.watch<PlayerControllerService>();
     final l10n = context.l10n;
+    final player = context.watch<PlayerControllerService>();
     final item = player.currentItem;
 
     if (item == null) {
@@ -75,10 +105,10 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
 
     final controller = player.controller;
     final initialized = controller != null && controller.value.isInitialized;
-    final duration = player.duration;
-    final position = player.position;
-    final maxMs = duration.inMilliseconds > 0 ? duration.inMilliseconds : 1;
-    final currentMs = position.inMilliseconds.clamp(0, maxMs);
+    final showVideo = !item.isAudio && initialized;
+    // With nothing playable there is nothing to transport either; the card in
+    // the middle carries the ways out (try again, next).
+    final canTransport = player.errorMessage == null;
 
     return PopScope(
       canPop: false,
@@ -118,6 +148,12 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
             ],
           ),
           actions: [
+            if (player.queue.length > 1)
+              IconButton(
+                tooltip: l10n.queueTitle,
+                onPressed: () => QueueSheet.show(context),
+                icon: const Icon(Icons.queue_music_rounded),
+              ),
             IconButton(
               tooltip: l10n.toggleRotation,
               onPressed: _toggleOrientation,
@@ -137,169 +173,195 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                   child: player.isLoading
                       ? const CircularProgressIndicator(color: AppTheme.primaryRed)
                       : player.errorMessage != null
-                          ? Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: Text(
-                                player.errorMessage!,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(color: Colors.white70),
-                              ),
+                          ? _PlaybackProblem(
+                              message: _failureMessage(context, player),
+                              canRetry: player.failure !=
+                                  PlaybackFailure.stillDownloading,
+                              onRetry: player.retry,
+                              canSkipNext: player.hasNext,
+                              onSkipNext: player.playNext,
                             )
-                          : (item.isAudio || !initialized)
-                              ? AudioArtworkCard(
-                                  thumbnailUrl: item.thumbnailUrl,
-                                  isPlaying: player.isPlaying,
-                                  title: item.title,
-                                )
-                              : AspectRatio(
+                          : showVideo
+                              ? AspectRatio(
                                   aspectRatio: controller.value.aspectRatio > 0
                                       ? controller.value.aspectRatio
                                       : 16 / 9,
                                   child: VideoPlayer(controller),
+                                )
+                              : AudioArtworkCard(
+                                  thumbnailUrl: item.thumbnailUrl,
+                                  isPlaying: player.isPlaying,
+                                  title: item.title,
                                 ),
                 ),
               ),
               Padding(
-                padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 20),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
                 child: Column(
                   children: [
-                    SliderTheme(
-                      data: SliderTheme.of(context).copyWith(
-                        activeTrackColor: AppTheme.primaryRed,
-                        inactiveTrackColor: Colors.white24,
-                        thumbColor: AppTheme.primaryRed,
-                        trackHeight: 3.5,
-                      ),
-                      child: Slider(
-                        value: currentMs.toDouble(),
-                        min: 0,
-                        max: maxMs.toDouble(),
-                        onChanged: initialized
-                            ? (v) => player.seekTo(
-                                  Duration(milliseconds: v.round()),
-                                )
-                            : null,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            FormatUtils.formatDurationFromDuration(position),
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
-                          ),
-                          Text(
-                            FormatUtils.formatDurationFromDuration(duration),
-                            style: const TextStyle(
-                              color: Colors.white70,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
+                    // Only this subtree rebuilds while the position moves.
+                    ValueListenableBuilder<Duration>(
+                      valueListenable: player.positionListenable,
+                      builder: (context, position, _) {
+                        return ValueListenableBuilder<Duration>(
+                          valueListenable: player.durationListenable,
+                          builder: (context, duration, _) {
+                            // The bar enables itself once the length is known,
+                            // which is the point where seeking means something.
+                            return PlaybackSeekBar(
+                              position: position,
+                              duration: duration,
+                              onSeek: player.seekTo,
+                            );
+                          },
+                        );
+                      },
                     ),
                     const SizedBox(height: 12),
-                    // Loop and speed sit on their own row: five transport
-                    // targets plus these two needed 342dp in a 328dp column at
-                    // 360dp wide, so they wrapped and squeezed the play button.
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
                         IconButton(
                           tooltip: l10n.loop,
-                          onPressed: player.toggleLoop,
+                          onPressed: canTransport ? player.toggleLoop : null,
                           icon: Icon(
                             Icons.repeat_rounded,
-                            color: player.isLooping
-                                ? AppTheme.accentGold
-                                : Colors.white54,
+                            color: !canTransport
+                                ? Colors.white24
+                                : player.isLooping
+                                    ? AppTheme.accentGold
+                                    : Colors.white54,
                           ),
                         ),
-                        TextButton(
-                          onPressed: () {
-                            final idx = _speeds.indexOf(player.playbackSpeed);
-                            final next = _speeds[(idx + 1) % _speeds.length];
-                            player.setPlaybackSpeed(next);
-                          },
-                          child: Text(
-                            '${player.playbackSpeed}x',
-                            style: const TextStyle(
-                              color: AppTheme.accentGold,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppTheme.space4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
                         IconButton(
                           tooltip: l10n.previous,
                           onPressed:
                               player.hasPrevious ? player.playPrevious : null,
-                          icon: const DirectionalIcon(
+                          icon: DirectionalIcon(
                             Icons.skip_previous_rounded,
-                            color: Colors.white,
+                            color: player.hasPrevious
+                                ? Colors.white
+                                : Colors.white24,
                             size: 30,
                           ),
                         ),
                         IconButton(
                           tooltip: l10n.rewind10s,
-                          onPressed: () =>
-                              player.seekRelative(const Duration(seconds: -10)),
-                          // Plain Icon on purpose: mirroring the glyph would
-                          // mirror the "10" inside it.
-                          icon: const Icon(
+                          onPressed: canTransport
+                              ? () => player.seekRelative(
+                                    const Duration(seconds: -10),
+                                  )
+                              : null,
+                          icon: DirectionalIcon(
                             Icons.replay_10_rounded,
-                            color: Colors.white,
+                            color:
+                                canTransport ? Colors.white : Colors.white24,
                             size: 30,
                           ),
                         ),
                         Container(
-                          decoration: const BoxDecoration(
-                            color: AppTheme.primaryRed,
+                          decoration: BoxDecoration(
+                            color: canTransport
+                                ? AppTheme.primaryRed
+                                : AppTheme.darkSurfaceVariant,
                             shape: BoxShape.circle,
                           ),
-                          child: IconButton(
-                            iconSize: 36,
-                            color: Colors.white,
-                            onPressed: player.togglePlayPause,
-                            icon: Icon(
-                              player.isPlaying
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
-                            ),
+                          child: ValueListenableBuilder<bool>(
+                            valueListenable: player.isPlayingListenable,
+                            builder: (context, isPlaying, _) {
+                              return IconButton(
+                                iconSize: 36,
+                                color: canTransport
+                                    ? Colors.white
+                                    : Colors.white38,
+                                tooltip: isPlaying ? l10n.pause : l10n.play,
+                                onPressed: canTransport
+                                    ? player.togglePlayPause
+                                    : null,
+                                icon: Icon(
+                                  isPlaying
+                                      ? Icons.pause_rounded
+                                      : Icons.play_arrow_rounded,
+                                ),
+                              );
+                            },
                           ),
                         ),
                         IconButton(
                           tooltip: l10n.forward10s,
-                          onPressed: () =>
-                              player.seekRelative(const Duration(seconds: 10)),
-                          // Plain Icon on purpose: see the rewind control.
-                          icon: const Icon(
+                          onPressed: canTransport
+                              ? () => player.seekRelative(
+                                    const Duration(seconds: 10),
+                                  )
+                              : null,
+                          icon: DirectionalIcon(
                             Icons.forward_10_rounded,
-                            color: Colors.white,
+                            color:
+                                canTransport ? Colors.white : Colors.white24,
                             size: 30,
                           ),
                         ),
                         IconButton(
                           tooltip: l10n.next,
                           onPressed: player.hasNext ? player.playNext : null,
-                          icon: const DirectionalIcon(
+                          icon: DirectionalIcon(
                             Icons.skip_next_rounded,
-                            color: Colors.white,
+                            color:
+                                player.hasNext ? Colors.white : Colors.white24,
                             size: 30,
+                          ),
+                        ),
+                        PopupMenuButton<double>(
+                          key: const Key('playback_speed_menu'),
+                          tooltip: l10n.playbackSpeed,
+                          initialValue: player.playbackSpeed,
+                          enabled: canTransport,
+                          onSelected: player.setPlaybackSpeed,
+                          itemBuilder: (_) => _speeds
+                              .map(
+                                (speed) => PopupMenuItem<double>(
+                                  value: speed,
+                                  child: Text(
+                                    speed == 1.0
+                                        ? l10n.speedNormal
+                                        : isolateLtr('${speed}x'),
+                                  ),
+                                ),
+                              )
+                              .toList(),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 10,
+                            ),
+                            child: Text(
+                              isolateLtr('${player.playbackSpeed}x'),
+                              style: TextStyle(
+                                color: canTransport
+                                    ? AppTheme.accentGold
+                                    : Colors.white38,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
                           ),
                         ),
                       ],
                     ),
+                    if (player.hasNext)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          l10n.upNext(
+                            player.queue[player.currentIndex + 1].title,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.white.withValues(alpha: 0.6),
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -311,3 +373,61 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
   }
 }
 
+class _PlaybackProblem extends StatelessWidget {
+  const _PlaybackProblem({
+    required this.message,
+    required this.canRetry,
+    required this.onRetry,
+    required this.canSkipNext,
+    required this.onSkipNext,
+  });
+
+  final String message;
+  final bool canRetry;
+  final Future<void> Function() onRetry;
+  final bool canSkipNext;
+  final Future<void> Function() onSkipNext;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(
+            Icons.error_outline_rounded,
+            size: 44,
+            color: AppTheme.accentGold,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (canRetry)
+                OutlinedButton.icon(
+                  onPressed: () => onRetry(),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: Text(l10n.tryAgain),
+                ),
+              if (canRetry && canSkipNext) const SizedBox(width: 12),
+              if (canSkipNext)
+                TextButton.icon(
+                  onPressed: () => onSkipNext(),
+                  icon: const DirectionalIcon(Icons.skip_next_rounded, size: 18),
+                  label: Text(l10n.next),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

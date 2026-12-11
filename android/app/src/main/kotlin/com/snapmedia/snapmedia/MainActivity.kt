@@ -1,9 +1,12 @@
 package com.snapmedia.snapmedia
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
@@ -16,8 +19,12 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.snapmedia.app/audio_extractor"
+    private val playbackChannelName = "com.snapmedia.app/playback"
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val notificationPermissionRequest = 4801
+    private var pendingPermissionResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -30,6 +37,7 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler(extractor)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, ExtractorBridge.EVENTS)
             .setStreamHandler(extractor)
+        setUpPlaybackChannel(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 if (call.method == "extractAudio") {
@@ -48,7 +56,87 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    /// Media notification for background audio. Dart owns the player and asks
+    /// for the notification; presses on it come back the other way.
+    private fun setUpPlaybackChannel(flutterEngine: FlutterEngine) {
+        val channel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            playbackChannelName
+        )
+        PlaybackService.commandSink = { method, arguments ->
+            channel.invokeMethod(method, arguments)
+        }
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "show" -> {
+                    PlaybackService.show(
+                        context = this,
+                        title = call.argument<String>("title") ?: "",
+                        subtitle = call.argument<String>("subtitle") ?: "",
+                        isPlaying = call.argument<Boolean>("isPlaying") ?: false,
+                        positionMs = (call.argument<Number>("positionMs") ?: 0).toLong(),
+                        durationMs = (call.argument<Number>("durationMs") ?: 0).toLong(),
+                        canSkipNext = call.argument<Boolean>("canSkipNext") ?: false,
+                        canSkipPrevious = call.argument<Boolean>("canSkipPrevious") ?: false,
+                    )
+                    result.success(null)
+                }
+                "hide" -> {
+                    PlaybackService.hide(this)
+                    result.success(null)
+                }
+                "requestNotificationPermission" -> requestNotificationPermission(result)
+                else -> result.notImplemented()
+            }
+        }
+    }
+
+    /// The media notification is a foreground service notification, which
+    /// Android 13 and later also hide until POST_NOTIFICATIONS is granted.
+    private fun requestNotificationPermission(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            result.success(true)
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success(true)
+            return
+        }
+        if (pendingPermissionResult != null) {
+            // A dialog is already up; the answer to that one covers both.
+            result.success(false)
+            return
+        }
+        pendingPermissionResult = result
+        requestPermissions(
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            notificationPermissionRequest
+        )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != notificationPermissionRequest) return
+        val pending = pendingPermissionResult ?: return
+        pendingPermissionResult = null
+        val granted = grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED
+        pending.success(granted)
+    }
+
     override fun onDestroy() {
+        // The engine is going away, so nothing is left to press the notification
+        // for. Drop the notification with it rather than leave it stranded.
+        PlaybackService.commandSink = null
+        if (isFinishing) {
+            PlaybackService.hide(applicationContext)
+        }
         // Let a running extraction finish writing, then retire the worker.
         executor.shutdown()
         super.onDestroy()
