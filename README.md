@@ -1,90 +1,197 @@
 # SnapMedia
 
-An Android downloader and offline player for video links, built with Flutter. Paste a link or
-share one from another app, pick a real format the site reports, and the file lands on the
-device with a player and a downloads list built in.
+An Android app that saves video and audio from a link to the device and plays it back offline.
+Flutter for the interface, Java and Kotlin for the parts that touch the network, the filesystem
+and the media frameworks.
 
-Android only. There is no web target. Links come in three ways: the share sheet, the paste
-field on **Home** or the **Link** tab, and a **Browser** tab that opens a page in a WebView and
-lists the HTML5 video and audio it finds there.
+There are four ways to get a link in: the Android share sheet, the paste field on **Home**, the
+**Link** tab, and the built-in **Browser**. There is one pipeline out: resolve the link to the
+formats the site itself reports, show those formats with their real sizes, download the one you
+pick, then play it without a connection.
 
-On the four sites the extractors handle (YouTube, TikTok, X, Facebook) the Browser tab does not
-scan the page at all: those pages play through MSE and never expose an HTML5 source, so the tab
-matches the host and hands the URL to the same extractor the Link tab uses.
-
-## Where files land
-
-- Downloads started in the app are written to the app's own private storage, not to the public
-  `Download` folder, and they are removed with the app.
-- Downloads started from the share sheet go through Android's `DownloadManager` and land in
-  `Download/SnapMedia`, where other apps can see them.
-- Every download goes to the same folder, with no lock and no hidden area. The file list in
-  **My Files** is the only index of what has been downloaded.
+Android only, `minSdk` 24. No web target, no iOS target.
 
 ## What works today
 
-Read this as what has actually been run and seen, not as what the code intends.
+Read this as what the code does and what has actually been exercised, not as a roadmap. There is
+no phone or emulator in the environment this was written in, so nothing here has been run on a
+device. Every claim below is either a property of the code or a check made with a plain HTTP
+request from a Linux machine.
+
+| Area | What it does |
+| --- | --- |
+| Home | Search Internet Archive and Wikimedia Commons, browse a built-in catalog of 12 Creative Commons items across 7 category chips, and open any of 6 built-in site shortcuts (plus your own) in the browser. |
+| Link tab | Paste a link, the on-device extractor reads it, and every format it reports is listed with its size. |
+| Browser | A WebView with back, forward, reload, a bookmark star, and a page scan that lists the `<video>`, `<audio>`, `<source>` and direct media links it finds (12 at most). |
+| Downloads | A queue with 1 to 4 downloads at a time, Wi-Fi-only parking, a speed cap, pause and resume that resumes the same file, pause all and resume all, and delete. The queue survives a restart; anything that was mid-download comes back paused. |
+| Player | A full player and a mini player. Speed from 0.75x to 2x, loop, seek plus and minus 10 seconds, next and previous through the list you started from, and a landscape toggle. |
+| Settings | Night mode, Wi-Fi-only downloads, maximum speed, how many downloads run at once, the size of what you have stored, and clearing the search history. |
+| Audio | An "Extract Audio (M4A)" option for MP4 sources, which copies the audio track out with `MediaExtractor` and `MediaMuxer`. It only works when the source audio is AAC or AMR. |
+
+### Per site
+
+The four sites with a dedicated extractor. Everything else falls back to the direct-media and
+page-HTML detection described further down.
 
 | Site | Status |
 | --- | --- |
-| TikTok | Resolves through the public page JSON (`__UNIVERSAL_DATA_FOR_REHYDRATION__`): the bitrate ladder with real byte sizes. The page format and the field names were verified live from a Linux machine with a plain HTTP request; the extractor itself has not been run on a device. |
-| X (Twitter) | Two paths: the public syndication endpoint first (no token), then the guest-token GraphQL call. The guest-token endpoint was verified live. The GraphQL path depends on a query id that is a constant in the code and that X rotates, so expect it to need updating; it has not been run on a device. |
-| Facebook | Page HTML scrape for `hd_src` / `sd_src` / `playable_url`, with the video embed player as the fallback when the page comes back behind a login wall. Verified on one public video, and only through the embed branch. Not run on a device. |
-| YouTube | InnerTube client ladder, response parsing and the signature / `n` decipher in Rhino are written. It does **not** resolve yet: YouTube wants a PoToken and the hidden-WebView token minter is not built. |
+| TikTok | Reads the item out of the page's `__UNIVERSAL_DATA_FOR_REHYDRATION__` JSON: the full bitrate ladder with real byte sizes, the duration, the music track, and the images on photo posts. Each rung carries the `/aweme/v1/play/` redirector rather than the CDN URL, because the CDN URL answers 403 outside the request that minted it, and the redirector needs the Referer header that every format keeps. The page shape and field names were checked with plain HTTP requests during development. The extractor has not been run on a device. |
+| X | Two paths, cheapest first: the public syndication endpoint, whose `token` parameter is computed the way the site's own embed widget computes it, then the guest-token GraphQL call the logged-out web app makes. Sizes are not in either response, so each variant gets a HEAD request for its `Content-Length`. The syndication and guest-token paths were checked against public tweets in December 2026. The GraphQL path depends on a query id that X rotates; it is a constant in `TwitterExtractor.java` and will need updating when X next ships a client. Not run on a device. |
+| Facebook | There is no public API for a video's files, so this scrapes. It tries the link's own page for `hd_src`, `sd_src`, `playable_url` and the `browser_native_*` variants, then the video embed player when the page comes back as a login wall. Sizes come from a HEAD request with a one-byte ranged GET as the fallback. Checked on one public video, through the embed branch only. Not run on a device. |
+| YouTube | An InnerTube client ladder. `ANDROID`, `IOS` and `ANDROID_VR` are asked first and answer without a proof-of-origin token, returning media URLs that already carry the signature. If all three refuse, a token is minted by a hidden WebView running BotGuard and the `WEB` and `MWEB` clients are tried with it. The signature and `n` transforms can also be run locally in Rhino (`YouTubeJs.java`), but on the tokenless path there is nothing for them to do. A channel or home page carries no video id, so the extractor does not claim it and the page scan handles it instead. |
 
-Nothing here has been exercised end to end on an Android device: there is no phone or emulator in
-the environment the code was written in. The HTTP shapes above were checked with direct requests;
-the Java and the app flow are compile-verified only.
+The tokenless `ANDROID` client was checked against the live InnerTube endpoint on 11 December
+2026: the request came back `OK` with 1 progressive format (itag 18, 360p, no size reported) and
+29 adaptive formats carrying real `contentLength` values up to 2160p, all with plain signed URLs
+and no `n` parameter. That says the endpoint still answers that client. It does not say the app
+works, because the app has not run on a device.
 
-Anything else falls back to the direct-media and page-HTML detection that ships with the app.
+The proof-of-origin path is the least proven thing here. `PoTokenWebView.java` is written and
+never executed anywhere: no device, no emulator, no instrumentation. If the tokenless clients
+ever stop answering, that path is what has to be made to work, and nobody has seen it run once.
 
-## How the extraction is built
+### Everything else
 
-One class per site behind a single interface, on the Android side:
+Links with no dedicated extractor go through the direct-media check and the page-HTML scan: the
+content type and `Content-Length` from a HEAD request (a one-byte ranged GET when HEAD is
+refused), then `og:video`, `<video>`/`<source>` tags, `contentUrl` in JSON, and any quoted URL
+ending in a media extension. The share sheet path has no WebView, so it reads the HTML the server
+sends and nothing more.
+
+## What is not there
+
+- Playlist streams. `.m3u8` and `.mpd` are recognised and then refused, because segment
+  downloading, key handling and merging are not written.
+- Subtitles, alternate audio tracks and audio languages. Nothing parses or stores them.
+- Batch and playlist downloads. One link, one file.
+- A download notification. The Flutter download path has no foreground service and no wake lock,
+  so Android is free to stop a download once the app leaves the foreground.
+- A custom download folder, an SD card option, or a media scan, so files written by the in-app
+  downloads do not appear in other apps' galleries.
+- A recycle bin, a local file search, sorting, or multi-select in My Files.
+- Floating window or picture-in-picture playback, background audio, gestures, shuffle, lyrics.
+- Multiple browser tabs, incognito, a web history, or per-site search.
+- Localisation. The interface is English only, and the theme switch is dark or light with no
+  follow-the-system option.
+- Self-update, crash reporting, analytics.
+
+## Where files land
+
+- Downloads started in the app are written to the app's own documents directory under
+  `downloads/`, not to the public `Download` folder, and they are removed with the app.
+- Downloads started from the share sheet go through Android's `DownloadManager` and land in
+  `Download/SnapMedia`, where other apps can see them.
+- Those are two separate lists. **My Files** shows what the app's own queue wrote. A file that
+  came in through the share sheet is recorded by `ExtractorHistory` on the native side and is not
+  in that list.
+
+## How it is built
+
+Three layers.
+
+**Flutter (`lib/`).** Screens, state and the download queue. `DownloadManagerService` owns the
+queue and does the transfer with `dio`: a streamed response written into a `.part` file, a `Range`
+header when a partial file is already there, a 416 that restarts from zero, and a token bucket that
+sleeps between chunks to hold the speed cap. `PlayerControllerService` owns one `video_player`
+controller and the queue the mini player and the full player share.
+
+**The method channel.** Flutter asks the native side one question, `resolve`, on
+`com.snapmedia.app/extractor`. `ExtractorBridge` answers it on its own thread by handing the URL to
+`ExtractorRegistry`, which picks the site extractor, and returning a map of the title, the author,
+the thumbnail, the duration and the formats. Each format carries its URL, container, MIME type,
+width, height, byte size, bitrate, quality label and the request headers it needs. The same channel
+also answers `status`, `recentDownloads` and `openPicker` for the native share picker; Flutter only
+calls `resolve`.
+
+**The native side (`android/`).** One class per site behind `SiteExtractor`: `name()`,
+`matches(url)`, `extract(url) -> VideoResult`. Adding or repairing a site is one file, and the
+picker, the share target and the download code do not change. `Http.java` is the small gzip-aware
+client they share. `MediaDetector` and `PageMediaFinder` cover everything with no extractor:
+extension and MIME sniffing, the media element scan, and the regex pass over a page's HTML.
+`MainActivity.kt` answers a second channel, `com.snapmedia.app/audio_extractor`, with the
+`MediaExtractor`/`MediaMuxer` audio copy.
+
+### The two flavours
+
+`android/app/build.gradle.kts` defines one flavour dimension with two values, and both are built
+and attached to a GitHub release on every push to `main`.
+
+- `native` is the app with the own site extractors only. No Python runtime, no yt-dlp, smaller APK.
+- `ytdlp` adds `youtubedl-android` and its ffmpeg module beside the extractors, on the theory that
+  yt-dlp covers the sites the extractors do not.
+
+The reason for two: yt-dlp brings a Python runtime and its own native libraries with it, and most
+of what this app is for is the four sites the extractors already handle. Keeping it in a second
+flavour means the small build stays small and the wide build exists for the long tail.
+
+What is true today, and is not what the flavour names suggest: the `ytdlp` flavour compiles and
+ships those libraries, but nothing initialises them and nothing downloads through them.
+
+- `YtDlpEngine.initAsync()` has no caller, so `ready` stays false. `FormatResolver` checks
+  `isAvailable()` (true in this flavour), waits three seconds in `awaitReady()`, and then falls
+  through to the page scrape.
+- `ExtractorService`, the foreground service that would run a yt-dlp download, is not declared in
+  `AndroidManifest.xml`, so it could not be started even if something called it.
+
+So at runtime the two flavours behave the same, and the `ytdlp` one is a larger APK. Either wire it
+up (call `initAsync` at start-up, declare the service, route extractor formats to it) or drop the
+flavour. The `native` flavour is the one that does what its name says.
+
+### The architecture
 
 ```
-android/app/src/main/java/com/snapmedia/snapmedia/extractor/
-├── SiteExtractor.java     # name(), matches(url), extract(url) -> VideoResult
-├── SiteFormat.java        # one choice: url, container, mime, size, bitrate, headers
-├── VideoResult.java       # title, author, thumbnail, duration, formats, log line
-├── ExtractorRegistry.java # picks the extractor for a link
-├── TwitterExtractor.java
-├── TikTokExtractor.java
-├── FacebookExtractor.java
-├── YouTubeExtractor.java  # InnerTube client ladder
-├── YouTubeJs.java         # runs the player JS in Rhino for sig / n
-├── PoTokenStore.java      # holds the token the hidden WebView mints
-└── Http.java              # small gzip-aware HTTP helper
+ Android share sheet            Home / Link paste            Browser tab
+ (ACTION_SEND, text/*)          (Flutter text field)         (WebView)
+          │                            │                          │
+          │                            └──────────┬───────────────┘
+          │                                       │
+          │                          Flutter UI (lib/)
+          │                                       │
+          │                  MethodChannel  com.snapmedia.app/extractor
+          │                                       │  {resolve: url}
+          │                                       ▼
+          │                        ExtractorBridge  (its own thread)
+          │                                       │
+          │                          ExtractorRegistry.find(url)
+          │                                       │
+          │            ┌──────────────┬───────────┴────────┬──────────────┐
+          │         YouTube         TikTok                 X           Facebook
+          │            │
+          │            ├─ InnerTube /player, client ladder ANDROID → IOS → ANDROID_VR
+          │            ├─ YouTubeJs (Rhino) for the sig and n transforms
+          │            └─ PoTokenWebView (hidden WebView, BotGuard) → PoTokenStore
+          │                                       │
+          │                            VideoResult { title, author, thumbnail,
+          │                                          duration, formats[] }
+          │                                       │
+          │                            Flutter format sheet (sizes, audio/video)
+          │                                       │
+          │                            DownloadManagerService (dio, 1-4 at a time)
+          │                                       │
+          │                     <app documents>/downloads/<name>_<n>.<ext>
+          │                       .part + Range = resume across restarts
+          │                                       │
+          │                        requiresAudioExtraction? → MainActivity.kt
+          │                                       └─ MediaExtractor + MediaMuxer → .m4a
+          │
+          └─→ ShareReceiverActivity
+                    │
+              FormatResolver: site extractor → yt-dlp (if it were wired) →
+                    │         direct URL → page HTML scrape
+                    ▼
+              compact picker (MediaAdapter) → Downloader.enqueue
+                    │
+              Android DownloadManager → public Download/SnapMedia
 ```
-
-Adding or repairing a site means adding or editing one class. The picker, the share target and
-the download service do not change.
-
-Every resolution writes a per-site log line (`tiktok: 5 formats from page JSON`,
-`youtube: ... via client ANDROID [...]`), which is what the Link screen shows under the title.
-
-Flutter talks to this layer over the method channel `com.snapmedia.app/extractor`:
-
-- `resolve` - link in, formats out. This is the only method the Flutter side calls.
-
-The same channel also answers `status`, `recentDownloads` and `openPicker`, which the native
-share picker (`ShareReceiverActivity`) uses; it drives the extractors without going through
-Flutter. The `com.snapmedia.app/extractor_progress` event channel next to it is wired up on
-both sides, but nothing sends progress events and nothing listens for them yet.
-
-Extracting an audio track is a second channel, `com.snapmedia.app/audio_extractor`, handled in
-`MainActivity.kt`. It copies the audio track of a downloaded video into an M4A file with
-`MediaExtractor` and `MediaMuxer`. The muxer writes MPEG-4, so it only works when the source
-audio is AAC or AMR; the Opus audio inside WebM files makes it fail.
 
 ## About the InnerTube keys
 
 `extractor/YouTubeClientKeys.java` holds the two API keys the public YouTube web and Android
-clients send with every InnerTube request. They are not our credentials and not the user's:
-they ship inside YouTube's own clients and every third-party client sends the same public
-values. They live in that one labelled file so the extractor logic stays readable and a secret
-scanner has a single documented place to look. If YouTube rotates them, that file is the only
-one to change.
+clients send with every request, and `extractor/youtube/YouTubeBotGuardKeys.java` holds the two
+public constants the BotGuard token endpoints want. They are not our credentials and not the
+user's: they ship inside Google's own clients and every third-party client sends the same values.
+They live in those two labelled files so the extractor logic stays readable and a secret scanner
+has one documented place to look. If they are rotated, those are the only files to change.
 
 ## Requirements
 
@@ -102,25 +209,22 @@ one to change.
 ```bash
 flutter pub get
 flutter analyze
-flutter build apk --release --target-platform android-arm64
+flutter test
+flutter build apk --release --flavor native --target-platform android-arm64
 ```
 
 The APK lands in `build/app/outputs/flutter-apk/`. Release builds are signed with the debug
 keystore so a personal build installs over the previous one; swap in a real keystore before
 publishing anywhere.
 
-`.github/workflows/build.yml` builds the APK on every push to `main` and attaches it to a
-GitHub release.
-
-## What is not done yet
-
-- YouTube PoToken: needs a hidden WebView that runs BotGuard and mints the token on device.
-- Facebook verification, and TikTok / X repair as their pages change.
-- Separate audio-track, subtitle and language pickers.
-- HLS and DASH assembly; a plain `.m3u8` is detected but not merged into one file.
-- Instagram and the rest of the long tail.
+`.github/workflows/flutter.yml` runs `flutter analyze` and `flutter test` on a pinned Flutter
+3.50.3. `.github/workflows/build.yml` builds both flavours on every push to `main` and attaches
+the two APKs to a release. `test/snapmedia_test.dart` holds ten tests: the Internet Archive and
+Wikimedia parsers, the link-to-extractor routing, the extractor-to-sheet mapping, the queue's
+restart behaviour, and one widget test over the shell, the format sheet and the theme switch.
 
 ## Not part of this app
 
-No ad gate before a download, no cross-promo that installs or launches another app, and no
-default site list of adult or pirate-streaming sources.
+No ad gate before a download, no cross-promo that installs or launches another app, no analytics,
+and no default site list of adult or pirate-streaming sources. Nothing here logs in as anyone or
+touches an account.
