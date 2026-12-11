@@ -420,8 +420,7 @@ class DownloadManagerService extends ChangeNotifier {
 
       if (response.statusCode == 416 && existingBytes > 0) {
         await partFile.delete();
-        existingBytes = 0;
-        return await _retryFromZero(taskId, cancelToken);
+        return await _retryFromZero(taskId);
       }
 
       final isPartial = response.statusCode == 206 && existingBytes > 0;
@@ -578,17 +577,21 @@ class DownloadManagerService extends ChangeNotifier {
       try {
         await raf?.close();
       } catch (_) {}
-      _activeCancelTokens.remove(taskId);
+      // A 416 retry has already replaced this token with the retried attempt's
+      // own token; only drop the entry while it is still ours, or pause and
+      // cancel can no longer reach the transfer that is running.
+      if (identical(_activeCancelTokens[taskId], cancelToken)) {
+        _activeCancelTokens.remove(taskId);
+      }
       unawaited(_pumpQueue());
     }
   }
 
-  Future<void> _retryFromZero(String taskId, CancelToken cancelToken) async {
+  Future<void> _retryFromZero(String taskId) async {
     _updateTask(
       taskId,
       (t) => t.copyWith(downloadedBytes: 0),
     );
-    _activeCancelTokens.remove(taskId);
     await _executeDownload(taskId);
   }
 
