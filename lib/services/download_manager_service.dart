@@ -1,0 +1,596 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:path/path.dart' as p;
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/download_task.dart';
+import '../models/media_item.dart';
+import '../utils/format_utils.dart';
+import 'audio_extractor_service.dart';
+import 'settings_service.dart';
+import 'vault_service.dart';
+
+class DownloadManagerService extends ChangeNotifier {
+  DownloadManagerService({
+    required SettingsService settingsService,
+    required VaultService vaultService,
+    AudioExtractorService? audioExtractor,
+    Dio? dio,
+  })  : _settings = settingsService,
+        _vault = vaultService,
+        _audioExtractor = audioExtractor ?? AudioExtractorService(),
+        _dio = dio ??
+            Dio(
+              BaseOptions(
+                connectTimeout: const Duration(seconds: 20),
+                receiveTimeout: const Duration(minutes: 10),
+                followRedirects: true,
+              ),
+            );
+
+  static const String _keyTasks = 'snapmedia_download_tasks';
+
+  final SettingsService _settings;
+  final VaultService _vault;
+  final AudioExtractorService _audioExtractor;
+  final Dio _dio;
+
+  SharedPreferences? _prefs;
+  final List<DownloadTask> _tasks = [];
+  final Map<String, CancelToken> _activeCancelTokens = {};
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+
+  List<DownloadTask> get allTasks => List.unmodifiable(_tasks);
+
+  List<DownloadTask> get activeQueueTasks => _tasks
+      .where((t) => t.status != DownloadStatus.completed &&
+          t.status != DownloadStatus.canceled)
+      .toList();
+
+  List<DownloadTask> get publicCompletedTasks => _tasks
+      .where((t) => t.status == DownloadStatus.completed && !t.isPrivate)
+      .toList();
+
+  List<DownloadTask> get privateCompletedTasks => _tasks
+      .where((t) => t.status == DownloadStatus.completed && t.isPrivate)
+      .toList();
+
+  int get activeBadgeCount => _tasks
+      .where((t) =>
+          t.status == DownloadStatus.downloading ||
+          t.status == DownloadStatus.queued ||
+          t.status == DownloadStatus.waitingForWifi ||
+          t.status == DownloadStatus.extractingAudio)
+      .length;
+
+  Future<void> init([SharedPreferences? prefs]) async {
+    _prefs = prefs ?? await SharedPreferences.getInstance();
+    final raw = _prefs?.getString(_keyTasks);
+    _tasks.clear();
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw) as List<dynamic>;
+        for (final entry in decoded) {
+          if (entry is Map<String, dynamic>) {
+            var task = DownloadTask.fromJson(entry);
+            if (task.status == DownloadStatus.downloading ||
+                task.status == DownloadStatus.extractingAudio ||
+                task.status == DownloadStatus.queued) {
+              task = task.copyWith(
+                status: DownloadStatus.paused,
+                speedBytesPerSec: 0,
+              );
+            }
+            if (task.status != DownloadStatus.canceled) {
+              _tasks.add(task);
+            }
+          }
+        }
+      } catch (_) {
+        _tasks.clear();
+      }
+    }
+
+    if (!Platform.environment.containsKey('FLUTTER_TEST')) {
+      try {
+        _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
+          if (!_settings.wifiOnly || _hasWifiOrEthernet(results)) {
+            _promoteWaitingForWifiTasks();
+          }
+        });
+      } catch (_) {
+        // Ignore connectivity listener errors in unsupported test runners.
+      }
+    }
+    notifyListeners();
+  }
+
+  bool _hasWifiOrEthernet(List<ConnectivityResult> results) {
+    return results.contains(ConnectivityResult.wifi) ||
+        results.contains(ConnectivityResult.ethernet);
+  }
+
+  Future<bool> _isWifiAvailable() async {
+    if (!_settings.wifiOnly) return true;
+    try {
+      final results = await Connectivity().checkConnectivity();
+      return _hasWifiOrEthernet(results);
+    } catch (_) {
+      return true;
+    }
+  }
+
+  void _promoteWaitingForWifiTasks() {
+    var changed = false;
+    for (var i = 0; i < _tasks.length; i++) {
+      if (_tasks[i].status == DownloadStatus.waitingForWifi) {
+        _tasks[i] = _tasks[i].copyWith(status: DownloadStatus.queued);
+        changed = true;
+      }
+    }
+    if (changed) {
+      _saveTasks();
+      notifyListeners();
+      _pumpQueue();
+    }
+  }
+
+  Future<DownloadTask> enqueueDownload({
+    required MediaItem item,
+    required MediaFormatOption format,
+    required bool isPrivate,
+  }) async {
+    final targetDir = isPrivate
+        ? await _vault.ensureVaultDirectory()
+        : await _vault.ensurePublicDownloadsDirectory();
+
+    final baseName = FormatUtils.sanitizeFileName(item.title);
+    final suffix = DateTime.now().millisecondsSinceEpoch % 100000;
+    final ext = format.container.toLowerCase();
+    final fileName = '${baseName}_$suffix.$ext';
+    final savePath = p.join(targetDir.path, fileName);
+
+    final task = DownloadTask(
+      id: 'dl_${DateTime.now().microsecondsSinceEpoch}',
+      mediaTitle: item.title,
+      thumbnailUrl: item.thumbnailUrl,
+      sourceName: item.sourceName,
+      formatLabel: format.label,
+      container: ext,
+      isAudio: format.isAudio,
+      requiresAudioExtraction: format.requiresAudioExtraction,
+      url: format.url,
+      savePath: savePath,
+      isPrivate: isPrivate,
+      status: DownloadStatus.queued,
+      totalBytes: format.sizeBytes ?? 0,
+      createdAt: DateTime.now(),
+    );
+
+    _tasks.insert(0, task);
+    await _saveTasks();
+    notifyListeners();
+    unawaited(_pumpQueue());
+    return task;
+  }
+
+  Future<void> pauseTask(String taskId) async {
+    final idx = _tasks.indexWhere((t) => t.id == taskId);
+    if (idx == -1) return;
+
+    _activeCancelTokens[taskId]?.cancel('Paused by user');
+    _activeCancelTokens.remove(taskId);
+
+    _tasks[idx] = _tasks[idx].copyWith(
+      status: DownloadStatus.paused,
+      speedBytesPerSec: 0,
+    );
+    await _saveTasks();
+    notifyListeners();
+    unawaited(_pumpQueue());
+  }
+
+  Future<void> resumeTask(String taskId) async {
+    final idx = _tasks.indexWhere((t) => t.id == taskId);
+    if (idx == -1) return;
+    final task = _tasks[idx];
+    if (task.status == DownloadStatus.completed ||
+        task.status == DownloadStatus.downloading ||
+        task.status == DownloadStatus.extractingAudio) {
+      return;
+    }
+
+    _tasks[idx] = task.copyWith(
+      status: DownloadStatus.queued,
+      clearErrorMessage: true,
+    );
+    await _saveTasks();
+    notifyListeners();
+    unawaited(_pumpQueue());
+  }
+
+  Future<void> pauseAll() async {
+    for (var i = 0; i < _tasks.length; i++) {
+      final t = _tasks[i];
+      if (t.status == DownloadStatus.downloading ||
+          t.status == DownloadStatus.queued ||
+          t.status == DownloadStatus.waitingForWifi) {
+        _activeCancelTokens[t.id]?.cancel('Paused all');
+        _activeCancelTokens.remove(t.id);
+        _tasks[i] = t.copyWith(
+          status: DownloadStatus.paused,
+          speedBytesPerSec: 0,
+        );
+      }
+    }
+    await _saveTasks();
+    notifyListeners();
+  }
+
+  Future<void> resumeAll() async {
+    for (var i = 0; i < _tasks.length; i++) {
+      final t = _tasks[i];
+      if (t.status == DownloadStatus.paused ||
+          t.status == DownloadStatus.failed ||
+          t.status == DownloadStatus.waitingForWifi) {
+        _tasks[i] = t.copyWith(
+          status: DownloadStatus.queued,
+          clearErrorMessage: true,
+        );
+      }
+    }
+    await _saveTasks();
+    notifyListeners();
+    unawaited(_pumpQueue());
+  }
+
+  Future<void> cancelAndDeleteTask(String taskId) async {
+    _activeCancelTokens[taskId]?.cancel('Canceled by user');
+    _activeCancelTokens.remove(taskId);
+
+    final idx = _tasks.indexWhere((t) => t.id == taskId);
+    if (idx == -1) return;
+    final task = _tasks.removeAt(idx);
+
+    for (final path in [
+      task.savePath,
+      _partFilePath(task),
+      _tempVideoFilePath(task),
+    ]) {
+      try {
+        final f = File(path);
+        if (await f.exists()) {
+          await f.delete();
+        }
+      } catch (_) {}
+    }
+
+    await _saveTasks();
+    notifyListeners();
+    unawaited(_pumpQueue());
+  }
+
+  Future<void> moveTaskPrivacy(String taskId, bool toPrivate) async {
+    final idx = _tasks.indexWhere((t) => t.id == taskId);
+    if (idx == -1) return;
+    final task = _tasks[idx];
+    if (task.status != DownloadStatus.completed || task.isPrivate == toPrivate) {
+      return;
+    }
+
+    final newPath = await _vault.moveFile(
+      sourcePath: task.savePath,
+      toPrivateVault: toPrivate,
+    );
+    _tasks[idx] = task.copyWith(
+      savePath: newPath,
+      isPrivate: toPrivate,
+    );
+    await _saveTasks();
+    notifyListeners();
+  }
+
+  Future<void> _pumpQueue() async {
+    final runningCount = _tasks
+        .where((t) =>
+            t.status == DownloadStatus.downloading ||
+            t.status == DownloadStatus.extractingAudio)
+        .length;
+
+    var availableSlots = _settings.maxConcurrentDownloads - runningCount;
+    if (availableSlots <= 0) return;
+
+    final wifiReady = await _isWifiAvailable();
+
+    for (var i = 0; i < _tasks.length && availableSlots > 0; i++) {
+      final task = _tasks[i];
+      if (task.status != DownloadStatus.queued) continue;
+
+      if (!wifiReady) {
+        _tasks[i] = task.copyWith(status: DownloadStatus.waitingForWifi);
+        continue;
+      }
+
+      availableSlots--;
+      unawaited(_executeDownload(task.id));
+    }
+
+    await _saveTasks();
+    notifyListeners();
+  }
+
+  String _tempVideoFilePath(DownloadTask task) {
+    return task.requiresAudioExtraction
+        ? '${task.savePath}.source.mp4'
+        : task.savePath;
+  }
+
+  String _partFilePath(DownloadTask task) {
+    return '${_tempVideoFilePath(task)}.part';
+  }
+
+  Future<void> _executeDownload(String taskId) async {
+    final startIdx = _tasks.indexWhere((t) => t.id == taskId);
+    if (startIdx == -1) return;
+
+    var task = _tasks[startIdx];
+    final cancelToken = CancelToken();
+    _activeCancelTokens[taskId] = cancelToken;
+
+    _updateTask(
+      taskId,
+      (t) => t.copyWith(
+        status: DownloadStatus.downloading,
+        speedBytesPerSec: 0,
+        clearErrorMessage: true,
+      ),
+    );
+
+    final partPath = _partFilePath(task);
+    final partFile = File(partPath);
+    await partFile.parent.create(recursive: true);
+
+    RandomAccessFile? raf;
+    try {
+      var existingBytes = await partFile.exists() ? await partFile.length() : 0;
+
+      final response = await _dio.get<ResponseBody>(
+        task.url,
+        cancelToken: cancelToken,
+        options: Options(
+          responseType: ResponseType.stream,
+          headers: existingBytes > 0 ? {'Range': 'bytes=$existingBytes-'} : null,
+          validateStatus: (s) => s != null && (s == 200 || s == 206 || s == 416),
+        ),
+      );
+
+      if (response.statusCode == 416 && existingBytes > 0) {
+        await partFile.delete();
+        existingBytes = 0;
+        return await _retryFromZero(taskId, cancelToken);
+      }
+
+      final isPartial = response.statusCode == 206 && existingBytes > 0;
+      if (!isPartial) {
+        existingBytes = 0;
+      }
+
+      final contentLength =
+          int.tryParse(response.headers.value('content-length') ?? '') ?? 0;
+      final totalBytes = isPartial
+          ? existingBytes + contentLength
+          : (contentLength > 0 ? contentLength : task.totalBytes);
+
+      _updateTask(
+        taskId,
+        (t) => t.copyWith(
+          downloadedBytes: existingBytes,
+          totalBytes: totalBytes,
+        ),
+      );
+
+      raf = await partFile.open(
+        mode: isPartial ? FileMode.append : FileMode.write,
+      );
+
+      var downloaded = existingBytes;
+      var windowStart = DateTime.now();
+      var bytesInWindow = 0;
+      var lastUiTick = DateTime.now();
+      var bytesSinceTick = 0;
+
+      final stream = response.data!.stream;
+      await for (final chunk in stream) {
+        if (cancelToken.isCancelled) break;
+
+        await raf.writeFrom(chunk);
+        downloaded += chunk.length;
+        bytesInWindow += chunk.length;
+        bytesSinceTick += chunk.length;
+
+        final limitKbps = _settings.speedLimitKbps;
+        if (limitKbps > 0) {
+          final maxBytesPerQuarterSec = (limitKbps * 1024) ~/ 4;
+          if (bytesInWindow >= maxBytesPerQuarterSec) {
+            final elapsedMs =
+                DateTime.now().difference(windowStart).inMilliseconds;
+            if (elapsedMs < 250) {
+              await Future<void>.delayed(
+                Duration(milliseconds: 250 - elapsedMs),
+              );
+            }
+            windowStart = DateTime.now();
+            bytesInWindow = 0;
+          }
+        }
+
+        final now = DateTime.now();
+        final tickMs = now.difference(lastUiTick).inMilliseconds;
+        if (tickMs >= 450) {
+          final speed = ((bytesSinceTick * 1000) / tickMs).round();
+          _updateTask(
+            taskId,
+            (t) => t.copyWith(
+              downloadedBytes: downloaded,
+              totalBytes: totalBytes > 0 ? totalBytes : downloaded,
+              speedBytesPerSec: speed,
+            ),
+          );
+          lastUiTick = now;
+          bytesSinceTick = 0;
+        }
+      }
+
+      await raf.close();
+      raf = null;
+
+      if (cancelToken.isCancelled) {
+        return;
+      }
+
+      final intermediatePath = _tempVideoFilePath(task);
+      final destFile = File(intermediatePath);
+      if (await destFile.exists()) {
+        await destFile.delete();
+      }
+      await partFile.rename(intermediatePath);
+
+      if (task.requiresAudioExtraction) {
+        _updateTask(
+          taskId,
+          (t) => t.copyWith(
+            status: DownloadStatus.extractingAudio,
+            downloadedBytes: downloaded,
+            totalBytes: totalBytes > 0 ? totalBytes : downloaded,
+            speedBytesPerSec: 0,
+          ),
+        );
+        await _audioExtractor.extractAudio(
+          inputVideoPath: intermediatePath,
+          outputAudioPath: task.savePath,
+        );
+        try {
+          await File(intermediatePath).delete();
+        } catch (_) {}
+
+        final extractedSize = await File(task.savePath).length();
+        _updateTask(
+          taskId,
+          (t) => t.copyWith(
+            status: DownloadStatus.completed,
+            downloadedBytes: extractedSize,
+            totalBytes: extractedSize,
+            speedBytesPerSec: 0,
+          ),
+        );
+      } else {
+        final finalSize = await File(task.savePath).length();
+        _updateTask(
+          taskId,
+          (t) => t.copyWith(
+            status: DownloadStatus.completed,
+            downloadedBytes: finalSize,
+            totalBytes: finalSize,
+            speedBytesPerSec: 0,
+          ),
+        );
+      }
+      await _saveTasks();
+    } on DioException catch (e) {
+      if (CancelToken.isCancel(e)) {
+        // Paused or canceled cleanly; leave status as updated by caller.
+      } else {
+        _updateTask(
+          taskId,
+          (t) => t.copyWith(
+            status: DownloadStatus.failed,
+            speedBytesPerSec: 0,
+            errorMessage: e.message ?? 'Network error during download',
+          ),
+        );
+        await _saveTasks();
+      }
+    } catch (e) {
+      _updateTask(
+        taskId,
+        (t) => t.copyWith(
+          status: DownloadStatus.failed,
+          speedBytesPerSec: 0,
+          errorMessage: e.toString(),
+        ),
+      );
+      await _saveTasks();
+    } finally {
+      try {
+        await raf?.close();
+      } catch (_) {}
+      _activeCancelTokens.remove(taskId);
+      unawaited(_pumpQueue());
+    }
+  }
+
+  Future<void> _retryFromZero(String taskId, CancelToken cancelToken) async {
+    _updateTask(
+      taskId,
+      (t) => t.copyWith(downloadedBytes: 0),
+    );
+    _activeCancelTokens.remove(taskId);
+    await _executeDownload(taskId);
+  }
+
+  void _updateTask(String taskId, DownloadTask Function(DownloadTask) update) {
+    final idx = _tasks.indexWhere((t) => t.id == taskId);
+    if (idx == -1) return;
+    _tasks[idx] = update(_tasks[idx]);
+    notifyListeners();
+  }
+
+  Future<void> _saveTasks() async {
+    final encoded = jsonEncode(_tasks.map((t) => t.toJson()).toList());
+    await _prefs?.setString(_keyTasks, encoded);
+  }
+
+  Future<({int publicBytes, int privateBytes, int publicCount, int privateCount})>
+      computeStorageStats() async {
+    var pubBytes = 0;
+    var privBytes = 0;
+    var pubCount = 0;
+    var privCount = 0;
+
+    for (final task in _tasks) {
+      if (task.status != DownloadStatus.completed) continue;
+      var size = task.totalBytes;
+      try {
+        final f = File(task.savePath);
+        if (await f.exists()) {
+          size = await f.length();
+        }
+      } catch (_) {}
+      if (task.isPrivate) {
+        privBytes += size;
+        privCount++;
+      } else {
+        pubBytes += size;
+        pubCount++;
+      }
+    }
+    return (
+      publicBytes: pubBytes,
+      privateBytes: privBytes,
+      publicCount: pubCount,
+      privateCount: privCount,
+    );
+  }
+
+  @override
+  void dispose() {
+    _connectivitySub?.cancel();
+    for (final token in _activeCancelTokens.values) {
+      token.cancel('Disposed');
+    }
+    super.dispose();
+  }
+}

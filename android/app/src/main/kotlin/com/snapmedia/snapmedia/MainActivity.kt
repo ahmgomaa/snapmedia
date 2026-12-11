@@ -1,0 +1,136 @@
+package com.snapmedia.snapmedia
+
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
+import android.media.MediaMuxer
+import android.os.Handler
+import android.os.Looper
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
+import java.nio.ByteBuffer
+import java.util.concurrent.Executors
+
+class MainActivity : FlutterActivity() {
+    private val channelName = "com.snapmedia.app/audio_extractor"
+    private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
+            .setMethodCallHandler { call, result ->
+                if (call.method == "extractAudio") {
+                    val inputPath = call.argument<String>("inputPath")
+                    val outputPath = call.argument<String>("outputPath")
+                    if (inputPath.isNullOrBlank() || outputPath.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "inputPath and outputPath are required", null)
+                        return@setMethodCallHandler
+                    }
+                    executor.execute {
+                        extractAudioTrack(inputPath, outputPath, result)
+                    }
+                } else {
+                    result.notImplemented()
+                }
+            }
+    }
+
+    private fun extractAudioTrack(
+        inputPath: String,
+        outputPath: String,
+        result: MethodChannel.Result
+    ) {
+        val extractor = MediaExtractor()
+        var muxer: MediaMuxer? = null
+        var muxerStarted = false
+
+        try {
+            val inputFile = File(inputPath)
+            if (!inputFile.exists()) {
+                mainHandler.post {
+                    result.error("FILE_NOT_FOUND", "Input media file not found", null)
+                }
+                return
+            }
+
+            File(outputPath).parentFile?.mkdirs()
+            extractor.setDataSource(inputPath)
+
+            var audioTrackIndex = -1
+            var audioFormat: MediaFormat? = null
+            for (i in 0 until extractor.trackCount) {
+                val format = extractor.getTrackFormat(i)
+                val mime = format.getString(MediaFormat.KEY_MIME) ?: ""
+                if (mime.startsWith("audio/")) {
+                    audioTrackIndex = i
+                    audioFormat = format
+                    break
+                }
+            }
+
+            if (audioTrackIndex < 0 || audioFormat == null) {
+                mainHandler.post {
+                    result.error("NO_AUDIO_TRACK", "No audio stream found in media file", null)
+                }
+                return
+            }
+
+            extractor.selectTrack(audioTrackIndex)
+            muxer = MediaMuxer(outputPath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val dstTrackIndex = muxer.addTrack(audioFormat)
+            muxer.start()
+            muxerStarted = true
+
+            val bufferCapacity = 1024 * 1024
+            val buffer = ByteBuffer.allocate(bufferCapacity)
+            val bufferInfo = MediaCodec.BufferInfo()
+
+            while (true) {
+                bufferInfo.offset = 0
+                val sampleSize = extractor.readSampleData(buffer, 0)
+                if (sampleSize < 0) {
+                    break
+                }
+                bufferInfo.size = sampleSize
+                bufferInfo.presentationTimeUs = extractor.sampleTime
+                bufferInfo.flags =
+                    if ((extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+                        MediaCodec.BUFFER_FLAG_KEY_FRAME
+                    } else {
+                        0
+                    }
+                muxer.writeSampleData(dstTrackIndex, buffer, bufferInfo)
+                extractor.advance()
+            }
+
+            muxer.stop()
+            muxerStarted = false
+            mainHandler.post {
+                result.success(outputPath)
+            }
+        } catch (e: Exception) {
+            File(outputPath).delete()
+            mainHandler.post {
+                result.error("EXTRACTION_FAILED", e.message ?: "Failed to extract audio", null)
+            }
+        } finally {
+            try {
+                if (muxerStarted) {
+                    muxer?.stop()
+                }
+            } catch (_: Exception) {
+            }
+            try {
+                muxer?.release()
+            } catch (_: Exception) {
+            }
+            try {
+                extractor.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+}
