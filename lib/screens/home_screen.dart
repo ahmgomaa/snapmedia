@@ -156,7 +156,7 @@ class _HomeScreenState extends State<HomeScreen> {
       }
 
       final inspector = context.read<DirectUrlInspector>();
-      final item = await inspector.inspectDirectUrl(url);
+      final item = await inspector.inspectDirectUrl(url, context.l10n);
       if (!mounted) return;
       await FormatPickerSheet.show(
         context,
@@ -171,15 +171,12 @@ class _HomeScreenState extends State<HomeScreen> {
           final l10n = ctx.l10n;
           return AlertDialog(
             title: Text(l10n.linkDidNotResolve),
-            // A FormatException is the inspector saying the link is not a
-            // direct media file, which is the app not recognising it; anything
-            // else is a failure it cannot name.
+            // The cause travels with the failure, so nothing here has to read
+            // an exception type or show a sentence a service wrote in English.
             content: Text(
               failureMessage(
                 l10n,
-                e is FormatException
-                    ? FailureCause.unknownLink
-                    : FailureCause.unknown,
+                e is CauseFailure ? e.cause : classifyDownloadFailure(e),
               ),
             ),
             actions: [
