@@ -33,7 +33,7 @@
     <string name="status_failed">Failed</string>
     <string name="status_queued">Queued</string>
     <string name="about">About &amp; help</string>
-    <string name="about_title">About ClipVault</string>
+    <string name="about_title">About SnapMedia</string>
     <string name="shortcut_hint">Quick links</string>
     <string name="stream_not_supported">Playlist streams (.m3u8 / .mpd) need a segment downloader. Not in this version.</string>
     <string name="blob_not_supported">This file is generated inside the page and has no direct link to download.</string>
@@ -43,26 +43,26 @@
     <string name="quick_links">Quick links</string>
     <string name="open_in_browser">Open page</string>
     <string name="media_action">Files on this page</string>
-    <string name="saved_folder">Saves to: Download/ClipVault</string>
+    <string name="saved_folder">Saves to: Download/SnapMedia</string>
     <string name="notifications_needed">Allow notifications so you can see when a download finishes.</string>
     <string name="retry">Retry</string>
     <string name="unknown_size">Unknown size</string>
-    <string name="about_body">ClipVault is a small browser that finds media links on the pages you open and saves them to your phone.</string>
+    <string name="about_body">SnapMedia is a small browser that finds media links on the pages you open and saves them to your phone.</string>
     <string name="version_label">Version 1.0</string>
     <string name="help_note">For help, see the README that came with this project.</string>
     <string name="about_works">What it does: browses any site in the built-in browser, detects direct video, audio and image links on a page, downloads them with the system download manager, and keeps a list of downloads and a history that survives a restart.</string>
     <string name="about_limits">What it does not do: it does not decrypt or extract protected streams from YouTube, TikTok, Instagram and similar sites, because that needs per-site extraction code that breaks whenever the site changes and downloading from them breaks their terms of service. Playlist files (.m3u8 and .mpd) are listed but not assembled into one file.</string>
     <string name="about_rights">Only download what you have the right to keep.</string>
-    <string name="share_nothing_found">No direct media file found on that page. Open it in ClipVault to browse it.</string>
+    <string name="share_nothing_found">No direct media file found on that page. Open it in SnapMedia to browse it.</string>
     <string name="share_no_link">That share did not contain a link.</string>
     <string name="picker_title">Choose a quality</string>
     <string name="picker_loading">Looking for files</string>
     <string name="share_unreachable">Could not open that link. Check your connection.</string>
     <string name="tab_new">New</string>
-    <string name="new_subtitle">Paste a link, or share one from any app and pick ClipVault.</string>
+    <string name="new_subtitle">Paste a link, or share one from any app and pick SnapMedia.</string>
     <string name="paste_hint">https://</string>
     <string name="find_files">Find files</string>
-    <string name="new_share_tip">Tip: in YouTube, TikTok, Instagram or your browser, use Share and choose ClipVault. The download starts without opening this app.</string>
+    <string name="new_share_tip">Tip: in YouTube, TikTok, Instagram or your browser, use Share and choose SnapMedia. The download starts without opening this app.</string>
     <string name="extractor_ready">Extractor ready (yt-dlp)</string>
     <string name="extractor_preparing">Preparing the extractor. First run only.</string>
     <string name="extractor_updating">Updating yt-dlp. Downloads still work.</string>
@@ -75,5 +75,5 @@
     <string name="notification_channel">Downloads</string>
     <string name="notification_channel_desc">Progress for downloads running in the background.</string>
     <string name="notification_downloading">Downloading</string>
-    <string name="notification_done">Download finished. Saved in Download/ClipVault.</string>
+    <string name="notification_done">Download finished. Saved in Download/SnapMedia.</string>
 </resources>

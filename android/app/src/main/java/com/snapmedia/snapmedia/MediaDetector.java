@@ -246,7 +246,7 @@ public final class MediaDetector {
     }
 
     public static String guessName(String url, String ext) {
-        String name = "clipvault-file";
+        String name = "snapmedia-file";
         try {
             Uri uri = Uri.parse(url);
             String last = uri.getLastPathSegment();

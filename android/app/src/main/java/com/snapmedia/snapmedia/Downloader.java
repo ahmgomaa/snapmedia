@@ -88,7 +88,7 @@ public final class Downloader {
         }
         String out = clean.toString().trim();
         if (out.length() == 0) {
-            out = "clipvault-file";
+            out = "snapmedia-file";
         }
         if (out.length() > 80) {
             out = out.substring(0, 80);
