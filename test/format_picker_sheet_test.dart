@@ -161,21 +161,25 @@ void main() {
 
     await openSheet(tester, item);
 
-    expect(find.text('Video'), findsOneWidget);
+    // Each row is named for what the resolution means, not for the site's own
+    // label, and the audio row says what it is.
+    expect(find.text('HD'), findsOneWidget);
+    expect(find.text('SD'), findsOneWidget);
     expect(find.text('Audio only'), findsOneWidget);
-    expect(find.text('720p'), findsOneWidget);
-    expect(find.text('360p'), findsOneWidget);
-    expect(find.text('M4A Audio'), findsOneWidget);
+    expect(find.text('MP4  ·  with sound'), findsNWidgets(2));
 
-    // The best option is already selected: one check mark, on the audio row
-    // only if it were selected, so the video rows carry none.
+    // The best option is already selected and carries the badge.
     expect(find.text('Recommended'), findsOneWidget);
-    expect(textIgnoringIsolates('Download 720p MP4 · 10.0 MB'), findsOneWidget);
+    // The footer carries the choice: size, then what it is.
+    expect(find.text('10.0 MB'), findsNWidgets(2));
+    expect(find.text('720p MP4'), findsOneWidget);
+    expect(find.text('Download'), findsOneWidget);
 
-    await tester.tap(find.text('360p'));
+    await tester.tap(find.byKey(const Key('format_row_360')));
     await tester.pumpAndSettle();
 
-    expect(textIgnoringIsolates('Download 360p MP4 · 5.0 MB'), findsOneWidget);
+    expect(find.text('360p MP4'), findsOneWidget);
+    expect(find.text('5.0 MB'), findsNWidgets(2));
   });
 
   testWidgets('shows only the section that has formats', (tester) async {
@@ -185,8 +189,8 @@ void main() {
     );
 
     expect(find.text('Audio only'), findsOneWidget);
-    expect(find.text('Video'), findsNothing);
-    expect(textIgnoringIsolates('Download audio MP4'), findsOneWidget);
+    expect(find.text('HD'), findsNothing);
+    expect(find.text('audio MP4'), findsOneWidget);
   });
 
   testWidgets('hides the audio section when the item has only video',
@@ -204,8 +208,8 @@ void main() {
     );
 
     expect(find.text('Audio only'), findsNothing);
-    expect(find.text('Video'), findsOneWidget);
-    expect(textIgnoringIsolates('Download 1080p MP4'), findsOneWidget);
+    expect(find.text('Full HD'), findsOneWidget);
+    expect(find.text('1080p MP4'), findsOneWidget);
   });
 
   testWidgets('explains an item with nothing downloadable', (tester) async {

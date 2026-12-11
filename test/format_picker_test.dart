@@ -552,7 +552,7 @@ void main() {
       expect(find.textContaining('no sound'), findsNothing);
       expect(find.byKey(const Key('format_picker_download')), findsOneWidget);
       expect(find.text('Recommended'), findsOneWidget);
-      expect(textIgnoringIsolates('Download 720p MP4'), findsOneWidget);
+      expect(find.text('720p MP4'), findsOneWidget);
     });
 
     testWidgets('selecting a resolution moves the button to it', (tester) async {
@@ -564,7 +564,7 @@ void main() {
       await tester.tap(find.byKey(const Key('format_row_360')));
       await tester.pumpAndSettle();
 
-      expect(textIgnoringIsolates('Download 360p MP4'), findsOneWidget);
+      expect(find.text('360p MP4'), findsOneWidget);
     });
 
     testWidgets(
@@ -584,9 +584,10 @@ void main() {
       expect(find.byKey(const Key('format_row_1080')), findsOneWidget);
       expect(find.textContaining('no sound'), findsNothing);
       expect(find.textContaining('video only'), findsNothing);
-      // 44.0 MB of video plus 3.0 MB of audio, shown as one figure.
-      expect(find.text('47.0 MB'), findsOneWidget);
-      expect(textIgnoringIsolates('Download 1080p MP4'), findsOneWidget);
+      // 44.0 MB of video plus 3.0 MB of audio, shown as one figure, once in the
+      // row and once under the download button.
+      expect(find.text('47.0 MB'), findsNWidgets(2));
+      expect(find.text('1080p MP4'), findsOneWidget);
     });
 
     testWidgets('golden: the sheet today, sound-only rows', tags: 'golden',

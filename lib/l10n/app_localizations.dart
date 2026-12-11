@@ -877,6 +877,60 @@ abstract class AppLocalizations {
   /// **'Recommended'**
   String get recommended;
 
+  /// No description provided for @chooseQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose quality'**
+  String get chooseQuality;
+
+  /// No description provided for @homeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get homeTitle;
+
+  /// No description provided for @homeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste, pick a quality, done'**
+  String get homeSubtitle;
+
+  /// No description provided for @paste.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get paste;
+
+  /// No description provided for @withSound.
+  ///
+  /// In en, this message translates to:
+  /// **'with sound'**
+  String get withSound;
+
+  /// No description provided for @qualityUltraHd.
+  ///
+  /// In en, this message translates to:
+  /// **'4K'**
+  String get qualityUltraHd;
+
+  /// No description provided for @qualityFullHd.
+  ///
+  /// In en, this message translates to:
+  /// **'Full HD'**
+  String get qualityFullHd;
+
+  /// No description provided for @qualityHd.
+  ///
+  /// In en, this message translates to:
+  /// **'HD'**
+  String get qualityHd;
+
+  /// No description provided for @qualitySd.
+  ///
+  /// In en, this message translates to:
+  /// **'SD'**
+  String get qualitySd;
+
   /// No description provided for @statusWaitingInQueue.
   ///
   /// In en, this message translates to:
