@@ -186,7 +186,7 @@ void main() {
 
     expect(
       find.text(
-        'No directly downloadable MP4/MP3/WebM streams were found for this item.',
+        'No downloadable video, audio or photo file was found for this item.',
       ),
       findsOneWidget,
     );
