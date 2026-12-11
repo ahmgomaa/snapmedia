@@ -244,6 +244,7 @@ public class YouTubeExtractor implements SiteExtractor {
         }
         collect(result, streaming.optJSONArray("formats"), js, client, false);
         collect(result, streaming.optJSONArray("adaptiveFormats"), js, client, true);
+        pairAudio(result);
         return result;
     }
 
@@ -301,11 +302,10 @@ public class YouTubeExtractor implements SiteExtractor {
      * Turns one format array into picker choices.
      *
      * {@code adaptive} matters: entries in {@code adaptiveFormats} are single-track streams, so a
-     * video entry there has no audio at all. Those are labelled "(video only, no sound)" and the
-     * matching audio track is offered as its own choice, because this layer cannot mux: a muxed
-     * choice would need SiteFormat to carry a second URL and the download path to run ffmpeg or
-     * MediaMuxer, neither of which is in this extractor. Entries in {@code formats} are muxed by
-     * YouTube and are labelled normally.
+     * video entry there has no audio at all. Those are labelled "(video only, no sound)" and
+     * {@link #pairAudio} attaches the audio stream that can actually be joined onto them, or
+     * leaves the pair empty when none can. Entries in {@code formats} are muxed by YouTube and are
+     * labelled normally.
      */
     private void collect(VideoResult result, JSONArray formats, YouTubeJs js, Client client,
                          boolean adaptive) {
@@ -368,13 +368,76 @@ public class YouTubeExtractor implements SiteExtractor {
         }
     }
 
+    /**
+     * Attaches the audio stream each video-only format should be muxed with.
+     *
+     * MediaMuxer copies samples without re-encoding, so the only pair it can join is H.264 video
+     * with AAC audio in an MP4 (see {@code com.snapmedia.snapmedia.MuxPolicy}, which is the
+     * authority for that rule and re-checks it at download time). A VP9 or AV1 video is therefore
+     * left without a pair even though the result has Opus and AAC audio sitting next to it, and
+     * the picker hides that row rather than offering a file it cannot make. The audio chosen is
+     * the highest-bitrate AAC stream, which is the one YouTube means for this video.
+     */
+    private static void pairAudio(VideoResult result) {
+        SiteFormat bestAudio = null;
+        for (SiteFormat format : result.formats) {
+            if (format.kind == SiteFormat.AUDIO && isMuxableAudio(format)
+                    && (bestAudio == null || format.bitrateKbps > bestAudio.bitrateKbps)) {
+                bestAudio = format;
+            }
+        }
+        if (bestAudio == null) {
+            return;
+        }
+        for (SiteFormat format : result.formats) {
+            if (format.kind != SiteFormat.VIDEO || format.hasAudio || !isMuxableVideo(format)) {
+                continue;
+            }
+            // The audio request is made from the same client that minted the URL, so it needs
+            // that client's User-Agent and the same Referer the video request carries.
+            format.withAudioTrack(bestAudio.url, bestAudio.mime, bestAudio.extension,
+                    bestAudio.headers);
+        }
+    }
+
+    /** H.264 in an MP4, the only video MediaMuxer will copy. Mirrors MuxPolicy.isH264. */
+    private static boolean isMuxableVideo(SiteFormat format) {
+        String mime = format.mime.toLowerCase(Locale.US);
+        if (mime.contains("avc") || mime.contains("h264")) {
+            return true;
+        }
+        if (mime.contains("vp9") || mime.contains("vp8") || mime.contains("av01")
+                || mime.contains("av1") || mime.contains("hevc") || mime.contains("h265")) {
+            return false;
+        }
+        return "mp4".equals(format.extension);
+    }
+
+    /** AAC, the only audio MediaMuxer will copy. Mirrors MuxPolicy.isAac. */
+    private static boolean isMuxableAudio(SiteFormat format) {
+        String mime = format.mime.toLowerCase(Locale.US);
+        if (mime.contains("mp4a") || mime.contains("aac")) {
+            return true;
+        }
+        if (mime.contains("opus") || mime.contains("vorbis") || mime.contains("webm")) {
+            return false;
+        }
+        return "m4a".equals(format.extension) || "mp4".equals(format.extension);
+    }
+
     /** The web clients want the visitor-bound token on the media URL itself. */
     private static String withVisitorToken(String link) {
         String token = PoTokenStore.visitorToken();
         if (token.length() == 0 || link.contains("pot=")) {
             return link;
         }
-        return link + "&pot=" + token;
+        try {
+            // The token is URL-safe base64, but padding and any future change of alphabet would
+            // still have to survive the query string, and a misread token is a 403 on the media.
+            return link + "&pot=" + java.net.URLEncoder.encode(token, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            return link;
+        }
     }
 
     private static String decipherUrl(JSONObject entry, YouTubeJs js) {

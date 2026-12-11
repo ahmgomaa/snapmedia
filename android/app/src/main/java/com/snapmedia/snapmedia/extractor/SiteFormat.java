@@ -25,6 +25,24 @@ public class SiteFormat {
      * is what lets the picker keep silent streams out of the main list.
      */
     public boolean hasAudio = true;
+    /**
+     * The audio stream the picker should join onto this video-only format, and what it is.
+     * Empty on a format that already carries sound, on audio and image formats, and on a
+     * video-only stream that no audio in this result can be muxed with: MediaMuxer copies
+     * samples without re-encoding, so it only joins H.264 video with AAC audio in an MP4.
+     * An empty pair is the extractor saying "this row cannot be given sound", which is what
+     * the picker needs to hide it instead of offering a silent file.
+     */
+    public String audioUrl = "";
+    public String audioMime = "";
+    public String audioExtension = "";
+    /**
+     * The headers that audio URL needs. The media hosts are not always as forgiving as they look:
+     * a request without the User-Agent of the client that minted the URL, or without the Referer,
+     * can come back 403. These travel with the pair so the audio request is made exactly like the
+     * video one.
+     */
+    public final Map<String, String> audioHeaders = new HashMap<>();
     public final Map<String, String> headers = new HashMap<>();
 
     public SiteFormat(String url, String extension, String mime, int kind, int width, int height,
@@ -43,6 +61,29 @@ public class SiteFormat {
     public SiteFormat withAudio(boolean value) {
         hasAudio = value;
         return this;
+    }
+
+    /** Attaches the audio stream this video-only format should be muxed with. */
+    public SiteFormat withAudioTrack(String url, String mime, String extension) {
+        audioUrl = url == null ? "" : url;
+        audioMime = mime == null ? "" : mime;
+        audioExtension = extension == null ? "" : extension;
+        return this;
+    }
+
+    /** Attaches the audio stream and the headers its request needs. */
+    public SiteFormat withAudioTrack(String url, String mime, String extension,
+                                     Map<String, String> headers) {
+        withAudioTrack(url, mime, extension);
+        if (headers != null) {
+            audioHeaders.putAll(headers);
+        }
+        return this;
+    }
+
+    /** True when this format can be downloaded with sound by joining a second stream. */
+    public boolean hasAudioPair() {
+        return audioUrl != null && audioUrl.length() > 0;
     }
 
     public SiteFormat withHeader(String name, String value) {
