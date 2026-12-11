@@ -7,6 +7,7 @@ import '../l10n/failure_messages.dart';
 import '../models/failure_cause.dart';
 import '../l10n/l10n.dart';
 import '../services/download_manager_service.dart';
+import '../services/extractor_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import '../widgets/media_thumbnail.dart';
@@ -38,6 +39,11 @@ class _DownloadsScreenState extends State<DownloadsScreen>
   /// screen rebuilds when the queue changes and not once per progress window.
   static const String _idSeparator = '\u0001';
 
+  /// Where the ids of engine files the user removed from the list are kept.
+  /// The engine still has the file and its record, so without this the row
+  /// would come back on the next refresh.
+  static const String _hiddenEnginePrefsKey = 'snapmedia_files_hidden_engine';
+
   /// How long a delete can be taken back. Long enough to notice the row went,
   /// short enough that the file does not linger.
   static const Duration _undoWindow = Duration(seconds: 5);
@@ -58,6 +64,11 @@ class _DownloadsScreenState extends State<DownloadsScreen>
   /// gone from the list; the files themselves go when the window closes.
   final Set<String> _pendingDeleteIds = <String>{};
 
+  /// Finished files the native engine downloaded, which live in the public
+  /// Downloads folder and are not in the manager at all.
+  List<DownloadTask> _engineFiles = const [];
+  final Set<String> _hiddenEngineIds = <String>{};
+
   /// Held so [dispose] can finish a pending delete without a context.
   DownloadManagerService? _manager;
 
@@ -67,6 +78,8 @@ class _DownloadsScreenState extends State<DownloadsScreen>
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(_onTabChanged);
     unawaited(_restoreSort());
+    unawaited(_restoreHiddenEngineFiles());
+    unawaited(_loadEngineFiles());
   }
 
   @override
@@ -81,7 +94,12 @@ class _DownloadsScreenState extends State<DownloadsScreen>
   }
 
   void _onTabChanged() {
-    if (_tabController.index == _libraryTab) return;
+    if (_tabController.index == _libraryTab) {
+      // The engine's history changes while the app runs, so opening the
+      // library is a good moment to look again.
+      unawaited(_loadEngineFiles());
+      return;
+    }
     // Search and selection are about the library; carrying them to the queue
     // tab would leave a bar at the bottom of a list it does not act on.
     if (_searching || _selectedIds.isNotEmpty) {
@@ -255,6 +273,38 @@ class _DownloadsScreenState extends State<DownloadsScreen>
     _selectedIds.removeWhere((id) => !visible.contains(id));
   }
 
+  /// Reads the engine's own history and folds it into the library. Cheap and
+  /// safe to repeat: it only replaces the list it owns.
+  Future<void> _loadEngineFiles() async {
+    final service = context.read<ExtractorService>();
+    final files = await service.recentDownloads();
+    if (!mounted) return;
+    setState(() => _engineFiles = files);
+  }
+
+  Future<void> _restoreHiddenEngineFiles() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final stored = prefs.getStringList(_hiddenEnginePrefsKey);
+      if (!mounted || stored == null || stored.isEmpty) return;
+      setState(() => _hiddenEngineIds.addAll(stored));
+    } catch (_) {
+      // Nothing stored yet is the normal first run.
+    }
+  }
+
+  Future<void> _persistHiddenEngineFiles() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setStringList(
+        _hiddenEnginePrefsKey,
+        _hiddenEngineIds.toList(),
+      );
+    } catch (_) {
+      // The list still holds for this session.
+    }
+  }
+
   Future<void> _restoreSort() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -302,11 +352,21 @@ class _DownloadsScreenState extends State<DownloadsScreen>
         .toList();
   }
 
-  /// The library as the current search, filter and order leave it.
+  /// The library as the current search, filter and order leave it: the
+  /// manager's own files plus whatever the native engine saved, with a file
+  /// that appears in both shown once.
   List<DownloadTask> _visibleLibrary(List<DownloadTask> all) {
     final query = _query.trim().toLowerCase();
     final filter = _kindFilter;
-    final visible = all.where((task) {
+    final merged = <DownloadTask>[...all];
+    final paths = {for (final task in all) task.savePath.toLowerCase()};
+    for (final task in _engineFiles) {
+      if (_hiddenEngineIds.contains(task.id)) continue;
+      if (!paths.add(task.savePath.toLowerCase())) continue;
+      merged.add(task);
+    }
+
+    final visible = merged.where((task) {
       if (_pendingDeleteIds.contains(task.id)) return false;
       if (filter != null && fileKindOf(task) != filter) return false;
       if (query.isEmpty) return true;
@@ -506,7 +566,9 @@ class _DownloadsScreenState extends State<DownloadsScreen>
   /// Lazy on purpose: a library of a thousand files builds the rows on screen
   /// and nothing else.
   Widget _buildFileList(BuildContext context, List<DownloadTask> files) {
-    return ListView.builder(
+    return RefreshIndicator(
+      onRefresh: _loadEngineFiles,
+      child: ListView.builder(
       padding: const EdgeInsets.symmetric(vertical: 6),
       itemCount: files.length,
       itemBuilder: (context, index) {
@@ -525,7 +587,8 @@ class _DownloadsScreenState extends State<DownloadsScreen>
           onShare: () => unawaited(FileShare.shareTasks(context, [task])),
           onDelete: () => unawaited(_deleteTasks([task])),
         );
-      },
+        },
+      ),
     );
   }
 
@@ -541,8 +604,13 @@ class _DownloadsScreenState extends State<DownloadsScreen>
     setState(() => _selectedIds.add(id));
   }
 
+  /// Resolves a selection across both sources: a row can come from the
+  /// manager or from the engine's own history.
   List<DownloadTask> _selectedTasks(DownloadManagerService manager) {
-    final byId = {for (final task in manager.allTasks) task.id: task};
+    final byId = <String, DownloadTask>{
+      for (final task in manager.allTasks) task.id: task,
+      for (final task in _engineFiles) task.id: task,
+    };
     return _selectedIds
         .map((id) => byId[id])
         .whereType<DownloadTask>()
@@ -566,8 +634,12 @@ class _DownloadsScreenState extends State<DownloadsScreen>
   }
 
   /// Takes the files out of the list at once and out of the app when the undo
-  /// window closes. Undo restores the rows, and it can, because the files
-  /// themselves are still on disk until the window runs out.
+  /// window closes. Undo restores the rows, and it can, because nothing is
+  /// touched until the window runs out.
+  ///
+  /// A file the native engine published to the public Downloads folder is not
+  /// the manager's to delete, so those rows leave the list and the file stays
+  /// on the phone; the snackbar says so.
   Future<void> _deleteTasks(List<DownloadTask> tasks) async {
     final manager = _manager;
     if (manager == null || tasks.isEmpty) return;
@@ -579,15 +651,32 @@ class _DownloadsScreenState extends State<DownloadsScreen>
     messenger.hideCurrentSnackBar();
     if (!mounted) return;
 
+    final managed = <DownloadTask>[];
+    final fromEngine = <DownloadTask>[];
+    for (final task in tasks) {
+      if (manager.taskById(task.id) != null) {
+        managed.add(task);
+      } else {
+        fromEngine.add(task);
+      }
+    }
+
     final ids = [for (final task in tasks) task.id];
     setState(() {
       _pendingDeleteIds.addAll(ids);
+      _hiddenEngineIds.addAll(fromEngine.map((task) => task.id));
       _selectedIds.clear();
     });
+    if (fromEngine.isNotEmpty) unawaited(_persistHiddenEngineFiles());
 
-    final label = tasks.length == 1
-        ? l10n.deletedFile(tasks.first.mediaTitle)
-        : l10n.deletedFiles(tasks.length);
+    final label = fromEngine.isEmpty
+        ? (tasks.length == 1
+            ? l10n.deletedFile(tasks.first.mediaTitle)
+            : l10n.deletedFiles(tasks.length))
+        : (tasks.length == 1
+            ? l10n.removedFromLibrary(tasks.first.mediaTitle)
+            : l10n.removedFromLibraryMany(tasks.length));
+
     final controller = messenger.showSnackBar(
       SnackBar(
         content: Text(label),
@@ -600,23 +689,34 @@ class _DownloadsScreenState extends State<DownloadsScreen>
     );
     final reason = await controller.closed;
     if (reason == SnackBarClosedReason.action) return;
-    await _commitDelete(ids);
+    await _commitDelete(
+      ids,
+      managedIds: [for (final task in managed) task.id],
+    );
   }
 
   void _undoDelete() {
     if (!mounted) return;
-    setState(_pendingDeleteIds.clear);
+    final ids = _pendingDeleteIds.toList();
+    setState(() {
+      _pendingDeleteIds.clear();
+      _hiddenEngineIds.removeAll(ids);
+    });
+    if (ids.isNotEmpty) unawaited(_persistHiddenEngineFiles());
   }
 
   /// Deletes one batch and only that batch, so a second delete arriving while
   /// this one is still on screen cannot commit the wrong files.
-  Future<void> _commitDelete(List<String> ids) async {
+  Future<void> _commitDelete(
+    List<String> ids, {
+    List<String> managedIds = const [],
+  }) async {
     for (final id in ids) {
       _pendingDeleteIds.remove(id);
     }
     final manager = _manager;
     if (manager == null) return;
-    for (final id in ids) {
+    for (final id in managedIds) {
       await manager.cancelAndDeleteTask(id);
     }
   }
@@ -625,7 +725,15 @@ class _DownloadsScreenState extends State<DownloadsScreen>
   /// delete the user already asked for.
   Future<void> _commitPendingDelete() async {
     if (_pendingDeleteIds.isEmpty) return;
-    await _commitDelete(_pendingDeleteIds.toList());
+    final manager = _manager;
+    final ids = _pendingDeleteIds.toList();
+    await _commitDelete(
+      ids,
+      managedIds: [
+        for (final id in ids)
+          if (manager?.taskById(id) != null) id,
+      ],
+    );
   }
 
 }

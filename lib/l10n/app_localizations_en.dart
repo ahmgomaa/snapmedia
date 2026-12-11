@@ -690,4 +690,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get filterAudio => 'Audio';
+
+  @override
+  String removedFromLibrary(String title) {
+    return 'Removed \"$title\" from My Files. The file stays in Downloads.';
+  }
+
+  @override
+  String removedFromLibraryMany(num count) {
+    return 'Removed $count files from My Files. The ones in Downloads stay on your phone.';
+  }
 }
