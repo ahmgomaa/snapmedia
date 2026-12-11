@@ -69,7 +69,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
   int _progress = 0;
   bool _canGoBack = false;
   bool _canGoForward = false;
-  bool _isRestricted = false;
   String _pageTitle = 'Open Media Browser';
   List<MediaFormatOption> _detectedFormats = [];
 
@@ -113,7 +112,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
     super.initState();
     final coord = context.read<BrowserCoordinator>();
     _urlController.text = coord.currentUrl;
-    _isRestricted = false;
     _initWebViewIfSupported(coord.currentUrl);
   }
 
@@ -138,7 +136,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
             if (!mounted) return;
             _onUrlChanged(url);
             await _refreshNavigationState();
-            await _scanCurrentPageForMedia(url);
+            await _scanCurrentPageForMedia();
           },
         ),
       )
@@ -149,17 +147,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
   void _onUrlChanged(String url) {
     _urlController.text = url;
-    final restricted = false;
     context.read<BrowserCoordinator>().updateCurrentUrl(url);
-    setState(() {
-      _isRestricted = restricted;
-      if (restricted) {
-        _detectedFormats = [];
-      }
-    });
-    if (restricted) {
-      context.read<BrowserCoordinator>().updateDetectedCount(0);
-    }
   }
 
   Future<void> _refreshNavigationState() async {
@@ -178,16 +166,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
     });
   }
 
-  Future<void> _scanCurrentPageForMedia(String url) async {
-    if (false) {
-      setState(() {
-        _isRestricted = true;
-        _detectedFormats = [];
-      });
-      context.read<BrowserCoordinator>().updateDetectedCount(0);
-      return;
-    }
-
+  Future<void> _scanCurrentPageForMedia() async {
     final ctrl = _webController;
     if (ctrl == null) return;
 
@@ -208,8 +187,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
         if (entry is! Map<String, dynamic>) continue;
         final mediaUrl = entry['url']?.toString() ?? '';
         final kind = entry['kind']?.toString() ?? 'video';
-        if (mediaUrl.isEmpty ||
-            false) {
+        if (mediaUrl.isEmpty) {
           continue;
         }
 
@@ -284,59 +262,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
     _urlController.text = targetUrl;
     _onUrlChanged(targetUrl);
     _webController?.loadRequest(Uri.parse(targetUrl));
-  }
-
-  void _showRestrictedBottomSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.shield_outlined, color: AppTheme.accentGold),
-                SizedBox(width: 10),
-                Text(
-                  'Download Policy Notice',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Text('Downloads are handled by the extractors and the share target.'),
-            const SizedBox(height: 16),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                ActionChip(
-                  label: const Text('Internet Archive Movies'),
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    _navigateToInput('https://archive.org/details/movies');
-                  },
-                ),
-                ActionChip(
-                  label: const Text('Wikimedia Commons'),
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    _navigateToInput(
-                        'https://commons.wikimedia.org/wiki/Category:Videos');
-                  },
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
   }
 
   void _openDetectedMediaSheet() {
@@ -445,8 +370,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                   ),
                   IconButton(
                     tooltip: 'Scan page for media',
-                    onPressed: () =>
-                        _scanCurrentPageForMedia(coord.currentUrl),
+                    onPressed: _scanCurrentPageForMedia,
                     icon: const Icon(Icons.radar_rounded, size: 20),
                   ),
                   IconButton(
@@ -504,29 +428,21 @@ class _BrowserScreenState extends State<BrowserScreen> {
           ],
         ),
       ),
-      floatingActionButton: _isRestricted
-          ? FloatingActionButton.extended(
-              onPressed: _showRestrictedBottomSheet,
-              backgroundColor: theme.colorScheme.surfaceContainerHighest,
-              foregroundColor: theme.textTheme.bodyLarge?.color,
-              icon: const Icon(Icons.shield_outlined),
-              label: const Text('Restricted'),
-            )
-          : FloatingActionButton.extended(
-              onPressed: _openDetectedMediaSheet,
-              backgroundColor: _detectedFormats.isNotEmpty
-                  ? AppTheme.primaryRed
-                  : theme.colorScheme.surfaceContainerHighest,
-              foregroundColor: _detectedFormats.isNotEmpty
-                  ? Colors.white
-                  : theme.textTheme.bodyLarge?.color,
-              icon: const Icon(Icons.arrow_downward_rounded),
-              label: Text(
-                _detectedFormats.isNotEmpty
-                    ? 'Download (${_detectedFormats.length})'
-                    : 'Scan Media',
-              ),
-            ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _openDetectedMediaSheet,
+        backgroundColor: _detectedFormats.isNotEmpty
+            ? AppTheme.primaryRed
+            : theme.colorScheme.surfaceContainerHighest,
+        foregroundColor: _detectedFormats.isNotEmpty
+            ? Colors.white
+            : theme.textTheme.bodyLarge?.color,
+        icon: const Icon(Icons.arrow_downward_rounded),
+        label: Text(
+          _detectedFormats.isNotEmpty
+              ? 'Download (${_detectedFormats.length})'
+              : 'Scan Media',
+        ),
+      ),
     );
   }
 }
