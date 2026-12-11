@@ -130,11 +130,18 @@ public final class MuxDownload implements Download, DownloadEngine.Listener {
             publishSingle(videoTrack, videoFile);
             return;
         }
-        int mode = MuxPolicy.modeFor(videoTrack.mime, videoTrack.extension,
-                audioTrack.mime, audioTrack.extension);
+        // Ask the files what they actually hold: an HLS segment is "video/mp2t" whether the codec
+        // inside is H.264 or not, so the container mime cannot decide this. When the probe cannot
+        // read a track, the declared mime is the fallback.
+        String[] videoMimes = Mp4Muxer.trackMimes(videoFile);
+        String[] audioMimes = Mp4Muxer.trackMimes(audioFile);
+        String videoMime = videoMimes[0].isEmpty() ? videoTrack.mime : videoMimes[0];
+        String audioMime = audioMimes[0].isEmpty() ? audioTrack.mime : audioMimes[0];
+        int mode = MuxPolicy.modeFor(videoMime, videoTrack.extension,
+                audioMime, audioTrack.extension);
         if (mode != MuxPolicy.MP4_MUXER) {
-            String videoCodec = MuxPolicy.codecLabel(videoTrack.mime, videoTrack.extension);
-            String audioCodec = MuxPolicy.codecLabel(audioTrack.mime, audioTrack.extension);
+            String videoCodec = MuxPolicy.codecLabel(videoMime, videoTrack.extension);
+            String audioCodec = MuxPolicy.codecLabel(audioMime, audioTrack.extension);
             cleanupParts();
             fail(DownloadError.MUX_UNSUPPORTED,
                     context.getString(R.string.download_error_mux_codec, videoCodec, audioCodec));

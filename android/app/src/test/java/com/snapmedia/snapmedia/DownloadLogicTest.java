@@ -244,6 +244,19 @@ public final class DownloadLogicTest {
         equal("Opus", MuxPolicy.codecLabel("audio/webm", "opus"), "opus audio is labelled Opus");
         equal("H.264", MuxPolicy.codecLabel("video/avc", "mp4"), "avc is labelled H.264");
 
+        // What MediaExtractor reports for a real file, which is what the muxer decides on: an HLS
+        // segment is "video/mp2t" no matter which codec is inside it.
+        equal(MuxPolicy.MP4_MUXER,
+                MuxPolicy.modeFor("video/avc", "ts", "audio/mp4a-latm", "aac"),
+                "H.264 in MPEG-TS with AAC is muxable even though the container is TS");
+        equal(MuxPolicy.MP4_MUXER,
+                MuxPolicy.modeFor("video/avc", "ts", "audio/mp4a-latm", "ts"),
+                "both tracks in TS still mux by codec");
+        equal(MuxPolicy.NONE, MuxPolicy.modeFor("video/x-vnd.on2.vp9", "mp4", "audio/opus", "mp4"),
+                "VP9 with Opus stays refused whatever the container says");
+        equal(MuxPolicy.NONE, MuxPolicy.modeFor("video/avc", "ts", "audio/opus", "ts"),
+                "Opus audio stays refused beside H.264");
+
         DownloadTask task = new DownloadTask();
         task.id = "dl_1_2";
         task.fileName = "Clip.mp4";

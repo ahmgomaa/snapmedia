@@ -136,6 +136,42 @@ public final class Mp4Muxer {
         return copied;
     }
 
+    /**
+     * The real codec of the first video track and the first audio track in a file, as
+     * MediaExtractor reports it ("video/avc", "audio/mp4a-latm", ...).
+     *
+     * A container mime says nothing about the codec inside: an HLS segment is "video/mp2t" whether
+     * it holds H.264 or something else, so the mux decision has to look at the track itself.
+     *
+     * @return {videoMime, audioMime}, either of which may be "" when that track is absent.
+     */
+    public static String[] trackMimes(File file) {
+        String[] mimes = new String[]{"", ""};
+        MediaExtractor extractor = new MediaExtractor();
+        try {
+            extractor.setDataSource(file.getAbsolutePath());
+            for (int i = 0; i < extractor.getTrackCount(); i++) {
+                String mime = extractor.getTrackFormat(i).getString(MediaFormat.KEY_MIME);
+                if (mime == null) {
+                    continue;
+                }
+                if (mimes[0].isEmpty() && mime.startsWith("video/")) {
+                    mimes[0] = mime;
+                } else if (mimes[1].isEmpty() && mime.startsWith("audio/")) {
+                    mimes[1] = mime;
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "could not read the tracks of " + file.getName(), e);
+        } finally {
+            try {
+                extractor.release();
+            } catch (Exception ignored) {
+            }
+        }
+        return mimes;
+    }
+
     /** True when the file has at least one track of each kind, used to verify a finished mux. */
     public static boolean hasBothTracks(File file) {
         MediaExtractor extractor = new MediaExtractor();
