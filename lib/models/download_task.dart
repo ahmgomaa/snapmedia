@@ -23,6 +23,7 @@ class DownloadTask {
     required this.requiresAudioExtraction,
     required this.url,
     required this.savePath,
+    this.savedUri = '',
     required this.status,
     this.headers = const {},
     this.downloadedBytes = 0,
@@ -45,7 +46,14 @@ class DownloadTask {
   final bool isImage;
   final bool requiresAudioExtraction;
   final String url;
+
+  /// A path to the file, empty when the engine published it somewhere Dart
+  /// cannot reach with a plain path.
   final String savePath;
+
+  /// The MediaStore entry the engine published, `content://...`. On Android 10
+  /// and later this, not [savePath], is what opens the file.
+  final String savedUri;
   final DownloadStatus status;
   /// Extra request headers the site needs (Referer, User-Agent).
   final Map<String, String> headers;
@@ -58,6 +66,13 @@ class DownloadTask {
   /// raw text for diagnostics; the UI shows the cause.
   final FailureCause? failureCause;
   final DateTime createdAt;
+
+  /// What opens this file: the MediaStore entry when the engine published one,
+  /// the plain path otherwise.
+  String get location => savedUri.isNotEmpty ? savedUri : savePath;
+
+  /// True when [location] is a `content://` entry rather than a file path.
+  bool get isContentUri => location.startsWith('content://');
 
   double get progress {
     if (status == DownloadStatus.completed) return 1.0;
@@ -80,6 +95,7 @@ class DownloadTask {
     bool? requiresAudioExtraction,
     String? url,
     String? savePath,
+    String? savedUri,
     DownloadStatus? status,
     int? downloadedBytes,
     int? totalBytes,
@@ -103,6 +119,7 @@ class DownloadTask {
           requiresAudioExtraction ?? this.requiresAudioExtraction,
       url: url ?? this.url,
       savePath: savePath ?? this.savePath,
+      savedUri: savedUri ?? this.savedUri,
       status: status ?? this.status,
       headers: headers ?? this.headers,
       downloadedBytes: downloadedBytes ?? this.downloadedBytes,
@@ -129,6 +146,7 @@ class DownloadTask {
       'requiresAudioExtraction': requiresAudioExtraction,
       'url': url,
       'savePath': savePath,
+      'savedUri': savedUri,
       'status': status.name,
       'headers': headers,
       'downloadedBytes': downloadedBytes,
@@ -158,6 +176,7 @@ class DownloadTask {
       requiresAudioExtraction: json['requiresAudioExtraction'] == true,
       url: json['url']?.toString() ?? '',
       savePath: json['savePath']?.toString() ?? '',
+      savedUri: json['savedUri']?.toString() ?? '',
       status: parsedStatus,
       headers: (json['headers'] as Map?)?.map(
             (key, value) => MapEntry('$key', '$value'),

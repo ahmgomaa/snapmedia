@@ -175,7 +175,9 @@ class PlayerControllerService extends ChangeNotifier with WidgetsBindingObserver
         title: task.mediaTitle,
         subtitle: '${task.formatLabel} • Offline',
         thumbnailUrl: task.thumbnailUrl,
-        sourceUrlOrPath: task.savePath,
+        // A MediaStore entry is what opens the file on Android 10 and later;
+        // the plain path is only there on older releases.
+        sourceUrlOrPath: task.location,
         isLocalFile: true,
         isAudio: task.isAudio,
         downloadTask: task,
@@ -225,7 +227,7 @@ class PlayerControllerService extends ChangeNotifier with WidgetsBindingObserver
 
     try {
       final controller = item.isLocalFile
-          ? VideoPlayerController.file(File(item.sourceUrlOrPath))
+          ? _localController(item.sourceUrlOrPath)
           : VideoPlayerController.networkUrl(Uri.parse(item.sourceUrlOrPath));
       _controller = controller;
       controller.addListener(_onControllerTick);
@@ -304,6 +306,10 @@ class PlayerControllerService extends ChangeNotifier with WidgetsBindingObserver
         message: 'This download has no file on the device.',
       );
     }
+    // A content:// entry is a MediaStore record, not a path: there is no file
+    // to stat here, and the engine only records one it has just published. If
+    // it has gone, the decoder says so when it opens it.
+    if (path.startsWith('content://')) return null;
     try {
       if (!File(path).existsSync()) {
         return (
@@ -319,6 +325,15 @@ class PlayerControllerService extends ChangeNotifier with WidgetsBindingObserver
       );
     }
     return null;
+  }
+
+  /// A local item is a file path on older releases and a MediaStore entry on
+  /// newer ones, and the two open differently.
+  static VideoPlayerController _localController(String location) {
+    if (location.startsWith('content://')) {
+      return VideoPlayerController.contentUri(Uri.parse(location));
+    }
+    return VideoPlayerController.file(File(location));
   }
 
   static String _positionKey(NowPlayingItem item) => item.isLocalFile

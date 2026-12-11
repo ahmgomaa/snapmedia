@@ -3,6 +3,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../l10n/l10n.dart';
 import '../models/download_task.dart';
+import '../services/saved_file_service.dart';
 import 'file_sort.dart';
 
 /// Hands finished files to the system share sheet.
@@ -74,9 +75,28 @@ class FileShare {
     List<DownloadTask> tasks,
   ) async {
     if (tasks.isEmpty) return true;
+    // The share sheet only takes real files, so a MediaStore entry is copied
+    // into the app's cache first.
+    final saved = SavedFileService();
+    // Kept together: a task whose file cannot be read is dropped, and the
+    // remaining files must still be described by their own task's type.
+    final shareable = <({DownloadTask task, String path})>[];
+    for (final task in tasks) {
+      final path = await saved.shareablePath(task);
+      if (path == null) continue;
+      shareable.add((task: task, path: path));
+    }
+    if (shareable.isEmpty) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.shareSheetFailed)),
+        );
+      }
+      return false;
+    }
     final files = [
-      for (final task in tasks)
-        XFile(task.savePath, mimeType: mimeTypeFor(task)),
+      for (final item in shareable)
+        XFile(item.path, mimeType: mimeTypeFor(item.task)),
     ];
     try {
       await SharePlus.instance.share(
