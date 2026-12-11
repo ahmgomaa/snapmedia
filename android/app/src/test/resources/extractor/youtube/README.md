@@ -13,3 +13,8 @@ on a phone. Nothing here is fetched at test time.
 
 The manifest addresses carry an expiry and a signature that change on every request, so the test
 routes them by prefix rather than by exact url. Everything else is routed by exact url.
+
+`player-audio-only.json` is `player-android.json` with the address taken off every video rung and
+replaced by a `signatureCipher`, which is the shape a client returns when its video streams are
+ciphered and only the audio rungs are playable. It is derived, not captured, and it is what the
+"a video link never comes back with audio rows only" check is built on.

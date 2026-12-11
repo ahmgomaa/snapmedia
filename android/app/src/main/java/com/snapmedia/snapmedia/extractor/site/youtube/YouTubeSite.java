@@ -181,7 +181,7 @@ public final class YouTubeSite implements Site {
                 // The cause of the last refusal is the answer: four clients refusing for the same
                 // reason is a sign-in wall, not a site that changed under us.
                 lastFailure = failure;
-                tried.add(client.name + " " + shortReason(failure));
+                tried.add(shortReason(client, failure));
             }
         }
         if (lastFailure != null) {
@@ -383,6 +383,22 @@ public final class YouTubeSite implements Site {
             }
         }
 
+        // A link to a video must come back with a video row. An answer whose video streams are all
+        // ciphered (so only the audio rungs have addresses) is not a usable answer: taking it would
+        // hand the picker nothing but audio and the download nothing that works, which is exactly
+        // what a picker full of "Audio only" rows is. Throwing lets the next client be asked.
+        int videoRows = 0;
+        for (MediaFormat format : formats) {
+            if (format.kind == com.snapmedia.snapmedia.extractor.site.Kind.VIDEO) {
+                videoRows++;
+            }
+        }
+        if (videoRows == 0) {
+            throw new SiteFailure(SiteFailure.Cause.SITE_CHANGED,
+                    "YouTube did not offer a video stream for that video.",
+                    client.name + ": " + formats.size() + " audio rows and no video");
+        }
+
         if (bestAudioUrl.length() > 0) {
             AudioPair pair = new AudioPair(bestAudioUrl, bestAudioMime, bestAudioContainer, headers);
             List<MediaFormat> paired = new ArrayList<>();
@@ -487,10 +503,15 @@ public final class YouTubeSite implements Site {
                 "YouTube did not send a playable stream for that video.", detail);
     }
 
-    private static String shortReason(SiteFailure failure) {
+    /** A few words about one client's refusal, for the log line. The client names itself once. */
+    private static String shortReason(Client client, SiteFailure failure) {
         String detail = failure.detail;
         if (detail == null || detail.length() == 0) {
             detail = failure.sentence;
+        }
+        String prefix = client.name + " ";
+        if (detail.startsWith(prefix)) {
+            detail = detail.substring(prefix.length());
         }
         return detail.length() > 40 ? detail.substring(0, 40) : detail;
     }

@@ -42,6 +42,7 @@ public final class YouTubeSiteTest {
         shortLink(c);
         failures(c);
         pairRule(c);
+        audioOnlyAnswerIsRefused(c);
         siteChanged(c);
         c.done("youtube");
     }
@@ -159,6 +160,40 @@ public final class YouTubeSiteTest {
         c.check(paired > 0, "the H.264 video-only rungs carry an audio pair");
         c.check(paired + muxed > 0, "most rungs can be downloaded with sound");
         c.check(unjoinable >= 0, "unjoinable rungs are counted, not assumed away");
+    }
+
+    /**
+     * 6b. An answer whose video streams are ciphered is not accepted: the next client is asked.
+     *
+     * This is the regression that put a picker full of "Audio only" rows on a phone. A client whose
+     * video rungs have no address still lists its audio rungs, and taking that answer hands the
+     * picker nothing but audio for a video link.
+     */
+    private static void audioOnlyAnswerIsRefused(Checks c) throws Exception {
+        FixtureFetcher fetcher = new FixtureFetcher()
+                .page(PLAYER_WEB, c.fixture("youtube/player-audio-only.json"))
+                .page(PLAYER_ANDROID, c.fixture("youtube/player-android.json"));
+        MediaResult result = new YouTubeSite().resolve(
+                "https://www.youtube.com/watch?v=dQw4w9WgXcQ", fetcher);
+        int videos = 0;
+        for (MediaFormat format : result.formats) {
+            if (format.kind == Kind.VIDEO) {
+                videos++;
+            }
+        }
+        c.check(videos > 0, "a video link comes back with video rows");
+        c.check(result.formats.size() > videos, "the audio rungs are still offered alongside them");
+        c.check(result.logLine.contains("ANDROID"), "the client that had video rows was used: "
+                + result.logLine);
+        // At least one video row can actually be downloaded with sound; a rung the muxer cannot
+        // join (VP9 above 1080p) is still listed, and says so.
+        int playable = 0;
+        for (MediaFormat format : result.formats) {
+            if (format.kind == Kind.VIDEO && format.playable()) {
+                playable++;
+            }
+        }
+        c.check(playable > 0, "some video row can be downloaded with sound");
     }
 
     /** 6. A page that is not the shape we know is reported as the site changing. */
