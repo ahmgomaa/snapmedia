@@ -19,6 +19,9 @@ public final class DownloadError {
     public static final String SOURCE = "source";
     public static final String FORBIDDEN = "forbidden";
     public static final String PUBLISH = "publish";
+    /** The two streams cannot be joined by MediaMuxer (VP9/Opus/WebM). */
+    public static final String MUX_UNSUPPORTED = "mux_unsupported";
+    public static final String MUX_FAILED = "mux_failed";
     public static final String CANCELED = "canceled";
     /** Parked because the download is Wi-Fi only and the connection is metered. */
     public static final String WAITING_WIFI = "waiting_wifi";
@@ -55,6 +58,10 @@ public final class DownloadError {
         }
         if (PERMISSION.equals(code)) {
             return context.getString(R.string.download_error_permission);
+        }
+        if (MUX_UNSUPPORTED.equals(code) || MUX_FAILED.equals(code)) {
+            return TextUtils.isEmpty(extra)
+                    ? context.getString(R.string.download_error_mux_short) : extra;
         }
         if (WAITING_WIFI.equals(code)) {
             return context.getString(R.string.download_error_waiting_wifi);

@@ -83,6 +83,24 @@ public final class Downloads {
         if (TextUtils.isEmpty(mime)) {
             mime = MediaDetector.mimeFor(extension);
         }
+        String audioExtension = item.audioExtension;
+        String audioMime = item.audioMime;
+        if (item.hasAudioTrack()) {
+            if (TextUtils.isEmpty(audioExtension)) {
+                audioExtension = MediaDetector.extensionFor(audioMime);
+            }
+            if (TextUtils.isEmpty(audioMime)) {
+                audioMime = MediaDetector.mimeFor(audioExtension);
+            }
+            int mode = MuxPolicy.modeFor(mime, extension, audioMime, audioExtension);
+            if (mode != MuxPolicy.MP4_MUXER) {
+                // Never hand back a task that would end up silent.
+                return new Result("", app.getString(R.string.download_error_mux_codec,
+                        MuxPolicy.codecLabel(mime, extension),
+                        MuxPolicy.codecLabel(audioMime, audioExtension)), null);
+            }
+        }
+
         String fileName = NameAllocator.buildName(Downloader.titleWithQuality(item), extension);
         String partPath = DownloadStorage.partPath(app, fileName, null);
 
@@ -95,6 +113,22 @@ public final class Downloads {
         }
 
         final DownloadTask task = newTask(resolved, fileName, partPath);
+        if (item.hasAudioTrack()) {
+            DownloadTask audio = new DownloadTask();
+            audio.id = task.id + "_a";
+            audio.url = item.audioUrl;
+            audio.pageUrl = task.pageUrl;
+            audio.title = task.title;
+            audio.mime = audioMime;
+            audio.extension = audioExtension;
+            audio.headers = new java.util.LinkedHashMap<>(item.audioHeaders);
+            audio.fileName = fileName + ".audio";
+            audio.partPath = DownloadStorage.partPath(app, task.fileName + ".audio", audio.id);
+            audio.temporary = true;
+            audio.createdAt = task.createdAt;
+            audio.updatedAt = task.createdAt;
+            task.audio = audio;
+        }
         final Context serviceContext = app;
         WORKER.execute(() -> {
             try {

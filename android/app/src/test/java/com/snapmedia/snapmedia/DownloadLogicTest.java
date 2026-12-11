@@ -32,6 +32,7 @@ public final class DownloadLogicTest {
         rateLimit();
         headers();
         taskJson();
+        muxPolicy();
         System.out.println("OK: " + checks + " checks passed");
     }
 
@@ -212,6 +213,49 @@ public final class DownloadLogicTest {
         check(!HttpRange.acceptsRanges("none"), "accept-ranges: none");
         equal("bytes=100-", HttpRange.header(100, -1), "open-ended range header");
         equal("bytes=100-199", HttpRange.header(100, 199), "closed range header");
+    }
+
+    // ------------------------------------------------------------------ mux policy
+
+    private static void muxPolicy() {
+        equal(MuxPolicy.MP4_MUXER,
+                MuxPolicy.modeFor("video/mp4", "mp4", "audio/mp4", "m4a"),
+                "H.264 in MP4 plus AAC in M4A can be joined");
+        equal(MuxPolicy.MP4_MUXER, MuxPolicy.modeFor("", "mp4", "", "m4a"),
+                "a bare mp4/m4a pair is the normal YouTube case");
+        equal(MuxPolicy.NONE, MuxPolicy.modeFor("video/webm", "webm", "audio/webm", "webm"),
+                "VP9 with Opus cannot be joined by MediaMuxer");
+        equal(MuxPolicy.NONE, MuxPolicy.modeFor("video/mp4", "mp4", "audio/webm", "opus"),
+                "Opus audio is refused even beside H.264 video");
+        equal(MuxPolicy.NONE, MuxPolicy.modeFor("video/webm", "webm", "audio/mp4", "m4a"),
+                "VP9 video is refused even with AAC audio");
+        equal("VP9", MuxPolicy.codecLabel("video/webm", "webm"), "webm video is labelled VP9");
+        equal("Opus", MuxPolicy.codecLabel("audio/webm", "opus"), "opus audio is labelled Opus");
+        equal("H.264", MuxPolicy.codecLabel("video/avc", "mp4"), "avc is labelled H.264");
+
+        DownloadTask task = new DownloadTask();
+        task.id = "dl_1_2";
+        task.fileName = "Clip.mp4";
+        task.partPath = "/tmp/clip.part";
+        task.mime = "video/mp4";
+        task.extension = "mp4";
+        DownloadTask audio = new DownloadTask();
+        audio.id = "dl_1_2_a";
+        audio.url = "https://cdn.example/a.m4a";
+        audio.mime = "audio/mp4";
+        audio.extension = "m4a";
+        audio.temporary = true;
+        audio.partPath = "/tmp/clip.audio.part";
+        task.audio = audio;
+        try {
+            DownloadTask restored = DownloadTask.fromJson(new JSONObject(task.toJson().toString()));
+            check(restored.audio != null, "the paired audio track survives the queue file");
+            equal("https://cdn.example/a.m4a", restored.audio.url, "the audio url survives");
+            check(restored.audio.temporary, "the audio track stays an intermediate file");
+            check(restored.audio.audio == null, "the audio track has no track of its own");
+        } catch (Exception e) {
+            throw new AssertionError("queue round trip with a paired track failed: " + e);
+        }
     }
 
     // ------------------------------------------------------------------ queue model

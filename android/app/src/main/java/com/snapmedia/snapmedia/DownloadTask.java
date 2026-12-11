@@ -39,6 +39,15 @@ public final class DownloadTask {
     public long doneBytes = 0L;
     /** Part file, in app storage, so a half-written file never sits in the public folder. */
     public String partPath = "";
+    /**
+     * A second stream to fetch and join with this one (a video-only stream plus its audio). Null
+     * when the format already carries sound.
+     */
+    public DownloadTask audio;
+    /** True when this task's file is an intermediate that must never be published on its own. */
+    public boolean temporary = false;
+    /** Runtime only: the muxer publishes the finished file, not the transfer. */
+    public transient boolean deferPublish = false;
     /** The pending MediaStore entry the bytes are written into on API 29+, so no copy is needed. */
     public String pendingUri = "";
     /** Where the finished file ended up: a file path on API < 29, a content URI on 29+. */
@@ -136,6 +145,10 @@ public final class DownloadTask {
         object.put("totalBytes", totalBytes);
         object.put("doneBytes", doneBytes);
         object.put("partPath", partPath);
+        if (audio != null) {
+            object.put("audio", audio.toJson());
+        }
+        object.put("temporary", temporary);
         object.put("pendingUri", pendingUri);
         object.put("savedPath", savedPath);
         object.put("savedUri", savedUri);
@@ -182,6 +195,12 @@ public final class DownloadTask {
         task.totalBytes = object.optLong("totalBytes", -1L);
         task.doneBytes = object.optLong("doneBytes", 0L);
         task.partPath = object.optString("partPath", "");
+        JSONObject audioObject = object.optJSONObject("audio");
+        if (audioObject != null) {
+            task.audio = DownloadTask.fromJson(audioObject);
+            task.audio.audio = null;
+        }
+        task.temporary = object.optBoolean("temporary", false);
         task.pendingUri = object.optString("pendingUri", "");
         task.savedPath = object.optString("savedPath", "");
         task.savedUri = object.optString("savedUri", "");
