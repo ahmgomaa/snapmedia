@@ -75,6 +75,17 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
         try {
             run();
         } catch (IOException e) {
+            if (canceled) {
+                // Our own cancel tore the request down; the user asked for this.
+                abort();
+                return;
+            }
+            if (paused) {
+                // Our own pause closed the connection mid-request. The Android HTTP stack answers
+                // that with "Canceled", which is not a network fault and must not fail the task.
+                finishPaused();
+                return;
+            }
             String code = e instanceof StreamException
                     ? ((StreamException) e).code : codeForIo(e);
             StreamException stream = e instanceof StreamException ? (StreamException) e : null;
@@ -93,6 +104,14 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
                 fail(code, DownloadError.transfer(context, code, where, what));
             }
         } catch (Throwable t) {
+            if (canceled) {
+                abort();
+                return;
+            }
+            if (paused) {
+                finishPaused();
+                return;
+            }
             Log.e(TAG, "stream download failed", t);
             TransferLog.append(context, task, "failed - "
                     + TransferDiagnostic.describe(stage, segmentIndex, segmentTotal,
@@ -110,6 +129,9 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
      * phone had no room. Calling that a network error sends the user looking in the wrong place.
      */
     private String codeForIo(IOException e) {
+        if (TransferDiagnostic.isCancellation(e.getMessage())) {
+            return DownloadError.INTERRUPTED;
+        }
         if (e instanceof HttpStatusFailure) {
             int status = ((HttpStatusFailure) e).status;
             return status >= 500 || status == 429 ? DownloadError.HTTP : DownloadError.NETWORK;
@@ -356,6 +378,7 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
     private String fetchText(String url) throws IOException {
         lastHost = TransferDiagnostic.hostOf(url);
         HttpURLConnection connection = open(url, null);
+        boolean finished = false;
         try {
             int code = connection.getResponseCode();
             lastStatus = code;
@@ -378,10 +401,15 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
                         break;
                     }
                 }
+                finished = true;
                 return out.toString("UTF-8");
             }
         } finally {
-            connection.disconnect();
+            // Disconnecting a connection that finished cleanly closes the pooled socket another
+            // download may be using, which the HTTP stack reports as "Canceled" on that download.
+            if (!finished) {
+                connection.disconnect();
+            }
         }
     }
 
@@ -394,6 +422,7 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
         while (true) {
             HttpURLConnection connection = null;
             long start = file.length();
+            boolean completed = false;
             lastStatus = 0;
             try {
                 connection = open(url, range);
@@ -445,6 +474,7 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
                         throttle(read);
                     }
                 }
+                completed = true;
                 return;
             } catch (StreamException e) {
                 if (DownloadError.RANGE_REJECTED.equals(e.code)) {
@@ -485,7 +515,7 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
                     return;
                 }
             } finally {
-                if (connection != null) {
+                if (connection != null && !completed) {
                     connection.disconnect();
                 }
             }

@@ -274,6 +274,12 @@ public final class DownloadLogicTest {
                         "rr4---sn-abc.googlevideo.com", null),
                 "the whole line names where and what");
 
+        check(TransferDiagnostic.isCancellation("Canceled"),
+                "the Android stack's word for a torn-down request is a cancellation");
+        check(TransferDiagnostic.isCancellation("cancelled"), "so is the other spelling");
+        check(!TransferDiagnostic.isCancellation("timeout"), "a timeout is not a cancellation");
+        check(!TransferDiagnostic.isCancellation(null), "nothing is not a cancellation");
+
         equal(2000L, TransferDiagnostic.backoffMillis(1, 429),
                 "a throttled host gets a longer wait than a dropped socket");
         equal(500L, TransferDiagnostic.backoffMillis(1, 0), "a plain retry waits a moment");
