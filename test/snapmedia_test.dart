@@ -8,99 +8,10 @@ import 'package:snapmedia/models/download_task.dart';
 import 'package:snapmedia/models/media_item.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
 import 'package:snapmedia/services/extractor_service.dart';
-import 'package:snapmedia/services/open_media_api_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
 import 'package:snapmedia/widgets/format_picker_sheet.dart';
 
 void main() {
-  group('OpenMediaApiService parsers', () {
-    test('parses Archive.org metadata with string numbers and subdirs', () {
-      final doc = OpenMediaApiService.parseArchiveSearchDoc({
-        'identifier': 'BigBuckBunny_124',
-        'title': ['Big Buck Bunny'],
-        'creator': 'Blender Foundation',
-        'mediatype': 'movies',
-      });
-      expect(doc, isNotNull);
-      expect(doc!.id, 'BigBuckBunny_124');
-      expect(doc.title, 'Big Buck Bunny');
-      expect(
-        doc.thumbnailUrl,
-        'https://archive.org/services/img/BigBuckBunny_124',
-      );
-
-      final files = [
-        {
-          'name': 'Content/big_buck_bunny_720p_surround.mp4',
-          'format': 'h.264',
-          'size': '61878609',
-          'height': '360',
-          'width': '640',
-          'length': '596.5',
-        },
-        {
-          'name': 'Content/big_buck_bunny_720p_surround.ogv',
-          'format': 'Ogg Video',
-          'size': '46935223',
-          'height': '300',
-          'length': '596.48',
-        },
-        {
-          'name': 'BigBuckBunny_124_meta.xml',
-          'format': 'Metadata',
-          'size': '1024',
-        },
-      ];
-
-      final formats = OpenMediaApiService.parseArchiveMetadataFiles(
-        'BigBuckBunny_124',
-        files,
-      );
-      final duration = OpenMediaApiService.extractArchiveDurationSeconds(files);
-
-      expect(duration, 597);
-      expect(formats.length, 3);
-      expect(formats.first.requiresAudioExtraction, isTrue);
-      expect(formats.first.container, 'm4a');
-      expect(
-        formats[1].url,
-        'https://archive.org/download/BigBuckBunny_124/Content/big_buck_bunny_720p_surround.mp4',
-      );
-      expect(formats[1].sizeBytes, 61878609);
-      expect(formats[1].isAudio, isFalse);
-    });
-
-    test('parses Wikimedia Commons query response', () {
-      final items = OpenMediaApiService.parseWikimediaResponse({
-        'query': {
-          'pages': {
-            '176224114': {
-              'title': 'File:Nature_montage.webm',
-              'imageinfo': [
-                {
-                  'url':
-                      'https://upload.wikimedia.org/wikipedia/commons/4/49/Nature_montage.webm',
-                  'thumburl':
-                      'https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Nature_montage.webm/500px.jpg',
-                  'mime': 'video/webm',
-                  'size': 64378209,
-                  'width': 1920,
-                  'height': 1080,
-                },
-              ],
-            },
-          },
-        },
-      });
-
-      expect(items, hasLength(1));
-      expect(items.first.title, 'Nature montage');
-      expect(items.first.sourceName, 'Wikimedia');
-      expect(items.first.formats.first.container, 'webm');
-      expect(items.first.formats.first.qualityBadge, 'HD');
-    });
-  });
-
   group('ExtractorSites', () {
     test('routes the sites whose pages never expose HTML5 media', () {
       expect(

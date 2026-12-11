@@ -210,7 +210,6 @@ extension ExtractorResultMedia on ExtractorResult {
       author: author.isEmpty ? siteName : author,
       thumbnailUrl: thumbnailUrl,
       durationSeconds: durationSeconds > 0 ? durationSeconds : null,
-      category: 'For You',
       sourceName: site.isEmpty ? siteName : site,
       pageUrl: url,
       previewStreamUrl: formats.first.url,

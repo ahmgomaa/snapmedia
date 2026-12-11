@@ -12,7 +12,6 @@ class NowPlayingItem {
     required this.sourceUrlOrPath,
     required this.isLocalFile,
     required this.isAudio,
-    this.mediaItem,
     this.downloadTask,
   });
 
@@ -23,7 +22,6 @@ class NowPlayingItem {
   final String sourceUrlOrPath;
   final bool isLocalFile;
   final bool isAudio;
-  final MediaItem? mediaItem;
   final DownloadTask? downloadTask;
 }
 
