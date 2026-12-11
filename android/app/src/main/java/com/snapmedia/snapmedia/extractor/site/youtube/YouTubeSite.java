@@ -160,7 +160,7 @@ public final class YouTubeSite implements Site {
                     "That link has no YouTube video in it.");
         }
         List<String> tried = new ArrayList<>();
-        String lastReason = "";
+        SiteFailure lastFailure = null;
         for (Client client : CLIENTS) {
             try {
                 JSONObject answer = player(client, id, fetcher);
@@ -178,11 +178,17 @@ public final class YouTubeSite implements Site {
                 }
                 tried.add(client.name + " no formats");
             } catch (SiteFailure failure) {
-                lastReason = failure.sentence;
+                // The cause of the last refusal is the answer: four clients refusing for the same
+                // reason is a sign-in wall, not a site that changed under us.
+                lastFailure = failure;
                 tried.add(client.name + " " + shortReason(failure));
             }
         }
-        throw failureFor(lastReason, tried);
+        if (lastFailure != null) {
+            throw new SiteFailure(lastFailure.cause, lastFailure.sentence,
+                    lastFailure.detail + " [" + join(tried) + "]");
+        }
+        throw failureFor("", tried);
     }
 
     /** The player answer for one client, or a SiteFailure saying why there is none. */
@@ -456,7 +462,7 @@ public final class YouTubeSite implements Site {
     private static SiteFailure failureFor(String reason, List<String> tried) {
         String text = reason == null ? "" : reason.toLowerCase(Locale.US);
         String detail = tried.isEmpty() ? reason : reason + " [" + join(tried) + "]";
-        if (text.contains("sign in") || text.contains("not a bot")) {
+        if (text.contains("sign in") || text.contains("sign-in") || text.contains("not a bot")) {
             return new SiteFailure(SiteFailure.Cause.SIGN_IN_REQUIRED,
                     "YouTube wants a sign-in for this video, which this app cannot do.", detail);
         }

@@ -22,7 +22,25 @@ import java.util.Map;
 final class FixtureFetcher implements Fetcher {
 
     private final Map<String, Response> routes = new LinkedHashMap<>();
+    private final Map<String, Response> prefixes = new LinkedHashMap<>();
     final List<String> requests = new ArrayList<>();
+
+    /**
+     * A route that answers every url starting with [urlPrefix]. Some urls cannot be named exactly:
+     * a manifest address carries an expiry and a signature that change on every request, so the
+     * test names the part that does not.
+     */
+    FixtureFetcher prefix(String urlPrefix, File fixture) throws IOException {
+        prefixes.put(urlPrefix, new Response(200, urlPrefix, read(fixture),
+                new HashMap<String, String>()));
+        return this;
+    }
+
+    /** The same, for a body written in the test rather than saved. */
+    FixtureFetcher prefixBody(String urlPrefix, String body) {
+        prefixes.put(urlPrefix, new Response(200, urlPrefix, body, new HashMap<String, String>()));
+        return this;
+    }
 
     FixtureFetcher page(String url, File fixture) throws IOException {
         String body = fixture == null ? "" : read(fixture);
@@ -54,8 +72,20 @@ final class FixtureFetcher implements Fetcher {
     public Response get(String url, Map<String, String> headers) {
         requests.add(url);
         Response response = routes.get(url);
-        return response != null ? response
-                : new Response(404, url, "", new HashMap<String, String>());
+        if (response != null) {
+            return response;
+        }
+        String longest = "";
+        for (String candidate : prefixes.keySet()) {
+            if (url.startsWith(candidate) && candidate.length() > longest.length()) {
+                longest = candidate;
+            }
+        }
+        if (longest.length() > 0) {
+            Response saved = prefixes.get(longest);
+            return new Response(saved.status, url, saved.body, saved.headers);
+        }
+        return new Response(404, url, "", new HashMap<String, String>());
     }
 
     @Override

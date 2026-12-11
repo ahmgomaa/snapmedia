@@ -150,7 +150,18 @@ public final class XSite implements Site {
             }
         }
 
-        MediaResult viaGraphQl = viaGuestToken(postId, fetcher, syndicationNote);
+        MediaResult viaGraphQl;
+        try {
+            viaGraphQl = viaGuestToken(postId, fetcher, syndicationNote);
+        } catch (SiteFailure failure) {
+            if (postExists) {
+                // The post is there and the embed endpoint already said it holds no video, so a
+                // refusal from the second path is not the answer: there is nothing to download.
+                throw new SiteFailure(SiteFailure.Cause.NO_MEDIA,
+                        "That post has no video to download.", failure.detail);
+            }
+            throw failure;
+        }
         if (viaGraphQl != null && !viaGraphQl.isEmpty()) {
             return viaGraphQl;
         }
