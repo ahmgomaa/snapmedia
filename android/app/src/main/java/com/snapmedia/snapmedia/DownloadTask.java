@@ -1,0 +1,209 @@
+package com.snapmedia.snapmedia;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * One download, exactly as it survives an app restart: where it comes from, where the bytes are
+ * going, which ranges are done, and why it stopped if it did. Serialised to the queue file, so
+ * every field here has to round-trip.
+ */
+public final class DownloadTask {
+
+    public static final int STATE_QUEUED = 0;
+    public static final int STATE_RUNNING = 1;
+    public static final int STATE_PAUSED = 2;
+    public static final int STATE_SAVING = 3;
+    public static final int STATE_DONE = 4;
+    public static final int STATE_FAILED = 5;
+    public static final int STATE_CANCELED = 6;
+
+    public String id = "";
+    public String url = "";
+    public String pageUrl = "";
+    public String title = "";
+    public String mime = "";
+    public String extension = "";
+    /** Final file name inside Downloads/SnapMedia, unique against what is already there. */
+    public String fileName = "";
+    public Map<String, String> headers = new LinkedHashMap<>();
+
+    public int state = STATE_QUEUED;
+    public long totalBytes = -1L;
+    public long doneBytes = 0L;
+    /** Part file, in app storage, so a half-written file never sits in the public folder. */
+    public String partPath = "";
+    /** Where the finished file ended up: a file path on API < 29, a content URI on 29+. */
+    public String savedPath = "";
+    public String savedUri = "";
+
+    public boolean probed = false;
+    public boolean supportsRange = false;
+    public String etag = "";
+    public String lastModified = "";
+    public int connections = 1;
+
+    public List<SegmentPlan.Segment> segments = new ArrayList<>();
+
+    public String errorCode = "";
+    public String errorMessage = "";
+    public int attempts = 0;
+
+    public long createdAt = 0L;
+    public long updatedAt = 0L;
+    /** Runtime only: bytes per second as of the last progress tick. */
+    public transient long bytesPerSecond = 0L;
+
+    public DownloadTask() {
+    }
+
+    public boolean isActive() {
+        return state == STATE_QUEUED || state == STATE_RUNNING || state == STATE_SAVING;
+    }
+
+    public boolean isFinished() {
+        return state == STATE_DONE || state == STATE_FAILED || state == STATE_CANCELED;
+    }
+
+    public boolean isResumable() {
+        return state == STATE_PAUSED || state == STATE_FAILED;
+    }
+
+    public String displayName() {
+        if (fileName != null && fileName.length() > 0) {
+            return fileName;
+        }
+        if (title != null && title.length() > 0) {
+            return title;
+        }
+        return "download";
+    }
+
+    public int percent() {
+        if (totalBytes <= 0) {
+            return 0;
+        }
+        long done = Math.min(doneBytes, totalBytes);
+        return (int) Math.min(100, (done * 100L) / totalBytes);
+    }
+
+    public long remainingBytes() {
+        if (totalBytes <= 0) {
+            return -1L;
+        }
+        return Math.max(0, totalBytes - doneBytes);
+    }
+
+    public void fail(String code, String message) {
+        state = STATE_FAILED;
+        errorCode = code == null ? "" : code;
+        errorMessage = message == null ? "" : message;
+        bytesPerSecond = 0L;
+        updatedAt = System.currentTimeMillis();
+    }
+
+    public void requeue() {
+        state = STATE_QUEUED;
+        errorCode = "";
+        errorMessage = "";
+        bytesPerSecond = 0L;
+        updatedAt = System.currentTimeMillis();
+    }
+
+    public JSONObject toJson() throws JSONException {
+        JSONObject object = new JSONObject();
+        object.put("id", id);
+        object.put("url", url);
+        object.put("pageUrl", pageUrl);
+        object.put("title", title);
+        object.put("mime", mime);
+        object.put("extension", extension);
+        object.put("fileName", fileName);
+        JSONObject headerObject = new JSONObject();
+        for (Map.Entry<String, String> entry : headers.entrySet()) {
+            headerObject.put(entry.getKey(), entry.getValue());
+        }
+        object.put("headers", headerObject);
+        object.put("state", state);
+        object.put("totalBytes", totalBytes);
+        object.put("doneBytes", doneBytes);
+        object.put("partPath", partPath);
+        object.put("savedPath", savedPath);
+        object.put("savedUri", savedUri);
+        object.put("probed", probed);
+        object.put("supportsRange", supportsRange);
+        object.put("etag", etag);
+        object.put("lastModified", lastModified);
+        object.put("connections", connections);
+        JSONArray array = new JSONArray();
+        for (SegmentPlan.Segment segment : segments) {
+            JSONObject entry = new JSONObject();
+            entry.put("start", segment.start);
+            entry.put("end", segment.end);
+            entry.put("done", segment.done);
+            array.put(entry);
+        }
+        object.put("segments", array);
+        object.put("errorCode", errorCode);
+        object.put("errorMessage", errorMessage);
+        object.put("attempts", attempts);
+        object.put("createdAt", createdAt);
+        object.put("updatedAt", updatedAt);
+        return object;
+    }
+
+    public static DownloadTask fromJson(JSONObject object) {
+        DownloadTask task = new DownloadTask();
+        task.id = object.optString("id", "");
+        task.url = object.optString("url", "");
+        task.pageUrl = object.optString("pageUrl", "");
+        task.title = object.optString("title", "");
+        task.mime = object.optString("mime", "");
+        task.extension = object.optString("extension", "");
+        task.fileName = object.optString("fileName", "");
+        JSONObject headerObject = object.optJSONObject("headers");
+        if (headerObject != null) {
+            java.util.Iterator<String> keys = headerObject.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                task.headers.put(key, headerObject.optString(key, ""));
+            }
+        }
+        task.state = object.optInt("state", STATE_QUEUED);
+        task.totalBytes = object.optLong("totalBytes", -1L);
+        task.doneBytes = object.optLong("doneBytes", 0L);
+        task.partPath = object.optString("partPath", "");
+        task.savedPath = object.optString("savedPath", "");
+        task.savedUri = object.optString("savedUri", "");
+        task.probed = object.optBoolean("probed", false);
+        task.supportsRange = object.optBoolean("supportsRange", false);
+        task.etag = object.optString("etag", "");
+        task.lastModified = object.optString("lastModified", "");
+        task.connections = object.optInt("connections", 1);
+        JSONArray array = object.optJSONArray("segments");
+        if (array != null) {
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject entry = array.optJSONObject(i);
+                if (entry == null) {
+                    continue;
+                }
+                task.segments.add(new SegmentPlan.Segment(
+                        entry.optLong("start", 0L),
+                        entry.optLong("end", -1L),
+                        entry.optLong("done", 0L)));
+            }
+        }
+        task.errorCode = object.optString("errorCode", "");
+        task.errorMessage = object.optString("errorMessage", "");
+        task.attempts = object.optInt("attempts", 0);
+        task.createdAt = object.optLong("createdAt", 0L);
+        task.updatedAt = object.optLong("updatedAt", 0L);
+        return task;
+    }
+}

@@ -1,0 +1,225 @@
+package com.snapmedia.snapmedia;
+
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Plain-JVM checks for the parts of the download engine that do not need Android: naming, range
+ * splitting, resume arithmetic, speed, header parsing, and the queue's JSON round trip.
+ *
+ * There is no JUnit dependency in this project's Gradle files (and the download engine does not add
+ * one), so this runs as an ordinary main class:
+ *
+ *   javac -cp android.jar:json.jar -d /tmp/out <the engine sources> DownloadLogicTest.java
+ *   java  -cp /tmp/out:json.jar com.snapmedia.snapmedia.DownloadLogicTest
+ *
+ * It exits non-zero on the first failure, so it works in CI or by hand.
+ */
+public final class DownloadLogicTest {
+
+    private static int checks = 0;
+
+    public static void main(String[] args) throws Exception {
+        naming();
+        segments();
+        resumeMath();
+        speed();
+        headers();
+        taskJson();
+        System.out.println("OK: " + checks + " checks passed");
+    }
+
+    private static void check(boolean condition, String what) {
+        checks++;
+        if (!condition) {
+            throw new AssertionError("failed: " + what);
+        }
+    }
+
+    private static void equal(Object expected, Object actual, String what) {
+        checks++;
+        if (expected == null ? actual != null : !expected.equals(actual)) {
+            throw new AssertionError("failed: " + what + " (expected " + expected + ", got " + actual + ")");
+        }
+    }
+
+    // ------------------------------------------------------------------ naming
+
+    private static void naming() {
+        equal("a_b_c", NameAllocator.sanitize("a/b:c"), "reserved characters become underscores");
+        equal("no dots", NameAllocator.sanitize("no dots..."), "trailing dots are dropped");
+        equal("", NameAllocator.sanitize("   "), "blank names sanitise to nothing");
+        equal("snapmedia-file.mp4", NameAllocator.buildName("   ", "mp4"), "blank titles fall back");
+
+        equal("Holiday clip.mp4", NameAllocator.buildName("Holiday clip", "mp4"), "extension appended");
+        equal("Holiday clip.mp4", NameAllocator.buildName("Holiday clip.mp4", "mp4"), "no doubled extension");
+        equal("Holiday clip.mp4", NameAllocator.buildName("Holiday clip.webm", "mp4"),
+                "a stale media extension is replaced, not stacked");
+        equal("Episode 1.5.mp4", NameAllocator.buildName("Episode 1.5", "mp4"),
+                "a dot inside the title is not an extension");
+
+        StringBuilder longTitle = new StringBuilder();
+        for (int i = 0; i < 40; i++) {
+            longTitle.append("very long words ");
+        }
+        String capped = NameAllocator.buildName(longTitle.toString(), "mp4");
+        check(capped.endsWith(".mp4"), "a capped name still ends with its extension");
+        check(capped.length() <= 94, "a capped name stays under the limit, was " + capped.length());
+
+        equal("Clip.mp4", NameAllocator.unique("Clip.mp4", new ArrayList<>()), "free name is untouched");
+        equal("Clip (1).mp4", NameAllocator.unique("Clip.mp4", Arrays.asList("clip.mp4")),
+                "case-insensitive clash gets (1)");
+        equal("Clip (2).mp4", NameAllocator.unique("Clip.mp4",
+                Arrays.asList("Clip.mp4", "clip (1).MP4")), "next free number");
+        equal("Clip (1)", NameAllocator.unique("Clip", Arrays.asList("Clip")),
+                "a name with no extension still de-duplicates");
+    }
+
+    // ------------------------------------------------------------------ segments
+
+    private static void segments() {
+        equal(1, SegmentPlan.split(0, 4).size(), "unknown size is one open-ended range");
+        equal(-1L, SegmentPlan.split(0, 4).get(0).end, "open-ended range has end -1");
+        equal(1, SegmentPlan.split(512 * 1024, 4).size(), "small file stays on one connection");
+        equal(4, SegmentPlan.split(8L * 1024 * 1024, 4).size(), "big file splits four ways");
+
+        List<SegmentPlan.Segment> plan = SegmentPlan.split(10L * 1024 * 1024 + 7, 3);
+        equal(3, plan.size(), "three segments");
+        long covered = 0;
+        long cursor = 0;
+        for (SegmentPlan.Segment segment : plan) {
+            equal(cursor, segment.start, "segments are contiguous");
+            check(segment.end >= segment.start, "segment has bytes");
+            cursor = segment.end + 1;
+            covered += segment.length();
+        }
+        equal(10L * 1024 * 1024 + 7, covered, "segments cover the whole file exactly");
+
+        equal(1, SegmentPlan.connectionsFor(0, 4), "unknown size gets one connection");
+        equal(1, SegmentPlan.connectionsFor(1024, 4), "tiny file gets one connection");
+        equal(6, SegmentPlan.connectionsFor(100L * 1024 * 1024, 6), "connection count is capped by the setting");
+        equal(4, SegmentPlan.connectionsFor(100L * 1024 * 1024, 4), "connection count honours the maximum");
+
+        SegmentPlan.Segment middle = plan.get(1);
+        middle.done = 1024;
+        equal("bytes=" + (middle.start + 1024) + "-" + middle.end, middle.rangeHeader(),
+                "range header starts after the bytes already written");
+    }
+
+    // ------------------------------------------------------------------ resume
+
+    private static void resumeMath() {
+        List<SegmentPlan.Segment> plan = SegmentPlan.split(4L * 1024 * 1024, 4);
+        plan.get(0).done = plan.get(0).length();
+        plan.get(1).done = plan.get(1).length() / 2;
+        equal(plan.get(0).length() + plan.get(1).length() / 2, SegmentPlan.totalDone(plan),
+                "total done adds the segments");
+        check(!SegmentPlan.allComplete(plan), "half-done plan is not complete");
+
+        List<SegmentPlan.Segment> replanned = SegmentPlan.replan(plan, 4L * 1024 * 1024, 4);
+        equal(4, replanned.size(), "replan keeps the segment count");
+        equal(plan.get(0).length(), replanned.get(0).done, "finished segment survives a replan");
+        equal(plan.get(1).done, replanned.get(1).done, "partial segment survives a replan");
+        equal(0L, replanned.get(2).done, "untouched segment stays at zero");
+        equal(0L, replanned.get(3).done, "untouched segment stays at zero");
+
+        // A file whose size grew: old offsets still line up for what was written.
+        List<SegmentPlan.Segment> bigger = SegmentPlan.replan(plan, 8L * 1024 * 1024, 4);
+        equal(4, bigger.size(), "replan follows the new size");
+        // Old segment 0 (1MB, finished) plus the 512KB written into old segment 1 both fall inside
+        // the new first segment, which is now 2MB.
+        equal(1536L * 1024L, bigger.get(0).done, "written bytes still count after a size change");
+
+        List<SegmentPlan.Segment> corrupt = SegmentPlan.split(1024 * 1024, 1);
+        corrupt.get(0).done = 5L * 1024 * 1024;
+        SegmentPlan.sanitize(corrupt, 1024 * 1024);
+        equal(1024 * 1024L, corrupt.get(0).done, "a done count past the file is clamped");
+
+        List<SegmentPlan.Segment> gone = SegmentPlan.split(4L * 1024 * 1024, 2);
+        gone.get(0).done = gone.get(0).length();
+        SegmentPlan.sanitize(gone, 0);
+        equal(0L, gone.get(0).done, "a missing part file resets the progress");
+    }
+
+    // ------------------------------------------------------------------ speed
+
+    private static void speed() {
+        SpeedMeter meter = new SpeedMeter();
+        meter.sample(0, 0);
+        equal(0L, meter.bytesPerSecond(0), "one sample has no speed yet");
+        meter.sample(1024 * 1024, 1000);
+        equal(1024 * 1024L, meter.bytesPerSecond(1000), "1MB in one second is 1MB/s");
+        meter.sample(3 * 1024 * 1024, 2000);
+        // 3MB in 2s is 1.5MB/s over the window.
+        equal(1536L * 1024L, meter.bytesPerSecond(2000), "window average across two seconds");
+        equal(2L, meter.secondsRemaining(4 * 1024 * 1024, 2000), "eta from speed and bytes left");
+        equal(0L, meter.secondsRemaining(1024, 2000), "a kilobyte left at this speed is no wait");
+        equal(-1L, new SpeedMeter().secondsRemaining(1024, 2000), "no eta without a speed");
+        meter.reset();
+        equal(0L, meter.bytesPerSecond(3000), "reset clears the window");
+    }
+
+    // ------------------------------------------------------------------ headers
+
+    private static void headers() {
+        equal(12345L, HttpRange.totalFromContentRange("bytes 0-0/12345"), "total from content-range");
+        equal(-1L, HttpRange.totalFromContentRange("bytes 0-0/*"), "unknown total");
+        equal(-1L, HttpRange.totalFromContentRange(null), "missing header");
+        equal(500L, HttpRange.startFromContentRange("bytes 500-999/12345"), "range start");
+        check(HttpRange.isPartial(206, "bytes 0-0/12345"), "206 with a total is a real partial");
+        check(!HttpRange.isPartial(200, ""), "200 is not partial");
+        check(HttpRange.acceptsRanges("bytes"), "accept-ranges: bytes");
+        check(!HttpRange.acceptsRanges("none"), "accept-ranges: none");
+        equal("bytes=100-", HttpRange.header(100, -1), "open-ended range header");
+        equal("bytes=100-199", HttpRange.header(100, 199), "closed range header");
+    }
+
+    // ------------------------------------------------------------------ queue model
+
+    private static void taskJson() throws Exception {
+        DownloadTask task = new DownloadTask();
+        task.id = "dl_1_2";
+        task.url = "https://cdn.example/v.mp4";
+        task.pageUrl = "https://example/page";
+        task.title = "My video";
+        task.mime = "video/mp4";
+        task.extension = "mp4";
+        task.fileName = "My video.mp4";
+        task.partPath = "/tmp/My video.mp4.123.part";
+        task.headers.put("Referer", "https://example/page");
+        task.headers.put("User-Agent", "agent/1");
+        task.segments = SegmentPlan.split(4L * 1024 * 1024, 2);
+        task.segments.get(0).done = 1024;
+        task.totalBytes = 4L * 1024 * 1024;
+        task.doneBytes = 1024;
+        task.state = DownloadTask.STATE_PAUSED;
+        task.etag = "\"abc\"";
+        task.supportsRange = true;
+
+        DownloadTask restored = DownloadTask.fromJson(new JSONObject(task.toJson().toString()));
+        equal(task.id, restored.id, "id survives");
+        equal(task.url, restored.url, "url survives");
+        equal(task.fileName, restored.fileName, "file name survives");
+        equal(task.state, restored.state, "state survives");
+        equal(task.totalBytes, restored.totalBytes, "size survives");
+        equal(task.etag, restored.etag, "etag survives");
+        equal(2, restored.segments.size(), "segments survive");
+        equal(1024L, restored.segments.get(0).done, "segment progress survives");
+        equal("https://example/page", restored.headers.get("Referer"), "headers survive");
+        equal(0, restored.percent(), "percent of a 4MB file at 1KB is 0");
+
+        restored.fail("no_space", "no room");
+        check(!restored.errorMessage.isEmpty(), "failure carries a message");
+        restored.requeue();
+        equal(DownloadTask.STATE_QUEUED, restored.state, "requeue puts it back in the queue");
+        equal("", restored.errorCode, "requeue clears the error");
+
+        Map<String, String> headers = new LinkedHashMap<>(restored.headers);
+        equal(2, headers.size(), "both headers survived");
+    }
+}

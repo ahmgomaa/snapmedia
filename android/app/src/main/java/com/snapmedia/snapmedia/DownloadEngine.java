@@ -1,0 +1,729 @@
+package com.snapmedia.snapmedia;
+
+import android.content.Context;
+import android.text.TextUtils;
+import android.util.Log;
+
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.RandomAccessFile;
+import java.net.HttpURLConnection;
+import java.net.MalformedURLException;
+import java.net.SocketTimeoutException;
+import java.net.URL;
+import java.net.UnknownHostException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.zip.GZIPInputStream;
+
+/**
+ * Moves the bytes for one task: probes what the server allows, splits the file across as many
+ * connections as it is worth, writes ranges into a part file at their real offsets, and stops
+ * cleanly on pause or cancel so the next run continues from where this one stopped.
+ *
+ * The engine owns no queue and no notification. It reports progress and state changes to its
+ * listener, which is the foreground service.
+ */
+public final class DownloadEngine {
+
+    private static final String TAG = "SnapMediaEngine";
+    private static final int CHUNK = 64 * 1024;
+    private static final int CONNECT_TIMEOUT_MS = 15000;
+    private static final int READ_TIMEOUT_MS = 30000;
+    private static final int MAX_SEGMENT_RETRIES = 3;
+    private static final long PROGRESS_TICK_MS = 500L;
+    private static final long REPORT_INTERVAL_MS = 1000L;
+
+    public interface Listener {
+        void onProgress(DownloadTask task, long bytesPerSecond, long secondsLeft);
+
+        /** Called whenever {@link DownloadTask#state} or the error fields changed. */
+        void onState(DownloadTask task);
+    }
+
+    /** A server answered with something the engine cannot use. */
+    private static final class HttpStatusException extends IOException {
+        final int status;
+
+        HttpStatusException(int status) {
+            super("HTTP " + status);
+            this.status = status;
+        }
+    }
+
+    private final Context context;
+    private final DownloadTask task;
+    private final Listener listener;
+    private final Object writeLock = new Object();
+    private final SpeedMeter speed = new SpeedMeter();
+    private final AtomicLong done = new AtomicLong();
+    private final List<HttpURLConnection> openConnections =
+            Collections.synchronizedList(new ArrayList<>());
+
+    private volatile boolean paused;
+    private volatile boolean canceled;
+    private volatile boolean restartFromZero;
+    private RandomAccessFile file;
+    private String firstErrorCode = "";
+    private String firstErrorDetail = "";
+
+    public DownloadEngine(Context context, DownloadTask task, Listener listener) {
+        this.context = context.getApplicationContext();
+        this.task = task;
+        this.listener = listener;
+    }
+
+    public void pause() {
+        paused = true;
+        closeConnections();
+    }
+
+    public void cancel() {
+        canceled = true;
+        closeConnections();
+    }
+
+    public boolean isPaused() {
+        return paused;
+    }
+
+    public DownloadTask task() {
+        return task;
+    }
+
+    /** Runs the whole download. Blocking: call it from a worker thread. */
+    public void start() {
+        try {
+            run();
+        } catch (HttpStatusException e) {
+            fail(codeForStatus(e.status), detailForStatus(e.status));
+        } catch (IOException e) {
+            fail(codeForIo(e), describe(e));
+        } catch (Throwable t) {
+            Log.e(TAG, "download blew up", t);
+            fail(DownloadError.UNKNOWN, describe(t));
+        } finally {
+            closeFile();
+            closeConnections();
+        }
+    }
+
+    private void run() throws IOException {
+        File part = new File(task.partPath);
+        if (TextUtils.isEmpty(task.partPath)) {
+            task.partPath = DownloadStorage.partPath(context, task.displayName(), task.id);
+            part = new File(task.partPath);
+        }
+        File parent = part.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            throw new IOException(context.getString(R.string.download_error_no_folder));
+        }
+
+        if (!task.probed) {
+            probe();
+            if (canceled) {
+                task.state = DownloadTask.STATE_CANCELED;
+                listener.onState(task);
+                return;
+            }
+            if (paused) {
+                finishPaused();
+                return;
+            }
+        }
+
+        int wanted = DownloadSettings.connections(context);
+        int allowed = task.supportsRange ? wanted : 1;
+        task.connections = SegmentPlan.connectionsFor(task.totalBytes, allowed);
+        if (task.segments.isEmpty()) {
+            task.segments = SegmentPlan.split(task.totalBytes, task.connections);
+        } else if (task.totalBytes > 0 && task.segments.size() != task.connections) {
+            task.segments = SegmentPlan.replan(task.segments, task.totalBytes, task.connections);
+        }
+
+        String spaceProblem = DownloadStorage.spaceProblem(context, task.totalBytes, parent);
+        if (!spaceProblem.isEmpty()) {
+            fail(DownloadError.NO_SPACE, spaceProblem);
+            return;
+        }
+
+        openFile(part);
+        SegmentPlan.sanitize(task.segments, file.length());
+        done.set(SegmentPlan.totalDone(task.segments));
+        task.doneBytes = done.get();
+
+        // Everything already on disk (a pause right before publishing, say): skip to the save.
+        if (SegmentPlan.allComplete(task.segments) && lengthMatches()) {
+            publish(part);
+            return;
+        }
+
+        setState(DownloadTask.STATE_RUNNING);
+        Thread ticker = startTicker();
+        try {
+            transfer();
+        } finally {
+            ticker.interrupt();
+        }
+
+        if (canceled) {
+            closeFile();
+            DownloadStorage.deletePart(task);
+            task.state = DownloadTask.STATE_CANCELED;
+            task.bytesPerSecond = 0;
+            listener.onState(task);
+            return;
+        }
+        if (paused) {
+            finishPaused();
+            return;
+        }
+        if (restartFromZero) {
+            // A server that ignored our ranges answered with the whole file. Throw the partial
+            // data away and pull it in one stream instead of stitching the wrong offsets together.
+            closeFile();
+            DownloadStorage.deletePart(task);
+            task.supportsRange = false;
+            task.connections = 1;
+            task.segments = SegmentPlan.split(task.totalBytes, 1);
+            task.doneBytes = 0;
+            openFile(part);
+            setState(DownloadTask.STATE_RUNNING);
+            Thread second = startTicker();
+            try {
+                transfer();
+            } finally {
+                second.interrupt();
+            }
+            if (canceled || paused) {
+                if (canceled) {
+                    closeFile();
+                    DownloadStorage.deletePart(task);
+                    task.state = DownloadTask.STATE_CANCELED;
+                    listener.onState(task);
+                } else {
+                    finishPaused();
+                }
+                return;
+            }
+        }
+
+        if (!SegmentPlan.allComplete(task.segments)) {
+            fail(TextUtils.isEmpty(firstErrorCode) ? DownloadError.NETWORK : firstErrorCode,
+                    TextUtils.isEmpty(firstErrorDetail)
+                            ? context.getString(R.string.download_error_stopped) : firstErrorDetail);
+            return;
+        }
+        if (task.totalBytes > 0 && file.length() != task.totalBytes) {
+            try {
+                file.setLength(task.totalBytes);
+            } catch (IOException e) {
+                fail(DownloadError.DISK, describe(e));
+                return;
+            }
+        }
+        closeFile();
+        publish(part);
+    }
+
+    // ---------------------------------------------------------------- probe
+
+    /**
+     * Asks the server for one byte to learn the size and whether ranges are allowed. Some servers
+     * refuse HEAD but answer a one-byte range, which is why this is a GET.
+     */
+    private void probe() throws IOException {
+        HttpURLConnection conn = null;
+        try {
+            conn = open(0, 0);
+            int code = conn.getResponseCode();
+            String contentRange = conn.getHeaderField("Content-Range");
+            if (code == HttpURLConnection.HTTP_PARTIAL) {
+                task.supportsRange = true;
+                long total = HttpRange.totalFromContentRange(contentRange);
+                if (total > 0) {
+                    task.totalBytes = total;
+                }
+            } else if (code == HttpURLConnection.HTTP_OK) {
+                task.supportsRange = HttpRange.acceptsRanges(conn.getHeaderField("Accept-Ranges"));
+                long length = conn.getContentLengthLong();
+                if (length > 0) {
+                    task.totalBytes = length;
+                }
+            } else if (code == 416) {
+                // "Range Not Satisfiable" still tells us the size when it says bytes *\/0.
+                task.supportsRange = true;
+                long total = HttpRange.totalFromContentRange(contentRange);
+                if (total >= 0) {
+                    task.totalBytes = total;
+                }
+            } else if (code >= 400) {
+                throw new HttpStatusException(code);
+            }
+            String etag = conn.getHeaderField("ETag");
+            if (!TextUtils.isEmpty(etag)) {
+                task.etag = etag;
+            }
+            String modified = conn.getHeaderField("Last-Modified");
+            if (!TextUtils.isEmpty(modified)) {
+                task.lastModified = modified;
+            }
+            if (TextUtils.isEmpty(task.mime)) {
+                String type = conn.getContentType();
+                if (!TextUtils.isEmpty(type) && !type.toLowerCase(Locale.US).startsWith("text/html")) {
+                    task.mime = type;
+                }
+            }
+            task.probed = true;
+        } finally {
+            disconnect(conn);
+        }
+    }
+
+    // ---------------------------------------------------------------- transfer
+
+    private void transfer() throws IOException {
+        List<Thread> threads = new ArrayList<>();
+        List<SegmentWorker> workers = new ArrayList<>();
+        for (SegmentPlan.Segment segment : task.segments) {
+            SegmentWorker worker = new SegmentWorker(segment);
+            workers.add(worker);
+            Thread thread = new Thread(worker, "snapmedia-segment-" + segment.start);
+            thread.setDaemon(true);
+            threads.add(thread);
+            thread.start();
+        }
+        for (Thread thread : threads) {
+            try {
+                thread.join();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        for (SegmentWorker worker : workers) {
+            if (!worker.errorCode.isEmpty() && firstErrorCode.isEmpty()) {
+                firstErrorCode = worker.errorCode;
+                firstErrorDetail = worker.errorDetail;
+            }
+        }
+    }
+
+    private final class SegmentWorker implements Runnable {
+        final SegmentPlan.Segment segment;
+        String errorCode = "";
+        String errorDetail = "";
+
+        SegmentWorker(SegmentPlan.Segment segment) {
+            this.segment = segment;
+        }
+
+        @Override
+        public void run() {
+            int failures = 0;
+            while (!paused && !canceled && !restartFromZero) {
+                if (segment.complete()) {
+                    return;
+                }
+                long before = segment.done;
+                try {
+                    if (pull()) {
+                        return;
+                    }
+                    // pull() returned because the server closed the stream early.
+                    if (segment.complete()) {
+                        return;
+                    }
+                } catch (HttpStatusException e) {
+                    if (e.status == 200 && segment.start > 0) {
+                        restartFromZero = true;
+                        return;
+                    }
+                    if (e.status == 416) {
+                        restartFromZero = true;
+                        return;
+                    }
+                    if (e.status == 404 || e.status == 410) {
+                        errorCode = DownloadError.SOURCE;
+                        errorDetail = detailForStatus(e.status);
+                        return;
+                    }
+                    if (e.status == 401 || e.status == 403) {
+                        errorCode = DownloadError.FORBIDDEN;
+                        errorDetail = detailForStatus(e.status);
+                        return;
+                    }
+                    failures++;
+                    if (!retryOrGiveUp(failures, DownloadError.HTTP, detailForStatus(e.status))) {
+                        return;
+                    }
+                    continue;
+                } catch (IOException e) {
+                    if (paused || canceled || restartFromZero) {
+                        return;
+                    }
+                    if (segment.done > before) {
+                        failures = 0;
+                    }
+                    failures++;
+                    if (!retryOrGiveUp(failures, codeForIo(e), describe(e))) {
+                        return;
+                    }
+                    continue;
+                }
+                // The stream ended but the range is not finished: the server cut us off.
+                if (segment.done > before) {
+                    failures = 0;
+                }
+                failures++;
+                if (!retryOrGiveUp(failures, DownloadError.NETWORK,
+                        context.getString(R.string.download_error_cut_short))) {
+                    return;
+                }
+            }
+        }
+
+        /** @return true when the segment is finished. */
+        private boolean pull() throws IOException {
+            HttpURLConnection conn = null;
+            try {
+                long from = segment.nextOffset();
+                long to = segment.end;
+                conn = open(from, to);
+                int code = conn.getResponseCode();
+                if (code == HttpURLConnection.HTTP_PARTIAL) {
+                    long start = HttpRange.startFromContentRange(conn.getHeaderField("Content-Range"));
+                    if (start >= 0 && start != from) {
+                        // The server answered a different range than we asked for.
+                        restartFromZero = true;
+                        return true;
+                    }
+                } else if (code == HttpURLConnection.HTTP_OK) {
+                    if (from > 0 || task.segments.size() > 1) {
+                        // The server ignored the range and sent the whole file. Anything already
+                        // written at another offset would be garbage, so start over in one stream.
+                        restartFromZero = true;
+                        return true;
+                    }
+                    segment.end = -1;
+                } else {
+                    throw new HttpStatusException(code);
+                }
+
+                InputStream in = conn.getInputStream();
+                if ("gzip".equalsIgnoreCase(conn.getContentEncoding())) {
+                    in = new GZIPInputStream(in);
+                }
+                long expected = segment.remaining();
+                long readThisRound = 0;
+                byte[] buffer = new byte[CHUNK];
+                while (!paused && !canceled && !restartFromZero) {
+                    int read = in.read(buffer);
+                    if (read < 0) {
+                        break;
+                    }
+                    if (read == 0) {
+                        continue;
+                    }
+                    writeAt(segment.nextOffset(), buffer, read);
+                    segment.done += read;
+                    done.addAndGet(read);
+                    readThisRound += read;
+                    if (expected > 0 && readThisRound >= expected) {
+                        break;
+                    }
+                }
+                if (segment.end < 0) {
+                    // Unknown length: the stream ending is the end of the file.
+                    segment.end = segment.start + segment.done - 1;
+                }
+                return segment.complete();
+            } finally {
+                disconnect(conn);
+            }
+        }
+
+        private boolean retryOrGiveUp(int failures, String code, String detail) {
+            if (paused || canceled || restartFromZero) {
+                return false;
+            }
+            if (failures > MAX_SEGMENT_RETRIES) {
+                errorCode = code;
+                errorDetail = detail;
+                return false;
+            }
+            try {
+                Thread.sleep(600L * failures);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+            return !paused && !canceled && !restartFromZero;
+        }
+    }
+
+    private Thread startTicker() {
+        Thread thread = new Thread(() -> {
+            long lastReport = 0L;
+            while (!Thread.currentThread().isInterrupted()) {
+                long now = System.currentTimeMillis();
+                long bytes = done.get();
+                task.doneBytes = bytes;
+                speed.sample(bytes, now);
+                if (now - lastReport >= REPORT_INTERVAL_MS) {
+                    lastReport = now;
+                    long perSecond = speed.bytesPerSecond(now);
+                    task.bytesPerSecond = perSecond;
+                    long left = task.remainingBytes();
+                    long secondsLeft = left < 0 ? -1 : speed.secondsRemaining(left, now);
+                    listener.onProgress(task, perSecond, secondsLeft);
+                }
+                try {
+                    Thread.sleep(PROGRESS_TICK_MS);
+                } catch (InterruptedException e) {
+                    return;
+                }
+            }
+        }, "snapmedia-progress");
+        thread.setDaemon(true);
+        thread.start();
+        return thread;
+    }
+
+    // ---------------------------------------------------------------- publish
+
+    private void publish(File part) {
+        setState(DownloadTask.STATE_SAVING);
+        try {
+            DownloadStorage.publish(context, task, part, (copied, total) -> {
+                task.doneBytes = copied;
+                task.totalBytes = total > 0 ? total : task.totalBytes;
+                listener.onProgress(task, 0L, -1L);
+            });
+            DownloadStorage.deletePart(task);
+            task.doneBytes = task.totalBytes > 0 ? task.totalBytes : part.length();
+            task.state = DownloadTask.STATE_DONE;
+            task.errorCode = "";
+            task.errorMessage = "";
+            task.bytesPerSecond = 0;
+            task.updatedAt = System.currentTimeMillis();
+            listener.onState(task);
+        } catch (IOException e) {
+            // Keep the part file: a retry only has to copy it into Downloads again.
+            fail(DownloadError.PUBLISH, context.getString(R.string.download_error_publish,
+                    describe(e)));
+        }
+    }
+
+    private void finishPaused() {
+        closeFile();
+        task.doneBytes = done.get();
+        task.state = DownloadTask.STATE_PAUSED;
+        task.bytesPerSecond = 0;
+        task.updatedAt = System.currentTimeMillis();
+        listener.onState(task);
+    }
+
+    private void fail(String code, String detail) {
+        closeFile();
+        task.doneBytes = done.get();
+        task.fail(code, DownloadError.message(context, code, detail));
+        listener.onState(task);
+    }
+
+    private void setState(int state) {
+        task.state = state;
+        task.updatedAt = System.currentTimeMillis();
+        listener.onState(task);
+    }
+
+    // ---------------------------------------------------------------- plumbing
+
+    private void openFile(File part) throws IOException {
+        boolean fresh = !part.exists() || part.length() == 0;
+        file = new RandomAccessFile(part, "rw");
+        if (fresh && !task.segments.isEmpty()) {
+            // The part file went away (cache cleared, or the user freed space): the saved range
+            // progress is a lie now, so start every segment again.
+            for (SegmentPlan.Segment segment : task.segments) {
+                segment.done = 0;
+            }
+        }
+        if (task.totalBytes > 0 && file.length() < task.totalBytes) {
+            try {
+                // Reserve the space up front so a full disk fails here, not 200MB in.
+                file.setLength(task.totalBytes);
+            } catch (IOException e) {
+                Log.w(TAG, "could not reserve space for the part file", e);
+            }
+        }
+    }
+
+    private boolean lengthMatches() {
+        try {
+            return file != null && task.totalBytes > 0 && file.length() == task.totalBytes;
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    private void writeAt(long position, byte[] buffer, int length) throws IOException {
+        synchronized (writeLock) {
+            if (file == null) {
+                throw new IOException("download closed");
+            }
+            file.seek(position);
+            file.write(buffer, 0, length);
+        }
+    }
+
+    private void closeFile() {
+        synchronized (writeLock) {
+            if (file == null) {
+                return;
+            }
+            try {
+                file.getFD().sync();
+            } catch (Exception ignored) {
+            }
+            try {
+                file.close();
+            } catch (Exception ignored) {
+            }
+            file = null;
+        }
+    }
+
+    private HttpURLConnection open(long from, long to) throws IOException {
+        URL url;
+        try {
+            url = new URL(task.url);
+        } catch (MalformedURLException e) {
+            throw new IOException(context.getString(R.string.download_error_bad_url));
+        }
+        HttpURLConnection conn = (HttpURLConnection) url.openConnection();
+        conn.setInstanceFollowRedirects(true);
+        conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+        conn.setReadTimeout(READ_TIMEOUT_MS);
+        conn.setUseCaches(false);
+        // Ranges are only meaningful on the raw bytes, never on a gzip-encoded body.
+        conn.setRequestProperty("Accept-Encoding", "identity");
+        for (java.util.Map.Entry<String, String> header : task.headers.entrySet()) {
+            String key = header.getKey();
+            if (TextUtils.isEmpty(key) || header.getValue() == null) {
+                continue;
+            }
+            if ("range".equalsIgnoreCase(key) || "accept-encoding".equalsIgnoreCase(key)) {
+                continue;
+            }
+            conn.setRequestProperty(key, header.getValue());
+        }
+        if (!hasHeader("Referer") && !TextUtils.isEmpty(task.pageUrl)) {
+            conn.setRequestProperty("Referer", task.pageUrl);
+        }
+        if (!hasHeader("User-Agent")) {
+            String agent = System.getProperty("http.agent");
+            if (!TextUtils.isEmpty(agent)) {
+                conn.setRequestProperty("User-Agent", agent);
+            }
+        }
+        if (from >= 0) {
+            conn.setRequestProperty("Range", HttpRange.header(from, to));
+        }
+        if (!TextUtils.isEmpty(task.etag)) {
+            conn.setRequestProperty("If-Range", task.etag);
+        }
+        synchronized (openConnections) {
+            openConnections.add(conn);
+        }
+        return conn;
+    }
+
+    private boolean hasHeader(String name) {
+        for (String key : task.headers.keySet()) {
+            if (key != null && key.equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void disconnect(HttpURLConnection conn) {
+        if (conn == null) {
+            return;
+        }
+        synchronized (openConnections) {
+            openConnections.remove(conn);
+        }
+        try {
+            conn.disconnect();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void closeConnections() {
+        List<HttpURLConnection> copy;
+        synchronized (openConnections) {
+            copy = new ArrayList<>(openConnections);
+            openConnections.clear();
+        }
+        for (HttpURLConnection conn : copy) {
+            try {
+                conn.disconnect();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private String codeForStatus(int status) {
+        if (status == 404 || status == 410) {
+            return DownloadError.SOURCE;
+        }
+        if (status == 401 || status == 403) {
+            return DownloadError.FORBIDDEN;
+        }
+        if (status == 416) {
+            return DownloadError.SOURCE;
+        }
+        if (status >= 500) {
+            return DownloadError.NETWORK;
+        }
+        return DownloadError.HTTP;
+    }
+
+    private String detailForStatus(int status) {
+        return context.getString(R.string.download_error_http, String.valueOf(status));
+    }
+
+    private String codeForIo(IOException e) {
+        if (e instanceof UnknownHostException || e instanceof SocketTimeoutException
+                || e instanceof java.net.ConnectException
+                || e instanceof java.net.NoRouteToHostException
+                || e instanceof javax.net.ssl.SSLException) {
+            return DownloadError.NETWORK;
+        }
+        String message = e.getMessage() == null ? "" : e.getMessage().toLowerCase(Locale.US);
+        if (message.contains("enospc") || message.contains("no space")) {
+            return DownloadError.NO_SPACE;
+        }
+        if (e instanceof java.io.FileNotFoundException) {
+            return DownloadError.DISK;
+        }
+        return DownloadError.NETWORK;
+    }
+
+    private String describe(Throwable t) {
+        if (t == null) {
+            return "";
+        }
+        String message = t.getMessage();
+        if (message == null || message.length() == 0) {
+            return t.getClass().getSimpleName();
+        }
+        return message;
+    }
+}

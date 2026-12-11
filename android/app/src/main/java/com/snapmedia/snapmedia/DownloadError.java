@@ -1,0 +1,67 @@
+package com.snapmedia.snapmedia;
+
+import android.content.Context;
+import android.text.TextUtils;
+
+/**
+ * The reasons a download can stop, and the sentence the user reads about it. A failed download
+ * used to show nothing but "Could not start the download"; every failure now carries a code the
+ * UI can act on and a message that says what happened.
+ */
+public final class DownloadError {
+
+    public static final String NONE = "";
+    public static final String NETWORK = "network";
+    public static final String HTTP = "http";
+    public static final String NO_SPACE = "no_space";
+    public static final String PERMISSION = "permission";
+    public static final String DISK = "disk";
+    public static final String SOURCE = "source";
+    public static final String FORBIDDEN = "forbidden";
+    public static final String PUBLISH = "publish";
+    public static final String CANCELED = "canceled";
+    public static final String UNKNOWN = "unknown";
+
+    private DownloadError() {
+    }
+
+    /** True for failures that are worth retrying on their own (the network came back). */
+    public static boolean isRetryable(String code) {
+        return NETWORK.equals(code) || HTTP.equals(code);
+    }
+
+    public static String message(Context context, String code, String detail) {
+        String extra = detail == null ? "" : detail.trim();
+        if (NO_SPACE.equals(code)) {
+            return TextUtils.isEmpty(extra)
+                    ? context.getString(R.string.download_error_space_short)
+                    : extra;
+        }
+        if (PUBLISH.equals(code)) {
+            return TextUtils.isEmpty(extra)
+                    ? context.getString(R.string.download_error_publish_short) : extra;
+        }
+        if (HTTP.equals(code)) {
+            return TextUtils.isEmpty(extra)
+                    ? context.getString(R.string.download_error_http, "?") : extra;
+        }
+        if (SOURCE.equals(code)) {
+            return context.getString(R.string.download_error_source);
+        }
+        if (FORBIDDEN.equals(code)) {
+            return context.getString(R.string.download_error_forbidden);
+        }
+        if (PERMISSION.equals(code)) {
+            return context.getString(R.string.download_error_permission);
+        }
+        if (NETWORK.equals(code)) {
+            return context.getString(R.string.download_error_network);
+        }
+        if (DISK.equals(code)) {
+            return context.getString(R.string.download_error_disk, extra);
+        }
+        return TextUtils.isEmpty(extra)
+                ? context.getString(R.string.download_error_unknown_short)
+                : context.getString(R.string.download_error_unknown, extra);
+    }
+}
