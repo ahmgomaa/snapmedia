@@ -163,8 +163,10 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
             return;
         }
         StreamPlaylist.Playlist playlist = StreamPlaylist.parse(text, manifestUrl);
+        StreamPlaylist.Variant chosenVariant = null;
         if (playlist.master) {
             StreamPlaylist.Variant variant = StreamPlaylist.pick(playlist, task.height);
+            chosenVariant = variant;
             if (variant == null) {
                 throw new StreamException(DownloadError.STREAM_EMPTY,
                         context.getString(R.string.download_error_stream_empty));
@@ -187,21 +189,16 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
             throw new StreamException(DownloadError.STREAM_ENCRYPTED,
                     context.getString(R.string.download_error_stream_encrypted));
         }
-        if (playlist.byteRanges) {
-            // Several segments inside one object: appending whole objects would duplicate media.
-            throw new StreamException(DownloadError.STREAM_UNSUPPORTED,
-                    context.getString(R.string.download_error_stream_ranges));
-        }
-        if (!TextUtils.isEmpty(playlist.audioUri)) {
-            // The variant keeps its audio in a separate playlist; saving the video alone would be
-            // a silent download, which this app does not do.
+        if (playlist.splitAudio(chosenVariant)) {
+            // This variant's audio lives in its own playlist; saving the video alone would be a
+            // silent download, which this app does not do.
             throw new StreamException(DownloadError.STREAM_UNSUPPORTED,
                     context.getString(R.string.download_error_stream_split_audio));
         }
         task.initUrl = playlist.initUri;
         task.segmentUrls.clear();
         for (StreamPlaylist.Segment segment : playlist.segments) {
-            task.segmentUrls.add(segment.uri);
+            task.segmentUrls.add(segment.encode());
         }
         // fMP4 segments (with an init segment) are a plain MP4 once joined; TS segments are a
         // transport stream, which is what the file honestly is.
@@ -291,13 +288,15 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
     }
 
     /** Appends one URL to the part file, with retries and the shared speed limit. */
-    private void downloadOne(String url, boolean initSegment) throws IOException {
+    private void downloadOne(String encoded, boolean initSegment) throws IOException {
+        String url = StreamPlaylist.urlOf(encoded);
+        String range = StreamPlaylist.rangeOf(encoded);
         int failures = 0;
         while (true) {
             HttpURLConnection connection = null;
             long start = file.length();
             try {
-                connection = open(url, null);
+                connection = open(url, range);
                 int code = connection.getResponseCode();
                 if (code == 404 || code == 410) {
                     throw new StreamException(DownloadError.SOURCE,

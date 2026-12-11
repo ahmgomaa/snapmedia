@@ -306,8 +306,22 @@ public final class DownloadLogicTest {
         check(encrypted.encrypted, "an AES-128 key is noticed");
         check(!StreamPlaylist.parse("#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:4.0,\nseg0.ts\n#EXT-X-ENDLIST\n",
                 "https://cdn.example/x.m3u8").encrypted, "METHOD=NONE is not encryption");
-        check(StreamPlaylist.parse("#EXTM3U\n#EXTINF:4.0,\n#EXT-X-BYTERANGE:1000@0\nseg.ts\n#EXT-X-ENDLIST\n",
-                "https://cdn.example/r.m3u8").byteRanges, "byte-range segments are noticed");
+        StreamPlaylist.Playlist ranged = StreamPlaylist.parse(
+                "#EXTM3U\n#EXTINF:4.0,\n#EXT-X-BYTERANGE:1000@0\nmain.ts\n"
+                        + "#EXTINF:4.0,\n#EXT-X-BYTERANGE:500\nmain.ts\n#EXT-X-ENDLIST\n",
+                "https://cdn.example/r.m3u8");
+        check(ranged.byteRanges, "byte-range segments are noticed");
+        equal(2, ranged.segments.size(), "both ranged segments are read");
+        equal(0L, ranged.segments.get(0).offset, "the first range starts where it says");
+        equal(1000L, ranged.segments.get(0).length, "the first range has its length");
+        equal(1000L, ranged.segments.get(1).offset, "a range without an offset continues the object");
+        equal(500L, ranged.segments.get(1).length, "the second range has its length");
+        equal("bytes=1000-1499", StreamPlaylist.rangeOf(ranged.segments.get(1).encode()),
+                "the encoded segment carries its Range header");
+        equal("https://cdn.example/main.ts", StreamPlaylist.urlOf(ranged.segments.get(1).encode()),
+                "the URL survives the encoding");
+        equal(null, StreamPlaylist.rangeOf("https://cdn.example/plain.ts"),
+                "a plain segment needs no Range");
 
         StreamPlaylist.Playlist live = StreamPlaylist.parse(
                 "#EXTM3U\n#EXTINF:4.0,\nseg0.ts\n", "https://cdn.example/live.m3u8");
