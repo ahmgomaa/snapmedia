@@ -34,12 +34,10 @@ class SnapMediaApp extends StatelessWidget {
     super.key,
     required this.settingsService,
     required this.downloadManager,
-    this.apiService,
   });
 
   final SettingsService settingsService;
   final DownloadManagerService downloadManager;
-  final OpenMediaApiService? apiService;
 
   @override
   Widget build(BuildContext context) {
@@ -56,7 +54,7 @@ class SnapMediaApp extends StatelessWidget {
           create: (_) => BrowserCoordinator(),
         ),
         Provider<OpenMediaApiService>(
-          create: (_) => apiService ?? OpenMediaApiService(),
+          create: (_) => OpenMediaApiService(),
         ),
       ],
       child: Consumer<SettingsService>(
