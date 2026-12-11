@@ -2,9 +2,13 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/download_task.dart';
+import '../services/clipboard_link_offer.dart';
+import '../services/deep_link_service.dart';
 import '../services/download_manager_service.dart';
+import '../services/link_intake_service.dart';
 import '../services/player_controller_service.dart';
 import '../widgets/app_bottom_bar.dart';
+import '../widgets/clipboard_link_banner.dart';
 import '../widgets/mini_player_bar.dart';
 import 'browser_screen.dart';
 import 'downloads_screen.dart';
@@ -20,12 +24,82 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
+  static const int _linkTabIndex = 1;
   static const int _browserTabIndex = 2;
   static const int _settingsTabIndex = 4;
 
   int _selectedIndex = 0;
   int _downloadsTabNonce = 0;
+
+  LinkIntakeService? _intake;
+  ClipboardLinkOffer? _offer;
+  DeepLinkService? _deepLinks;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // After the first frame: the platform channel and the clipboard are both
+    // async, and a link arriving mid-build must not rebuild the tree from under
+    // the framework.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _startLinkIntake());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final intake = context.read<LinkIntakeService>();
+    if (!identical(intake, _intake)) {
+      _intake?.removeListener(_onLinkRequested);
+      _intake = intake..addListener(_onLinkRequested);
+    }
+    _offer = context.read<ClipboardLinkOffer>();
+    _deepLinks = context.read<DeepLinkService>();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _intake?.removeListener(_onLinkRequested);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The clipboard can only be read while the app is in the foreground, so
+    // every return to it is a chance to offer a freshly copied link.
+    if (state == AppLifecycleState.resumed) {
+      _offer?.check();
+    }
+  }
+
+  /// Reads the launch link once, listens for warm ones, then offers the
+  /// clipboard. A launch that already carries a link skips the offer: the user
+  /// asked for that link, not for another one.
+  Future<void> _startLinkIntake() async {
+    final deepLinks = _deepLinks;
+    if (deepLinks == null) return;
+    deepLinks.onLink((url) => _intake?.submit(url, source: LinkSource.deepLink));
+    final launchLink = await deepLinks.initialLink();
+    if (!mounted) return;
+    if (launchLink != null) {
+      _intake?.submit(launchLink, source: LinkSource.deepLink);
+      return;
+    }
+    await _offer?.check();
+  }
+
+  void _onLinkRequested() {
+    if (!mounted) return;
+    setState(() => _selectedIndex = _linkTabIndex);
+  }
+
+  void _pasteOfferedLink() {
+    final url = _offer?.take();
+    if (url == null) return;
+    _intake?.submit(url, source: LinkSource.clipboard);
+  }
 
   void _selectTab(int index) {
     setState(() {
@@ -122,30 +196,43 @@ class _AppShellState extends State<AppShell> {
       (manager) => manager.activeBadgeCount,
     );
     final browserDetected = context.watch<BrowserCoordinator>().detectedCount;
+    final offer = context.watch<ClipboardLinkOffer>();
 
     return Scaffold(
-      body: IndexedStack(
-        index: _selectedIndex,
+      body: Column(
         children: [
-          HomeScreen(
-            onOpenUrlInBrowser: _openUrlInBrowser,
-            onDownloadQueued: _onDownloadQueued,
-            onOpenDownloads: _showDownloadsTab,
-            onPlayTask: _playDownloadedTask,
+          if (offer.hasOffer)
+            ClipboardLinkBanner(
+              url: offer.url!,
+              onPaste: _pasteOfferedLink,
+              onDismiss: offer.dismiss,
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: _selectedIndex,
+              children: [
+                HomeScreen(
+                  onOpenUrlInBrowser: _openUrlInBrowser,
+                  onDownloadQueued: _onDownloadQueued,
+                  onOpenDownloads: _showDownloadsTab,
+                  onPlayTask: _playDownloadedTask,
+                ),
+                LinkScreen(onOpenDownloads: _showDownloadsTab),
+                // Built while the tab is on screen and dropped when it is not: a
+                // live WebView holds a Chromium instance and its page timers.
+                _selectedIndex == _browserTabIndex
+                    ? BrowserScreen(onDownloadQueued: _onDownloadQueued)
+                    : const SizedBox.shrink(),
+                DownloadsScreen(
+                  key: ValueKey('downloads_tab_$_downloadsTabNonce'),
+                  onPlayTask: _playDownloadedTask,
+                ),
+                _selectedIndex == _settingsTabIndex
+                    ? const SettingsScreen()
+                    : const SizedBox.shrink(),
+              ],
+            ),
           ),
-          LinkScreen(onOpenDownloads: _showDownloadsTab),
-          // Built while the tab is on screen and dropped when it is not: a
-          // live WebView holds a Chromium instance and its page timers.
-          _selectedIndex == _browserTabIndex
-              ? BrowserScreen(onDownloadQueued: _onDownloadQueued)
-              : const SizedBox.shrink(),
-          DownloadsScreen(
-            key: ValueKey('downloads_tab_$_downloadsTabNonce'),
-            onPlayTask: _playDownloadedTask,
-          ),
-          _selectedIndex == _settingsTabIndex
-              ? const SettingsScreen()
-              : const SizedBox.shrink(),
         ],
       ),
       bottomNavigationBar: Column(

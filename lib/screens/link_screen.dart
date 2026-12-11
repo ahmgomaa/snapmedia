@@ -2,8 +2,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../services/download_manager_service.dart';
 import '../services/extractor_service.dart';
+import '../services/link_intake_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
+import '../utils/link_urls.dart';
 
 /// Paste a link, pick a real format the site reports, download it.
 class LinkScreen extends StatefulWidget {
@@ -19,21 +21,73 @@ class _LinkScreenState extends State<LinkScreen> {
   final TextEditingController _controller = TextEditingController();
   final ExtractorService _extractor = ExtractorService();
 
+  LinkIntakeService? _intake;
+
   ExtractorResult? _result;
   String? _error;
   String? _log;
   bool _busy = false;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final intake = context.read<LinkIntakeService>();
+    if (identical(intake, _intake)) return;
+    _intake?.removeListener(_onIntake);
+    _intake = intake..addListener(_onIntake);
+    // A link may already be waiting: the shell switched to this tab for it, or
+    // the app was launched with it before this screen existed.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _onIntake();
+    });
+  }
+
+  @override
   void dispose() {
+    _intake?.removeListener(_onIntake);
     _controller.dispose();
     super.dispose();
   }
 
+  /// Resolves a link that arrived from the deep-link channel or the clipboard.
+  void _onIntake() {
+    final request = _intake?.take();
+    if (request == null || !mounted) return;
+    _controller.text = request.url;
+    _resolve();
+  }
+
+  void _showMessage(String message) {
+    setState(() {
+      _busy = false;
+      _result = null;
+      _log = null;
+      _error = message;
+    });
+  }
+
   Future<void> _resolve() async {
-    final link = _controller.text.trim();
+    if (_controller.text.trim().isEmpty) {
+      _showMessage('Paste a link first.');
+      return;
+    }
+    final link = LinkUrls.webLink(_controller.text);
     if (link.isEmpty) {
-      setState(() => _error = 'Paste a link first.');
+      _showMessage(
+        'That is not a link. Paste a URL that starts with http:// or https://.',
+      );
+      return;
+    }
+    if (_controller.text.trim() != link) {
+      _controller.text = link;
+    }
+    if (!LinkUrls.isSupported(link)) {
+      // Said here rather than after a native round trip, so an unsupported
+      // link reads as a plain sentence instead of a failure from the extractor.
+      _showMessage(
+        'SnapMedia reads YouTube, TikTok, X and Facebook links here. For a '
+        'direct media file, paste it on Home.',
+      );
       return;
     }
     setState(() {
@@ -52,16 +106,24 @@ class _LinkScreenState extends State<LinkScreen> {
       });
     } on ExtractorException catch (error) {
       if (!mounted) return;
-      setState(() {
-        _error = error.message;
-        _busy = false;
-      });
+      _showMessage(_messageFor(error));
     } catch (error) {
       if (!mounted) return;
-      setState(() {
-        _error = 'Could not read that link.';
-        _busy = false;
-      });
+      _showMessage('Could not read that link.');
+    }
+  }
+
+  /// Turns a native extractor failure into a sentence a user can act on.
+  String _messageFor(ExtractorException error) {
+    switch (error.code) {
+      case 'NO_EXTRACTOR':
+        return 'SnapMedia has no reader for that link yet. It reads YouTube, '
+            'TikTok, X and Facebook links.';
+      case 'INVALID_ARGS':
+        return 'That link has no video address in it. Copy the link from the '
+            'app you found it in and try again.';
+      default:
+        return error.message;
     }
   }
 
@@ -123,9 +185,9 @@ class _LinkScreenState extends State<LinkScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'Paste a link from X, TikTok or Facebook. SnapMedia reads the '
-            'formats the site itself reports, then downloads the one you pick. '
-            'YouTube links do not resolve yet.',
+            'Paste a link from YouTube, TikTok, X or Facebook. SnapMedia reads '
+            'the formats the site itself reports, then downloads the one you '
+            'pick.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
