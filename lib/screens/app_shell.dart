@@ -41,16 +41,18 @@ class _AppShellState extends State<AppShell> {
         action: SnackBarAction(
           label: 'View',
           textColor: AppTheme.accentGold,
-          onPressed: () {
-            setState(() {
-              _downloadsInitialTab = 0;
-              _downloadsTabNonce++;
-              _selectedIndex = 3;
-            });
-          },
+          onPressed: () => _showDownloadsTab(),
         ),
       ),
     );
+  }
+
+  void _showDownloadsTab({int tab = 0}) {
+    setState(() {
+      _downloadsInitialTab = tab;
+      _downloadsTabNonce++;
+      _selectedIndex = 3;
+    });
   }
 
   Future<void> _playMediaItem(MediaItem item, List<MediaItem> playlist) async {
@@ -95,7 +97,7 @@ class _AppShellState extends State<AppShell> {
             onPlayItem: _playMediaItem,
             onDownloadQueued: _onDownloadQueued,
           ),
-          const LinkScreen(),
+          LinkScreen(onOpenDownloads: () => _showDownloadsTab()),
           _hasOpenedBrowser
               ? BrowserScreen(onDownloadQueued: _onDownloadQueued)
               : const SizedBox.shrink(),
@@ -105,13 +107,7 @@ class _AppShellState extends State<AppShell> {
             onPlayTask: _playDownloadedTask,
           ),
           SettingsScreen(
-            onOpenPrivateVault: () {
-              setState(() {
-                _downloadsInitialTab = 2;
-                _downloadsTabNonce++;
-                _selectedIndex = 3;
-              });
-            },
+            onOpenPrivateVault: () => _showDownloadsTab(tab: 2),
           ),
         ],
       ),

@@ -7,9 +7,10 @@ import '../utils/format_utils.dart';
 
 /// Paste a link, pick a real format the site reports, download it.
 class LinkScreen extends StatefulWidget {
-  const LinkScreen({super.key, this.initialLink});
+  const LinkScreen({super.key, this.initialLink, this.onOpenDownloads});
 
   final String? initialLink;
+  final VoidCallback? onOpenDownloads;
 
   @override
   State<LinkScreen> createState() => _LinkScreenState();
@@ -91,14 +92,17 @@ class _LinkScreenState extends State<LinkScreen> {
       thumbnailUrl: result.thumbnailUrl,
     );
     if (!mounted) return;
+    final openDownloads = widget.onOpenDownloads;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('Downloading ${format.label}'),
-        action: SnackBarAction(
-          label: 'My Files',
-          textColor: AppTheme.accentGold,
-          onPressed: () {},
-        ),
+        action: openDownloads == null
+            ? null
+            : SnackBarAction(
+                label: 'My Files',
+                textColor: AppTheme.accentGold,
+                onPressed: openDownloads,
+              ),
       ),
     );
   }
