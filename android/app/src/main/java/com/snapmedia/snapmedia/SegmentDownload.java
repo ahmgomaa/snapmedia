@@ -158,6 +158,10 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
                     context.getString(R.string.download_error_stream_empty));
         }
         String text = fetchText(manifestUrl);
+        if (isDash(manifestUrl, text)) {
+            resolveDash(text, manifestUrl);
+            return;
+        }
         StreamPlaylist.Playlist playlist = StreamPlaylist.parse(text, manifestUrl);
         if (playlist.master) {
             StreamPlaylist.Variant variant = StreamPlaylist.pick(playlist, task.height);
@@ -210,6 +214,52 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
             long bits = (long) (playlist.totalDuration() * 2_000_000L);
             task.totalBytes = bits / 8L;
         }
+        task.updatedAt = System.currentTimeMillis();
+        DownloadQueue.get(context).save();
+    }
+
+    private boolean isDash(String url, String body) {
+        if (url != null && url.toLowerCase(java.util.Locale.US).contains(".mpd")) {
+            return true;
+        }
+        String head = body == null ? "" : body.trim();
+        return head.startsWith("<?xml") || head.startsWith("<MPD") || head.contains("<MPD");
+    }
+
+    /** DASH: pick the video track and turn it into the same init + segment list HLS produces. */
+    private void resolveDash(String text, String manifestUrl) throws IOException {
+        DashManifest.Plan plan = DashManifest.parse(text, manifestUrl);
+        if (plan.dynamic) {
+            throw new StreamException(DownloadError.STREAM_LIVE,
+                    context.getString(R.string.download_error_stream_live));
+        }
+        if (plan.encrypted) {
+            throw new StreamException(DownloadError.STREAM_ENCRYPTED,
+                    context.getString(R.string.download_error_stream_encrypted));
+        }
+        if (plan.hasSeparateAudio()) {
+            // The audio lives in its own AdaptationSet; the video alone would be silent.
+            throw new StreamException(DownloadError.STREAM_UNSUPPORTED,
+                    context.getString(R.string.download_error_stream_split_audio));
+        }
+        DashManifest.Track track = plan.pickVideo(task.height);
+        if (track == null) {
+            throw new StreamException(DownloadError.STREAM_EMPTY,
+                    context.getString(R.string.download_error_stream_empty));
+        }
+        task.initUrl = track.initUrl;
+        task.segmentUrls.clear();
+        if (!track.singleFileUrl.isEmpty()) {
+            task.segmentUrls.add(track.singleFileUrl);
+        } else {
+            task.segmentUrls.addAll(track.segmentUrls);
+        }
+        if (task.segmentUrls.isEmpty()) {
+            throw new StreamException(DownloadError.STREAM_EMPTY,
+                    context.getString(R.string.download_error_stream_empty));
+        }
+        task.extension = "mp4";
+        task.mime = "video/mp4";
         task.updatedAt = System.currentTimeMillis();
         DownloadQueue.get(context).save();
     }

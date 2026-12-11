@@ -64,9 +64,8 @@ public final class Downloads {
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
             return new Result("", app.getString(R.string.download_error_bad_url), null);
         }
-        boolean hls = isHls(item);
+        boolean hls = isStreamPlaylist(item);
         if (item.isStream() && !hls) {
-            // DASH (.mpd) is not read yet: say so instead of saving a playlist file.
             return new Result("", app.getString(R.string.stream_not_supported), null);
         }
         if (item.extractor && TextUtils.isEmpty(item.formatSelector) && TextUtils.isEmpty(item.url)) {
@@ -116,10 +115,12 @@ public final class Downloads {
 
         final DownloadTask task = newTask(resolved, fileName, partPath);
         if (hls) {
+            boolean dash = isDash(item.url);
             task.manifestUrl = item.url;
-            task.extension = "ts";
-            task.mime = "video/mp2t";
-            task.fileName = NameAllocator.buildName(Downloader.titleWithQuality(item), "ts");
+            task.extension = dash ? "mp4" : "ts";
+            task.mime = dash ? "video/mp4" : "video/mp2t";
+            task.fileName = NameAllocator.buildName(Downloader.titleWithQuality(item),
+                    task.extension);
             task.partPath = DownloadStorage.partPath(app, task.fileName, task.id);
             task.height = item.height;
         }
@@ -174,6 +175,15 @@ public final class Downloads {
             }
         });
         return new Result(task.id, "", task);
+    }
+
+    private static boolean isDash(String url) {
+        return url != null && url.toLowerCase(Locale.US).contains(".mpd");
+    }
+
+    /** True for a manifest the segment downloader can read: HLS or DASH. */
+    private static boolean isStreamPlaylist(MediaItem item) {
+        return isHls(item) || (item != null && isDash(item.url));
     }
 
     private static boolean isHls(MediaItem item) {
