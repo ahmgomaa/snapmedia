@@ -9,12 +9,8 @@ GeneratedPluginRegistrant.java
 
 # Remember to never publicly share a store keystore.
 # See https://flutter.dev/to/reference-keystore
-# app/snapmedia-test.jks is the deliberate exception: it is a test key for
-# personal builds, committed so every build has the same signature and installs
-# over the last one. It must never sign anything published to a store.
+# The signing key for personal builds comes from repository secrets and is
+# decoded into a temp file at build time; it is never committed.
 key.properties
 **/*.keystore
 **/*.jks
-
-# The committed test signing key, which the rule above would otherwise ignore.
-!app/snapmedia-test.jks
