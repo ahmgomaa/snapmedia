@@ -485,6 +485,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get recommended => 'Recommended';
 
   @override
+  String get chooseQuality => 'Choose quality';
+
+  @override
+  String get withSound => 'with sound';
+
+  @override
+  String get qualityUltraHd => '4K';
+
+  @override
+  String get qualityFullHd => 'Full HD';
+
+  @override
+  String get qualityHd => 'HD';
+
+  @override
+  String get qualitySd => 'SD';
+
+  @override
   String get statusWaitingInQueue => 'Waiting in queue';
 
   @override

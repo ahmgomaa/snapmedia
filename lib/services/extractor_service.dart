@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 
 import '../models/download_task.dart';
 import '../models/media_item.dart';
+import '../utils/media_title.dart';
 
 /// One downloadable choice reported by a site extractor.
 class ExtractorFormat {
@@ -344,7 +345,13 @@ extension ExtractorResultMedia on ExtractorResult {
 
     return MediaItem(
       id: 'site_${url.hashCode}',
-      title: title.isEmpty ? siteName : title,
+      // The site's own title is often the post itself (X hands back the caption
+      // with a t.co link in it), so the row gets a cleaned title instead.
+      title: mediaDisplayTitle(
+        site: site.isEmpty ? siteName : site,
+        author: author,
+        rawTitle: title,
+      ),
       author: author.isEmpty ? siteName : author,
       thumbnailUrl: thumbnailUrl,
       durationSeconds: durationSeconds > 0 ? durationSeconds : null,
