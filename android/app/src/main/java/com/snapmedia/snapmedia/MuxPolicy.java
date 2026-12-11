@@ -51,6 +51,21 @@ public final class MuxPolicy {
         return "m4a".equals(e) || "aac".equals(e) || m.contains("audio/mp4") || m.isEmpty();
     }
 
+    /**
+     * The mime to decide on: what the file's own track says, or the declared mime when the probe
+     * could not read that track. Slots come from {@code Mp4Muxer.trackMimes}: 0 is the first video
+     * track, 1 the first audio track, and an audio-only file leaves slot 0 empty.
+     */
+    public static String pick(String[] probed, int slot, String declared) {
+        if (probed != null && slot >= 0 && slot < probed.length) {
+            String mime = probed[slot];
+            if (mime != null && !mime.isEmpty()) {
+                return mime;
+            }
+        }
+        return declared == null ? "" : declared;
+    }
+
     public static int modeFor(String videoMime, String videoExtension,
                               String audioMime, String audioExtension) {
         if (isH264(videoMime, videoExtension) && isAac(audioMime, audioExtension)) {

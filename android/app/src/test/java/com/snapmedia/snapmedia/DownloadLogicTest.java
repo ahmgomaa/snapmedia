@@ -257,6 +257,28 @@ public final class DownloadLogicTest {
         equal(MuxPolicy.NONE, MuxPolicy.modeFor("video/avc", "ts", "audio/opus", "ts"),
                 "Opus audio stays refused beside H.264");
 
+        // The choice the muxer actually makes: probe slots in, declared mimes as the fallback.
+        // An audio-only file has an empty video slot and its track in slot 1, so reading slot 0
+        // there would silently fall back to the declared mime and let Opus through as "audio/mp4".
+        String[] videoOnly = {"video/avc", ""};
+        String[] audioOnlyAac = {"", "audio/mp4a-latm"};
+        String[] audioOnlyOpus = {"", "audio/opus"};
+        String[] nothing = {"", ""};
+        equal("video/avc", MuxPolicy.pick(videoOnly, 0, "video/mp2t"), "the video probe wins");
+        equal("audio/mp4a-latm", MuxPolicy.pick(audioOnlyAac, 1, "audio/mp4"),
+                "an audio-only file is read from slot 1");
+        equal("audio/mp4", MuxPolicy.pick(nothing, 1, "audio/mp4"),
+                "an unreadable track falls back to the declared mime");
+        equal("audio/mp4", MuxPolicy.pick(null, 1, "audio/mp4"), "no probe at all falls back");
+        equal(MuxPolicy.MP4_MUXER,
+                MuxPolicy.modeFor(MuxPolicy.pick(videoOnly, 0, "video/mp2t"), "ts",
+                        MuxPolicy.pick(audioOnlyAac, 1, "audio/mp4"), "mp4"),
+                "H.264 TS beside a real AAC track is muxed");
+        equal(MuxPolicy.NONE,
+                MuxPolicy.modeFor(MuxPolicy.pick(videoOnly, 0, "video/mp2t"), "ts",
+                        MuxPolicy.pick(audioOnlyOpus, 1, "audio/mp4"), "mp4"),
+                "an Opus track declared as audio/mp4 is still refused");
+
         DownloadTask task = new DownloadTask();
         task.id = "dl_1_2";
         task.fileName = "Clip.mp4";

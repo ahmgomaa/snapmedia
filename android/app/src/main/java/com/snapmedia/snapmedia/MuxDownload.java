@@ -135,8 +135,8 @@ public final class MuxDownload implements Download, DownloadEngine.Listener {
         // read a track, the declared mime is the fallback.
         String[] videoMimes = Mp4Muxer.trackMimes(videoFile);
         String[] audioMimes = Mp4Muxer.trackMimes(audioFile);
-        String videoMime = videoMimes[0].isEmpty() ? videoTrack.mime : videoMimes[0];
-        String audioMime = audioMimes[0].isEmpty() ? audioTrack.mime : audioMimes[0];
+        String videoMime = MuxPolicy.pick(videoMimes, 0, videoTrack.mime);
+        String audioMime = MuxPolicy.pick(audioMimes, 1, audioTrack.mime);
         int mode = MuxPolicy.modeFor(videoMime, videoTrack.extension,
                 audioMime, audioTrack.extension);
         if (mode != MuxPolicy.MP4_MUXER) {
