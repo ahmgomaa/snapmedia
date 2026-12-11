@@ -23,6 +23,8 @@ public final class DownloadError {
     /** A stream playlist that could not be read, was empty, or is live. */
     /** The transfer moved no bytes for long enough that something is wrong. */
     public static final String STALL = "stalled";
+    /** A request torn down from under the transfer: our own pause or cancel, not the network. */
+    public static final String INTERRUPTED = "interrupted";
     /** The server refused the byte range we asked for; the segment restarts from zero. */
     public static final String RANGE_REJECTED = "range_rejected";
     public static final String STREAM_MANIFEST = "stream_manifest";
@@ -86,6 +88,9 @@ public final class DownloadError {
         if (PERMISSION.equals(code) || DISK.equals(code)) {
             return context.getString(R.string.download_error_action_storage);
         }
+        if (INTERRUPTED.equals(code)) {
+            return context.getString(R.string.download_error_action_interrupted);
+        }
         if (NETWORK.equals(code) || STALL.equals(code) || HTTP.equals(code)) {
             return context.getString(R.string.download_error_action_network);
         }
@@ -125,6 +130,11 @@ public final class DownloadError {
         if (STREAM_UNSUPPORTED.equals(code)) {
             return TextUtils.isEmpty(extra)
                     ? context.getString(R.string.download_error_stream_ranges) : extra;
+        }
+        if (INTERRUPTED.equals(code)) {
+            // Never the stack's own word for it: "Canceled" says nothing a person can use, and the
+            // sentence has to make clear this was not their network.
+            return context.getString(R.string.download_error_interrupted);
         }
         if (STALL.equals(code)) {
             return context.getString(R.string.download_error_stalled);

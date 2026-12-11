@@ -116,6 +116,16 @@ public final class DownloadEngine implements Download {
                     TransferDiagnostic.where(TransferDiagnostic.STAGE_FILE, 0, 0),
                     TransferDiagnostic.what(e.status, TransferDiagnostic.hostOf(task.url), e)));
         } catch (IOException e) {
+            if (canceled) {
+                // Tell the service the task is over: a worker that returns without a state leaves
+                // its queue slot held and nothing starts behind it.
+                finishCanceled();
+                return;
+            }
+            if (paused) {
+                finishPaused();
+                return;
+            }
             String code = codeForIo(e);
             TransferLog.append(context, task, "failed - "
                     + TransferDiagnostic.describe(TransferDiagnostic.STAGE_FILE, 0, 0,
@@ -646,6 +656,14 @@ public final class DownloadEngine implements Download {
         }
     }
 
+    private void finishCanceled() {
+        closeFile();
+        task.state = DownloadTask.STATE_CANCELED;
+        task.bytesPerSecond = 0;
+        task.updatedAt = System.currentTimeMillis();
+        listener.onState(task);
+    }
+
     private void finishPaused() {
         closeFile();
         task.doneBytes = done.get();
@@ -849,6 +867,9 @@ public final class DownloadEngine implements Download {
     }
 
     private String codeForIo(IOException e) {
+        if (TransferDiagnostic.isCancellation(e.getMessage())) {
+            return DownloadError.INTERRUPTED;
+        }
         if (e instanceof UnknownHostException || e instanceof SocketTimeoutException
                 || e instanceof java.net.ConnectException
                 || e instanceof java.net.NoRouteToHostException

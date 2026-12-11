@@ -110,6 +110,17 @@ public final class TransferDiagnostic {
     }
 
     /**
+     * True when an exception is the HTTP stack's own "Canceled" - the request was torn down from
+     * under it, by us or by the platform - rather than the site refusing or the network dropping.
+     */
+    public static boolean isCancellation(String message) {
+        String value = message == null ? "" : message.trim().toLowerCase(java.util.Locale.US);
+        return value.equals("canceled") || value.equals("cancelled")
+                || value.equals("call canceled") || value.startsWith("canceled ")
+                || value.startsWith("cancelled ");
+    }
+
+    /**
      * How long to wait before trying a segment again. A refusal that will not change (403) never
      * reaches here; a busy or throttling host answers 429 or 5xx and needs room to recover.
      */

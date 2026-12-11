@@ -88,4 +88,6 @@
     <string name="download_error_action_network">Check your connection and retry.</string>
     <string name="download_error_action_codec">Pick another quality.</string>
     <string name="download_error_action_retry">Tap retry to resume.</string>
+    <string name="download_error_interrupted">The download was stopped before it could start, not by the site and not by your connection.</string>
+    <string name="download_error_action_interrupted">Tap retry.</string>
 </resources>
