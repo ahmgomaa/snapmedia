@@ -1,3 +1,6 @@
+@Tags(['golden'])
+library;
+
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -17,12 +20,19 @@ import 'package:snapmedia/widgets/section_header.dart';
 
 import '../test_fonts.dart';
 
-/// Screenshots of the shell and the pieces this branch changed, rendered by the
-/// real widget tree at phone size (1080x2400 at 2.625x, the Pixel-class
-/// baseline). Run with `flutter test --update-goldens` to regenerate.
+/// Screenshots of the shell, rendered by the real widget tree at phone size
+/// (1080x2400 at 2.625x, the Pixel-class baseline).
 ///
-/// These are goldens, so a layout regression fails the suite instead of
-/// quietly changing a screenshot.
+/// Tagged `golden`, and `dart_test.yaml` skips that tag by default: pixel
+/// comparisons depend on the font files and the renderer of the machine that
+/// made them, so they must not fail an ordinary `flutter test` on a different
+/// box. Run them on purpose:
+///
+///   flutter test --tags golden --run-skipped                 # compare
+///   flutter test --tags golden --run-skipped --update-goldens # regenerate
+///
+/// Regenerate only after inspecting the change; a golden that fails on a real
+/// layout regression should be fixed, not rewritten.
 void main() {
   const phone = Size(1080, 2400);
   const dpr = 2.625;
