@@ -118,6 +118,7 @@ public final class FormatResolver {
         MediaItem item = new MediaItem(format.url, link, title, format.mime, format.container,
                 format.kind == Kind.AUDIO ? MediaItem.KIND_AUDIO : MediaItem.KIND_VIDEO,
                 format.width, format.height, format.sizeBytes, siteName);
+        item.sizeApproximate = format.sizeApproximate;
         item.headers.putAll(format.headers);
         // The audio stream the site paired with this video-only row travels with it, so the picker
         // can offer the joined file and the engine has what it needs to fetch both halves.

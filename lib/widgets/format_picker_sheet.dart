@@ -337,6 +337,7 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
 
   Widget _footer(ThemeData theme, AppLocalizations l10n, FormatPick? pick) {
     final size = pick?.sizeBytes;
+    final approximate = pick?.sizeApproximate ?? false;
     final head = pick == null ? '' : _describe(pick);
     return SafeArea(
       top: false,
@@ -356,7 +357,7 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                 children: [
                   Text(
                     size != null && size > 0
-                        ? FormatUtils.formatBytes(size)
+                        ? FormatUtils.formatBytes(size, approximate: approximate)
                         : l10n.selectFormat,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -461,6 +462,7 @@ class _VideoRow extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = context.l10n;
     final size = pick.sizeBytes;
+    final approximate = pick.sizeApproximate;
 
     return Semantics(
       button: true,
@@ -559,7 +561,9 @@ class _VideoRow extends StatelessWidget {
                 ),
                 const SizedBox(width: AppTheme.space8),
                 Text(
-                  size != null && size > 0 ? FormatUtils.formatBytes(size) : '',
+                  size != null && size > 0
+                      ? FormatUtils.formatBytes(size, approximate: approximate)
+                      : '',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                     fontWeight: FontWeight.w600,
@@ -595,6 +599,7 @@ class _OptionRow extends StatelessWidget {
     final theme = Theme.of(context);
     final l10n = context.l10n;
     final size = option.sizeBytes;
+    final approximate = option.sizeApproximate;
     final accent = isPhoto ? AppTheme.primaryRed : AppTheme.accentGold;
 
     return Padding(
@@ -645,7 +650,9 @@ class _OptionRow extends StatelessWidget {
               ),
               const SizedBox(width: AppTheme.space8),
               Text(
-                size != null && size > 0 ? FormatUtils.formatBytes(size) : '',
+                size != null && size > 0
+                    ? FormatUtils.formatBytes(size, approximate: approximate)
+                    : '',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                   fontWeight: FontWeight.w600,

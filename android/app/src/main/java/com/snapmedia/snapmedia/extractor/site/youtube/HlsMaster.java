@@ -24,6 +24,8 @@ final class HlsMaster {
         int height;
         int bandwidthKbps;
         String codecs = "";
+        /** The media playlist this variant points at. */
+        String uri = "";
 
         String label() {
             return height > 0 ? height + "p" : (bandwidthKbps > 0 ? bandwidthKbps + "k" : "stream");
@@ -81,8 +83,9 @@ final class HlsMaster {
             if (pending == null || line.length() == 0 || line.startsWith("#")) {
                 continue;
             }
-            // The line after a STREAM-INF tag is its media playlist; the downloader follows it
-            // itself, so only the ladder matters here.
+            // The line after a STREAM-INF tag is its media playlist. The downloader follows it
+            // itself; keeping the address lets the site read the ladder's durations for a size.
+            pending.uri = line;
             Variant known = byHeight.get(pending.height);
             if (known == null || (!known.h264() && pending.h264())) {
                 byHeight.put(pending.height, pending);

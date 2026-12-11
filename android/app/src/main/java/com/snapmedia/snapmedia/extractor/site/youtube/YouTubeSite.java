@@ -38,6 +38,9 @@ import java.util.regex.Pattern;
  */
 public final class YouTubeSite implements Site {
 
+    private static final java.util.regex.Pattern EXTINF =
+            java.util.regex.Pattern.compile("#EXTINF:([0-9.]+)");
+
     private static final String PLAYER = "https://www.youtube.com/youtubei/v1/player";
     private static final String REFERER = "https://www.youtube.com/";
 
@@ -248,14 +251,52 @@ public final class YouTubeSite implements Site {
         }
         List<MediaFormat> formats = new ArrayList<>();
         for (HlsMaster.Variant variant : variants) {
+            // The ladder states a bitrate and the media playlist states a duration, so the size of
+            // the rung follows from the two. It is an estimate - the segments' own lengths are the
+            // truth - so the row carries it as approximate rather than passing it off as measured.
+            long estimate = estimateBytes(variant, headers, fetcher);
             formats.add(MediaFormat.video(masterUrl, "video/mp4", "mp4")
                     .size(variant.width, variant.height)
                     .bitrate(variant.bandwidthKbps)
                     .label(variant.label())
+                    .approximateBytes(estimate)
                     .headers(headers)
                     .build());
         }
         return withDetails(answer, formats);
+    }
+
+    /**
+     * How large one rendition is, from the numbers the playlist itself carries: the rung's bitrate
+     * times the summed EXTINF durations of its segments. Zero when the playlist cannot be read or
+     * says nothing usable, which leaves the row without a size rather than with an invented one.
+     */
+    private static long estimateBytes(HlsMaster.Variant variant, Map<String, String> headers,
+                                      Fetcher fetcher) {
+        if (variant.uri.length() == 0 || variant.bandwidthKbps <= 0) {
+            return 0L;
+        }
+        try {
+            Fetcher.Response response = fetcher.get(variant.uri, headers);
+            if (!response.ok()) {
+                return 0L;
+            }
+            double seconds = 0;
+            Matcher durations = EXTINF.matcher(response.body);
+            while (durations.find()) {
+                try {
+                    seconds += Double.parseDouble(durations.group(1));
+                } catch (NumberFormatException ignored) {
+                    // One unreadable duration does not spoil the rest of the sum.
+                }
+            }
+            if (seconds <= 0) {
+                return 0L;
+            }
+            return (long) (variant.bandwidthKbps * 1000L / 8.0 * seconds);
+        } catch (IOException e) {
+            return 0L;
+        }
     }
 
     /** Rows from the file clients: muxed streams as they are, video-only ones paired with AAC. */

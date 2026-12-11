@@ -17,6 +17,7 @@ class ExtractorFormat {
     required this.isImage,
     required this.quality,
     required this.sizeBytes,
+    this.sizeApproximate = false,
     required this.headers,
     this.height = 0,
     this.hasAudio = true,
@@ -33,6 +34,10 @@ class ExtractorFormat {
   final bool isImage;
   final String quality;
   final int sizeBytes;
+
+  /// True when the site did not state the size and the engine worked it out
+  /// from the stream's own numbers, so the picker marks it as an estimate.
+  final bool sizeApproximate;
   final Map<String, String> headers;
 
   /// Pixel height of a video format, 0 when the site did not say.
@@ -73,6 +78,7 @@ class ExtractorFormat {
       isImage: '${map['kind'] ?? ''}' == 'image',
       quality: '${map['quality'] ?? ''}',
       sizeBytes: (map['sizeBytes'] as num?)?.toInt() ?? 0,
+      sizeApproximate: map['sizeApproximate'] == true,
       headers: headers,
       height: (map['height'] as num?)?.toInt() ?? 0,
       hasAudio: map['hasAudio'] != false,
@@ -331,6 +337,7 @@ extension ExtractorResultMedia on ExtractorResult {
           requiresAudioExtraction: false,
           url: format.url,
           sizeBytes: format.sizeBytes > 0 ? format.sizeBytes : null,
+          sizeApproximate: format.sizeApproximate,
           qualityBadge: format.quality.isEmpty ? null : format.quality,
           headers: format.headers,
           audioUrl: format.audioUrl,

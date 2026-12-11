@@ -19,6 +19,8 @@ public final class MediaFormat {
     public final int width;
     public final int height;
     public final long sizeBytes;
+    /** True when the size was worked out from the ladder rather than read from the site. */
+    public final boolean sizeApproximate;
     public final int bitrateKbps;
     /** What the picker shows: "1080p", "audio 128 kbps", "image 1080x1920". */
     public final String qualityLabel;
@@ -36,6 +38,7 @@ public final class MediaFormat {
         this.width = builder.width;
         this.height = builder.height;
         this.sizeBytes = builder.sizeBytes;
+        this.sizeApproximate = builder.sizeApproximate;
         this.bitrateKbps = builder.bitrateKbps;
         this.qualityLabel = builder.qualityLabel == null ? "" : builder.qualityLabel;
         this.headers = Collections.unmodifiableMap(new LinkedHashMap<>(builder.headers));
@@ -69,6 +72,7 @@ public final class MediaFormat {
         private int width;
         private int height;
         private long sizeBytes;
+        private boolean sizeApproximate;
         private int bitrateKbps;
         private String qualityLabel = "";
         private final Map<String, String> headers = new LinkedHashMap<>();
@@ -90,6 +94,13 @@ public final class MediaFormat {
 
         public Builder bytes(long sizeBytes) {
             this.sizeBytes = sizeBytes;
+            return this;
+        }
+
+        /** A size the site did not state: worked out from the stream's own numbers. */
+        public Builder approximateBytes(long sizeBytes) {
+            this.sizeBytes = sizeBytes;
+            this.sizeApproximate = sizeBytes > 0;
             return this;
         }
 

@@ -23,6 +23,12 @@ public class MediaItem {
     public final String formatSelector;
     /** True when this has to go through yt-dlp instead of the system download manager. */
     public boolean extractor;
+
+    /**
+     * True when {@link #sizeHint} was worked out from the stream's own numbers instead of being
+     * stated by the site. The picker marks such a size as an estimate.
+     */
+    public boolean sizeApproximate;
     /** Extra request headers the site needs (Referer, User-Agent) when downloading. */
     public final java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
 

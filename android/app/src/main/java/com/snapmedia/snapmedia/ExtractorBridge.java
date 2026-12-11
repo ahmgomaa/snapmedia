@@ -136,6 +136,9 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
                                 entry.put("height", format.height);
                                 entry.put("width", format.width);
                                 entry.put("sizeBytes", format.sizeBytes);
+                                // A size worked out from the stream's own numbers, not stated by
+                                // the site, travels flagged so the picker can mark it as an estimate.
+                                entry.put("sizeApproximate", format.sizeApproximate);
                                 entry.put("bitrateKbps", format.bitrateKbps);
                                 entry.put("url", format.url);
                                 entry.put("hasAudio", format.hasAudio);
