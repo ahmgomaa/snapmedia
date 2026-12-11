@@ -359,12 +359,6 @@ abstract class AppLocalizations {
   /// **'Video'**
   String get filterVideo;
 
-  /// No description provided for @filterMusic.
-  ///
-  /// In en, this message translates to:
-  /// **'Music'**
-  String get filterMusic;
-
   /// No description provided for @noOfflineFiles.
   ///
   /// In en, this message translates to:
@@ -970,6 +964,222 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That download failed. Try again.'**
   String get failureUnknown;
+
+  /// No description provided for @sortFilesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort files'**
+  String get sortFilesTitle;
+
+  /// No description provided for @sortByField.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by {field}'**
+  String sortByField(String field);
+
+  /// No description provided for @sortByDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Date added'**
+  String get sortByDate;
+
+  /// No description provided for @sortBySize.
+  ///
+  /// In en, this message translates to:
+  /// **'File size'**
+  String get sortBySize;
+
+  /// No description provided for @sortByName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get sortByName;
+
+  /// No description provided for @sortByType.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
+  String get sortByType;
+
+  /// No description provided for @sortDateDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Newest first'**
+  String get sortDateDetail;
+
+  /// No description provided for @sortSizeDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Largest first'**
+  String get sortSizeDetail;
+
+  /// No description provided for @sortNameDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'A to Z'**
+  String get sortNameDetail;
+
+  /// No description provided for @sortTypeDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Videos, then audio, then photos'**
+  String get sortTypeDetail;
+
+  /// No description provided for @searchDownloads.
+  ///
+  /// In en, this message translates to:
+  /// **'Search downloaded files'**
+  String get searchDownloads;
+
+  /// No description provided for @clearSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get clearSearch;
+
+  /// No description provided for @selectEveryFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Select every file in view'**
+  String get selectEveryFile;
+
+  /// No description provided for @stopSelecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop selecting'**
+  String get stopSelecting;
+
+  /// No description provided for @selectedCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 selected} other{{count} selected}}'**
+  String selectedCount(num count);
+
+  /// No description provided for @shareSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get shareSelection;
+
+  /// No description provided for @deleteSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get deleteSelection;
+
+  /// No description provided for @undoDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get undoDelete;
+
+  /// No description provided for @deletedFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted \"{title}\"'**
+  String deletedFile(String title);
+
+  /// No description provided for @deletedFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Deleted 1 file} other{Deleted {count} files}}'**
+  String deletedFiles(num count);
+
+  /// No description provided for @filesSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file • {size}} other{{count} files • {size}}}'**
+  String filesSummary(num count, String size);
+
+  /// No description provided for @fileKindVideo.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get fileKindVideo;
+
+  /// No description provided for @fileKindAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio'**
+  String get fileKindAudio;
+
+  /// No description provided for @fileKindPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo'**
+  String get fileKindPhoto;
+
+  /// No description provided for @fileActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Actions for {title}'**
+  String fileActions(String title);
+
+  /// No description provided for @fileDate.
+  ///
+  /// In en, this message translates to:
+  /// **'{date}'**
+  String fileDate(DateTime date);
+
+  /// No description provided for @noFilesYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No files yet'**
+  String get noFilesYet;
+
+  /// No description provided for @noFilesYetBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished downloads land here with their size and date. Pick something from Home, paste a link, or browse the web.'**
+  String get noFilesYetBody;
+
+  /// No description provided for @noSearchResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No files match \"{query}\"'**
+  String noSearchResults(String query);
+
+  /// No description provided for @noSearchResultsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Search looks at the title, the file type and where the file came from.'**
+  String get noSearchResultsBody;
+
+  /// No description provided for @noKindFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'No {kind} yet'**
+  String noKindFiles(String kind);
+
+  /// No description provided for @noKindFilesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing in the library is a {kind} right now.'**
+  String noKindFilesBody(String kind);
+
+  /// No description provided for @showEveryFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Show every file'**
+  String get showEveryFile;
+
+  /// No description provided for @shareSheetFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the share sheet'**
+  String get shareSheetFailed;
+
+  /// No description provided for @closeSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Close search'**
+  String get closeSearch;
+
+  /// No description provided for @filterAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio'**
+  String get filterAudio;
 }
 
 class _AppLocalizationsDelegate

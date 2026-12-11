@@ -79,7 +79,6 @@
   "resumeAll": "Resume All",
   "filterAll": "All",
   "filterVideo": "Video",
-  "filterMusic": "Music",
   "noOfflineFiles": "No offline files in this view yet.",
   "deleteFile": "Delete file",
   "statusQueued": "Queued",
@@ -353,5 +352,115 @@
   "failureNetwork": "No connection right now. Check your network and try again.",
   "failureNoSpace": "There is not enough space on the device. Free some space and try again.",
   "failurePermission": "SnapMedia is not allowed to write to storage. Allow it in the device settings and try again.",
-  "failureUnknown": "That download failed. Try again."
+  "failureUnknown": "That download failed. Try again.",
+  "sortFilesTitle": "Sort files",
+  "sortByField": "Sort by {field}",
+  "@sortByField": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "sortByDate": "Date added",
+  "sortBySize": "File size",
+  "sortByName": "Name",
+  "sortByType": "Type",
+  "sortDateDetail": "Newest first",
+  "sortSizeDetail": "Largest first",
+  "sortNameDetail": "A to Z",
+  "sortTypeDetail": "Videos, then audio, then photos",
+  "searchDownloads": "Search downloaded files",
+  "clearSearch": "Clear search",
+  "selectEveryFile": "Select every file in view",
+  "stopSelecting": "Stop selecting",
+  "selectedCount": "{count, plural, =1{1 selected} other{{count} selected}}",
+  "@selectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "shareSelection": "Share",
+  "deleteSelection": "Delete",
+  "undoDelete": "Undo",
+  "deletedFile": "Deleted \"{title}\"",
+  "@deletedFile": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "deletedFiles": "{count, plural, =1{Deleted 1 file} other{Deleted {count} files}}",
+  "@deletedFiles": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "filesSummary": "{count, plural, =1{1 file • {size}} other{{count} files • {size}}}",
+  "@filesSummary": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "fileKindVideo": "Video",
+  "fileKindAudio": "Audio",
+  "fileKindPhoto": "Photo",
+  "fileActions": "Actions for {title}",
+  "@fileActions": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "fileDate": "{date}",
+  "@fileDate": {
+    "placeholders": {
+      "date": {
+        "type": "DateTime",
+        "format": "yMd"
+      }
+    }
+  },
+  "noFilesYet": "No files yet",
+  "noFilesYetBody": "Finished downloads land here with their size and date. Pick something from Home, paste a link, or browse the web.",
+  "noSearchResults": "No files match \"{query}\"",
+  "@noSearchResults": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "noSearchResultsBody": "Search looks at the title, the file type and where the file came from.",
+  "noKindFiles": "No {kind} yet",
+  "@noKindFiles": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "noKindFilesBody": "Nothing in the library is a {kind} right now.",
+  "@noKindFilesBody": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "showEveryFile": "Show every file",
+  "shareSheetFailed": "Could not open the share sheet",
+  "closeSearch": "Close search",
+  "filterAudio": "Audio"
 }
