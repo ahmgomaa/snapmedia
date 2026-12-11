@@ -105,9 +105,18 @@ class _LinkScreenState extends State<LinkScreen> {
     );
   }
 
+  String _resultMeta(ExtractorResult result) {
+    return [
+      if (result.author.isNotEmpty) result.author,
+      if (result.durationSeconds > 0)
+        FormatUtils.formatDuration(result.durationSeconds),
+    ].join(' • ');
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final resultMeta = _result == null ? '' : _resultMeta(_result!);
     return Scaffold(
       appBar: AppBar(title: const Text('Download from a link')),
       body: ListView(
@@ -163,9 +172,9 @@ class _LinkScreenState extends State<LinkScreen> {
               _result!.title.isEmpty ? 'That link' : _result!.title,
               style: theme.textTheme.titleMedium,
             ),
-            if (_result!.author.isNotEmpty)
+            if (resultMeta.isNotEmpty)
               Text(
-                _result!.author,
+                resultMeta,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),

@@ -55,6 +55,7 @@ class ExtractorResult {
     required this.site,
     required this.logLine,
     required this.formats,
+    this.durationSeconds = 0,
   });
 
   final String title;
@@ -63,6 +64,9 @@ class ExtractorResult {
   final String site;
   final String logLine;
   final List<ExtractorFormat> formats;
+
+  /// Item length in seconds, 0 when the site did not report one.
+  final int durationSeconds;
 
   factory ExtractorResult.fromMap(Map<dynamic, dynamic> map) {
     final formats = <ExtractorFormat>[];
@@ -81,6 +85,7 @@ class ExtractorResult {
       site: '${map['site'] ?? ''}',
       logLine: '${map['logLine'] ?? ''}',
       formats: formats,
+      durationSeconds: (map['durationSeconds'] as num?)?.toInt() ?? 0,
     );
   }
 }
