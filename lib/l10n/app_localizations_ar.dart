@@ -163,9 +163,6 @@ class AppLocalizationsAr extends AppLocalizations {
   String get filterVideo => 'فيديو';
 
   @override
-  String get filterMusic => 'موسيقى';
-
-  @override
   String get noOfflineFiles =>
       'لا توجد ملفات محفوظة على الجهاز في هذا العرض بعد.';
 
@@ -554,4 +551,155 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get failureUnknown => 'التنزيل فشل. جرّب تاني.';
+
+  @override
+  String get sortFilesTitle => 'ترتيب الملفات';
+
+  @override
+  String sortByField(String field) {
+    return 'ترتيب حسب $field';
+  }
+
+  @override
+  String get sortByDate => 'تاريخ الإضافة';
+
+  @override
+  String get sortBySize => 'حجم الملف';
+
+  @override
+  String get sortByName => 'الاسم';
+
+  @override
+  String get sortByType => 'النوع';
+
+  @override
+  String get sortDateDetail => 'الأحدث أولًا';
+
+  @override
+  String get sortSizeDetail => 'الأكبر أولًا';
+
+  @override
+  String get sortNameDetail => 'من الألف إلى الياء';
+
+  @override
+  String get sortTypeDetail => 'الفيديو ثم الصوت ثم الصور';
+
+  @override
+  String get searchDownloads => 'ابحث في الملفات المنزلة';
+
+  @override
+  String get clearSearch => 'مسح البحث';
+
+  @override
+  String get selectEveryFile => 'اختيار كل الملفات المعروضة';
+
+  @override
+  String get stopSelecting => 'إيقاف الاختيار';
+
+  @override
+  String selectedCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'تم اختيار $count ملفات',
+      one: 'تم اختيار ملف واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get shareSelection => 'مشاركة';
+
+  @override
+  String get deleteSelection => 'حذف';
+
+  @override
+  String get undoDelete => 'تراجع';
+
+  @override
+  String deletedFile(String title) {
+    return 'تم حذف \"$title\"';
+  }
+
+  @override
+  String deletedFiles(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'تم حذف $count ملفات',
+      one: 'تم حذف ملف واحد',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String filesSummary(num count, String size) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ملفات • $size',
+      one: 'ملف واحد • $size',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get fileKindVideo => 'فيديو';
+
+  @override
+  String get fileKindAudio => 'صوت';
+
+  @override
+  String get fileKindPhoto => 'صورة';
+
+  @override
+  String fileActions(String title) {
+    return 'إجراءات $title';
+  }
+
+  @override
+  String fileDate(DateTime date) {
+    final intl.DateFormat dateDateFormat = intl.DateFormat.yMd(localeName);
+    final String dateString = dateDateFormat.format(date);
+
+    return '$dateString';
+  }
+
+  @override
+  String get noFilesYet => 'لا توجد ملفات بعد';
+
+  @override
+  String get noFilesYetBody =>
+      'تظهر الملفات المنزلة هنا مع حجمها وتاريخها. اختر شيئًا من الرئيسية، أو الصق رابطًا، أو تصفح الويب.';
+
+  @override
+  String noSearchResults(String query) {
+    return 'لا توجد ملفات تطابق \"$query\"';
+  }
+
+  @override
+  String get noSearchResultsBody =>
+      'يبحث في العنوان ونوع الملف والمصدر الذي جاء منه.';
+
+  @override
+  String noKindFiles(String kind) {
+    return 'لا توجد $kind بعد';
+  }
+
+  @override
+  String noKindFilesBody(String kind) {
+    return 'لا يوجد في المكتبة أي $kind الآن.';
+  }
+
+  @override
+  String get showEveryFile => 'عرض كل الملفات';
+
+  @override
+  String get shareSheetFailed => 'تعذر فتح قائمة المشاركة';
+
+  @override
+  String get closeSearch => 'إغلاق البحث';
+
+  @override
+  String get filterAudio => 'صوت';
 }
