@@ -234,7 +234,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   color: AppTheme.primaryRed),
               title: Text('SnapMedia v1.1.0 (Open Media Edition)'),
               subtitle: Text(
-                'Built for offline playback and permitted Creative Commons, Internet Archive, Wikimedia Commons, and direct non-DRM HTML5 media streams.',
+                'Built for offline playback of media you are allowed to download: direct non-DRM HTML5 audio and video streams from any page you open in the browser.',
               ),
             ),
           ),

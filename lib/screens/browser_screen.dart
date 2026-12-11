@@ -10,7 +10,7 @@ import '../theme/app_theme.dart';
 import '../widgets/format_picker_sheet.dart';
 
 class BrowserCoordinator extends ChangeNotifier {
-  String _currentUrl = 'https://archive.org/details/movies';
+  String _currentUrl = 'https://duckduckgo.com/';
   String? _pendingUrl;
   int _loadNonce = 0;
   int _detectedCount = 0;
@@ -463,7 +463,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
       targetUrl = 'https://$trimmed';
     } else {
       targetUrl =
-          'https://archive.org/search?query=${Uri.encodeQueryComponent(trimmed)}';
+          'https://duckduckgo.com/?q=${Uri.encodeQueryComponent(trimmed)}';
     }
 
     _urlController.text = targetUrl;
@@ -605,7 +605,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                           horizontal: 12,
                           vertical: 9,
                         ),
-                        hintText: 'Enter URL or search Archive.org',
+                        hintText: 'Enter a URL or search the web',
                         filled: true,
                         fillColor: theme.cardColor,
                         border: OutlineInputBorder(
