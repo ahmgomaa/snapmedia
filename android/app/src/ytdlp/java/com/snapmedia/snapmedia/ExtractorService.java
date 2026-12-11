@@ -32,11 +32,13 @@ import java.util.Locale;
 
 /**
  * Runs a yt-dlp download in the background with a progress notification, then moves the
- * finished file into the public Download/ClipVault folder and records it in history.
+ * finished file into the public Download/SnapMedia folder and records it in history.
  */
 public class ExtractorService extends Service {
 
-    private static final String CHANNEL_ID = "clipvault_downloads";
+    private static final String CHANNEL_ID = "snapmedia_downloads";
+    /** The channel id this service used before the app was renamed to SnapMedia. */
+    private static final String OLD_CHANNEL_ID = "clipvault_downloads";
     private static final int NOTIFICATION_ID = 4301;
     private static final int DONE_ID = 4302;
 
@@ -229,7 +231,13 @@ public class ExtractorService extends Service {
         }
         NotificationManager manager =
                 (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null || manager.getNotificationChannel(CHANNEL_ID) != null) {
+        if (manager == null) {
+            return;
+        }
+        // Drop the channel the app used under its old name so it does not linger
+        // in the system's notification settings.
+        manager.deleteNotificationChannel(OLD_CHANNEL_ID);
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) {
             return;
         }
         NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
@@ -252,7 +260,7 @@ public class ExtractorService extends Service {
     private static String baseName(String title) {
         String name = MediaDetector.cleanTitle(title);
         if (TextUtils.isEmpty(name)) {
-            name = "clipvault-" + System.currentTimeMillis();
+            name = "snapmedia-" + System.currentTimeMillis();
         }
         StringBuilder clean = new StringBuilder();
         for (int i = 0; i < name.length(); i++) {
@@ -262,7 +270,7 @@ public class ExtractorService extends Service {
         }
         String out = clean.toString().trim();
         if (out.length() == 0) {
-            out = "clipvault-" + System.currentTimeMillis();
+            out = "snapmedia-" + System.currentTimeMillis();
         }
         return out.length() > 70 ? out.substring(0, 70) : out;
     }

@@ -23,7 +23,7 @@ public final class YtDlpEngine {
 
     public static final String SELECTOR_BEST = "bv*+ba/b";
 
-    private static final String PREFS = "clipvault";
+    private static final String PREFS = "snapmedia";
     private static final String KEY_UPDATED = "ytdlp_updated";
 
     private static volatile boolean ready;
