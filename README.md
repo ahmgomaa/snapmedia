@@ -49,6 +49,15 @@ Flutter talks to this layer over one method channel, `com.snapmedia.app/extracto
 - `status` - which extractors are compiled in
 - `download` - hand a resolved format to the Android download manager
 
+## About the InnerTube keys
+
+`extractor/YouTubeClientKeys.java` holds the two API keys the public YouTube web and Android
+clients send with every InnerTube request. They are not our credentials and not the user's:
+they ship inside YouTube's own clients and every third-party client sends the same public
+values. They live in that one labelled file so the extractor logic stays readable and a secret
+scanner has a single documented place to look. If YouTube rotates them, that file is the only
+one to change.
+
 ## Requirements
 
 - Flutter 3.50.x with Dart 3.14 (the project's `environment` asks for `^3.14.0`).
