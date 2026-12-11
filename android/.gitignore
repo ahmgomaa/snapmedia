@@ -7,8 +7,14 @@ gradle-wrapper.jar
 GeneratedPluginRegistrant.java
 .cxx/
 
-# Remember to never publicly share your keystore.
+# Remember to never publicly share a store keystore.
 # See https://flutter.dev/to/reference-keystore
+# app/snapmedia-test.jks is the deliberate exception: it is a test key for
+# personal builds, committed so every build has the same signature and installs
+# over the last one. It must never sign anything published to a store.
 key.properties
 **/*.keystore
 **/*.jks
+
+# The committed test signing key, which the rule above would otherwise ignore.
+!app/snapmedia-test.jks
