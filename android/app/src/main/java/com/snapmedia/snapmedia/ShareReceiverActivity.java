@@ -44,10 +44,6 @@ public class ShareReceiverActivity extends AppCompatActivity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_share_picker);
-        // The download's progress, pause/cancel and finished-or-failed notification all live in a
-        // notification, which Android 13+ hides until the user allows it. Ask here, where the
-        // first download starts.
-        DownloadNotifications.requestIfNeeded(this);
 
         loadingBox = findViewById(R.id.picker_loading_box);
         message = findViewById(R.id.picker_message);
@@ -58,6 +54,11 @@ public class ShareReceiverActivity extends AppCompatActivity {
         adapter = new MediaAdapter(items, new MediaAdapter.OnDownload() {
             @Override
             public void onDownload(MediaItem item) {
+                // The progress, pause/cancel and finished-or-failed notification all live in a
+                // notification, which Android 13+ hides until the user allows it. Ask now, when
+                // there is a download to show, not when the picker opens on a link that may offer
+                // nothing.
+                DownloadNotifications.requestIfNeeded(ShareReceiverActivity.this);
                 Downloader.enqueue(ShareReceiverActivity.this, item);
                 finish();
             }

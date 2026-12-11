@@ -17,8 +17,21 @@ import android.widget.Toast;
 public final class DownloadNotifications {
 
     public static final int REQUEST_CODE = 4301;
+    private static final String PREFS = "snapmedia_notifications";
+    private static final String KEY_DENIED = "denied";
 
     private DownloadNotifications() {
+    }
+
+    /** True once the user has said no, so the app does not ask again on every share. */
+    public static boolean deniedBefore(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_DENIED, false);
+    }
+
+    private static void rememberDenial(Context context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().putBoolean(KEY_DENIED, true).apply();
     }
 
     public static boolean granted(Context context) {
@@ -29,9 +42,12 @@ public final class DownloadNotifications {
                 == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** Asks once, if this device needs the permission and it is not granted yet. */
+    /**
+     * Asks once, when a download is actually about to start. A denial is remembered: asking on
+     * every share would be nagging, and the user already answered.
+     */
     public static void requestIfNeeded(Activity activity) {
-        if (activity == null || granted(activity)) {
+        if (activity == null || granted(activity) || deniedBefore(activity)) {
             return;
         }
         activity.requestPermissions(
@@ -49,6 +65,7 @@ public final class DownloadNotifications {
         boolean allowed = grantResults.length > 0
                 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
         if (!allowed) {
+            rememberDenial(context);
             Toast.makeText(context, R.string.download_notifications_denied,
                     Toast.LENGTH_LONG).show();
         }
