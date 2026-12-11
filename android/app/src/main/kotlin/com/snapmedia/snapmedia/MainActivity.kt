@@ -26,6 +26,13 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler(extractor)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, ExtractorBridge.EVENTS)
             .setStreamHandler(extractor)
+        // The download engine's door: Flutter drives the queue through this,
+        // it never runs a transfer of its own.
+        val downloads = DownloadsBridge(applicationContext)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, DownloadsBridge.CHANNEL)
+            .setMethodCallHandler(downloads)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, DownloadsBridge.EVENTS)
+            .setStreamHandler(downloads)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 if (call.method == "extractAudio") {
