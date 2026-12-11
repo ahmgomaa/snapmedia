@@ -2,10 +2,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
+import '../l10n/l10n.dart';
 import '../services/player_controller_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
+import '../widgets/directional_icon.dart';
 import '../widgets/media_thumbnail.dart';
+import '../widgets/text_isolation.dart';
 
 class FullPlayerScreen extends StatefulWidget {
   const FullPlayerScreen({super.key});
@@ -56,13 +59,17 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
   @override
   Widget build(BuildContext context) {
     final player = context.watch<PlayerControllerService>();
+    final l10n = context.l10n;
     final item = player.currentItem;
 
     if (item == null) {
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: Colors.black,
         body: Center(
-          child: Text('No media selected', style: TextStyle(color: Colors.white)),
+          child: Text(
+            l10n.noMediaSelected,
+            style: const TextStyle(color: Colors.white),
+          ),
         ),
       );
     }
@@ -87,7 +94,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
           backgroundColor: Colors.transparent,
           foregroundColor: Colors.white,
           leading: IconButton(
-            tooltip: 'Minimize to Mini-Player',
+            tooltip: l10n.minimizeToMiniPlayer,
             onPressed: () => _minimizeAndClose(player),
             icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
           ),
@@ -113,7 +120,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
           ),
           actions: [
             IconButton(
-              tooltip: 'Toggle rotation',
+              tooltip: l10n.toggleRotation,
               onPressed: _toggleOrientation,
               icon: Icon(
                 _isLandscape
@@ -154,7 +161,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 20),
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 20),
                 child: Column(
                   children: [
                     SliderTheme(
@@ -202,7 +209,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
                         IconButton(
-                          tooltip: 'Loop',
+                          tooltip: l10n.loop,
                           onPressed: player.toggleLoop,
                           icon: Icon(
                             Icons.repeat_rounded,
@@ -212,19 +219,21 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Previous',
+                          tooltip: l10n.previous,
                           onPressed:
                               player.hasPrevious ? player.playPrevious : null,
-                          icon: const Icon(
+                          icon: const DirectionalIcon(
                             Icons.skip_previous_rounded,
                             color: Colors.white,
                             size: 30,
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Rewind 10s',
+                          tooltip: l10n.rewind10s,
                           onPressed: () =>
                               player.seekRelative(const Duration(seconds: -10)),
+                          // Plain Icon on purpose: mirroring the glyph would
+                          // mirror the "10" inside it.
                           icon: const Icon(
                             Icons.replay_10_rounded,
                             color: Colors.white,
@@ -248,9 +257,10 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Forward 10s',
+                          tooltip: l10n.forward10s,
                           onPressed: () =>
                               player.seekRelative(const Duration(seconds: 10)),
+                          // Plain Icon on purpose: see the rewind control.
                           icon: const Icon(
                             Icons.forward_10_rounded,
                             color: Colors.white,
@@ -258,9 +268,9 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                           ),
                         ),
                         IconButton(
-                          tooltip: 'Next',
+                          tooltip: l10n.next,
                           onPressed: player.hasNext ? player.playNext : null,
-                          icon: const Icon(
+                          icon: const DirectionalIcon(
                             Icons.skip_next_rounded,
                             color: Colors.white,
                             size: 30,
@@ -273,7 +283,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                             player.setPlaybackSpeed(next);
                           },
                           child: Text(
-                            '${player.playbackSpeed}x',
+                            isolateLtr('${player.playbackSpeed}x'),
                             style: const TextStyle(
                               color: AppTheme.accentGold,
                               fontWeight: FontWeight.w800,

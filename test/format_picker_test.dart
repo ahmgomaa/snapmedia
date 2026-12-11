@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snapmedia/l10n/app_localizations.dart';
 import 'package:snapmedia/models/format_choices.dart';
 import 'package:snapmedia/models/media_item.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
@@ -184,6 +185,17 @@ Future<void> _loadRealFonts() async {
     await iconLoader.load();
   }
 }
+
+/// The download button wraps the Latin description in a left-to-right isolate,
+/// so exact text matching has to ignore those two marks.
+Finder textIgnoringIsolates(String value) => find.byWidgetPredicate(
+      (widget) =>
+          widget is Text &&
+          (widget.data ?? '')
+              .replaceAll('\u2066', '')
+              .replaceAll('\u2069', '')
+              .contains(value),
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -414,6 +426,9 @@ void main() {
         ChangeNotifierProvider<DownloadManagerService>.value(
           value: manager,
           child: MaterialApp(
+            // The sheet reads its strings from the app's localizations.
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
             theme: AppTheme.darkTheme,
             home: Builder(
               builder: (context) => Scaffold(
@@ -454,7 +469,7 @@ void main() {
       expect(find.textContaining('no sound'), findsNothing);
       expect(find.byKey(const Key('format_picker_download')), findsOneWidget);
       expect(find.text('Recommended'), findsOneWidget);
-      expect(find.textContaining('Download 720p MP4'), findsOneWidget);
+      expect(textIgnoringIsolates('Download 720p MP4'), findsOneWidget);
     });
 
     testWidgets('selecting a resolution moves the button to it', (tester) async {
@@ -466,7 +481,7 @@ void main() {
       await tester.tap(find.byKey(const Key('format_row_360')));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Download 360p MP4'), findsOneWidget);
+      expect(textIgnoringIsolates('Download 360p MP4'), findsOneWidget);
     });
 
     testWidgets(
@@ -488,7 +503,7 @@ void main() {
       expect(find.textContaining('video only'), findsNothing);
       // 44.0 MB of video plus 3.0 MB of audio, shown as one figure.
       expect(find.text('47.0 MB'), findsOneWidget);
-      expect(find.textContaining('Download 1080p MP4'), findsOneWidget);
+      expect(textIgnoringIsolates('Download 1080p MP4'), findsOneWidget);
     });
 
     testWidgets('golden: the sheet today, sound-only rows', (tester) async {

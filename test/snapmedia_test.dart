@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snapmedia/l10n/app_localizations.dart';
 import 'package:snapmedia/main.dart';
 import 'package:snapmedia/models/download_task.dart';
 import 'package:snapmedia/models/media_item.dart';
@@ -591,6 +592,9 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          // The sheet reads its strings from the app's localizations.
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
           home: Builder(
             builder: (context) => Scaffold(
               body: Center(
@@ -612,7 +616,18 @@ void main() {
       expect(find.byKey(const Key('format_row_720')), findsOneWidget);
       expect(find.text('Audio only'), findsOneWidget);
       expect(find.text('video only, no sound'), findsNothing);
-      expect(find.textContaining('Download 720p MP4'), findsOneWidget);
+      // The button isolates the Latin description, so match past the marks.
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Text &&
+              (widget.data ?? '')
+                  .replaceAll('\u2066', '')
+                  .replaceAll('\u2069', '')
+                  .contains('Download 720p MP4'),
+        ),
+        findsOneWidget,
+      );
     });
   });
 

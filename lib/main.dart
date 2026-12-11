@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'l10n/app_localizations.dart';
 import 'screens/app_shell.dart';
 import 'screens/browser_screen.dart';
 import 'services/download_manager_service.dart';
@@ -60,11 +61,16 @@ class SnapMediaApp extends StatelessWidget {
       child: Consumer<SettingsService>(
         builder: (context, settings, _) {
           return MaterialApp(
-            title: 'SnapMedia',
+            onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
             themeMode: settings.themeMode,
+            // Arabic first in the resolution order would make every unmatched
+            // device language fall back to Arabic, so English stays first and
+            // an Arabic phone still resolves to `ar`.
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
             home: const AppShell(),
           );
         },

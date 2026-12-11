@@ -1,0 +1,198 @@
+{
+  "@@locale": "ar",
+  "appTitle": "SnapMedia",
+  "navHome": "الرئيسية",
+  "navLink": "رابط",
+  "navBrowser": "المتصفح",
+  "navMyFiles": "ملفاتي",
+  "navMe": "حسابي",
+  "addedToDownloadQueue": "تمت الإضافة إلى قائمة التنزيل",
+  "view": "عرض",
+  "cancel": "إلغاء",
+  "retry": "إعادة المحاولة",
+  "clear": "مسح",
+  "play": "تشغيل",
+  "pause": "إيقاف مؤقت",
+  "resume": "استئناف",
+  "next": "التالي",
+  "previous": "السابق",
+  "download": "تنزيل",
+  "closePlayer": "إغلاق المشغل",
+  "loop": "تكرار",
+  "rewind10s": "رجوع 10 ثوانٍ",
+  "forward10s": "تقديم 10 ثوانٍ",
+  "toggleRotation": "تبديل اتجاه الشاشة",
+  "minimizeToMiniPlayer": "تصغير إلى المشغل المصغر",
+  "noMediaSelected": "لم يتم اختيار وسائط",
+  "downloadFailed": "فشل التنزيل",
+  "unknownSize": "حجم غير معروف",
+  "siteFallback": "موقع",
+  "webFallback": "ويب",
+  "snapmediaDownload": "تنزيل من SnapMedia",
+  "thatLink": "هذا الرابط",
+  "megabytesPerSecond": "{value} MB/s",
+  "kilobytesPerSecond": "{value} KB/s",
+  "switchToLightMode": "التبديل إلى الوضع الفاتح",
+  "switchToNightMode": "التبديل إلى الوضع الليلي",
+  "myFilesTitle": "ملفاتي",
+  "downloadingTab": "قيد التنزيل ({count})",
+  "downloadedTab": "تم تنزيلها ({count})",
+  "noActiveDownloads": "لا يوجد تنزيل نشط",
+  "noActiveDownloadsBody": "اختر أي فيديو أو مقطع من الرئيسية أو المتصفح لبدء التنزيل.",
+  "itemsInQueue": "{count, plural, =0{لا عناصر في الانتظار} =1{عنصر واحد في الانتظار} =2{عنصران في الانتظار} few{{count} عناصر في الانتظار} many{{count} عنصرًا في الانتظار} other{{count} عنصر في الانتظار}}",
+  "pauseAll": "إيقاف الكل مؤقتًا",
+  "resumeAll": "استئناف الكل",
+  "filterAll": "الكل",
+  "filterVideo": "فيديو",
+  "filterMusic": "موسيقى",
+  "noOfflineFiles": "لا توجد ملفات محفوظة على الجهاز في هذا العرض بعد.",
+  "deleteFile": "حذف الملف",
+  "statusQueued": "في الانتظار",
+  "statusWaitingForWifi": "بانتظار Wi-Fi",
+  "statusPaused": "متوقف مؤقتًا",
+  "statusExtractingAudio": "جارٍ استخراج الصوت...",
+  "statusCompleted": "مكتمل",
+  "statusCanceled": "ملغي",
+  "fileMeta": "{container} • {size}",
+  "settingsTitle": "حسابي والإعدادات",
+  "unlimited": "بلا حدود",
+  "maxSpeedTitle": "أقصى سرعة تنزيل",
+  "maxConcurrentTitle": "أقصى عدد تنزيلات متزامنة",
+  "simultaneousDownloads": "{count, plural, =1{تنزيل واحد متزامن} =2{تنزيلان متزامنان} few{{count} تنزيلات متزامنة} many{{count} تنزيلًا متزامنًا} other{{count} تنزيل متزامن}}",
+  "offlineMediaStorage": "مساحة الوسائط على الجهاز",
+  "refreshStorageTotal": "تحديث إجمالي المساحة",
+  "storageSummary": "{count, plural, =0{لا ملفات} =1{ملف واحد} =2{ملفان} few{{count} ملفات} many{{count} ملفًا} other{{count} ملف}} · {size}",
+  "appearance": "المظهر",
+  "nightMode": "الوضع الليلي",
+  "darkThemeActive": "المظهر الداكن مفعّل",
+  "lightThemeActive": "المظهر الفاتح مفعّل",
+  "downloadManager": "مدير التنزيلات",
+  "wifiOnlyDownloads": "التنزيل على Wi-Fi فقط",
+  "wifiOnlySubtitle": "إيقاف التنزيلات الجديدة حتى يتوفر Wi-Fi",
+  "maxSpeedLimit": "حد السرعة الأقصى",
+  "concurrentDownloads": "التنزيلات المتزامنة",
+  "parallelTasks": "{count, plural, =1{مهمة واحدة متوازية} =2{مهمتان متوازيتان} few{{count} مهام متوازية} many{{count} مهمة متوازية} other{{count} مهمة متوازية}}",
+  "aboutSection": "حول التطبيق",
+  "aboutVersion": "SnapMedia v{version} (نسخة الوسائط المفتوحة)",
+  "aboutBody": "مصمم للتشغيل بلا اتصال للوسائط المسموح بتنزيلها: بث صوت وفيديو HTML5 مباشر بدون DRM من أي صفحة تفتحها في المتصفح.",
+  "linkTitle": "تنزيل من رابط",
+  "linkIntro": "الصق رابطًا من X أو TikTok أو Facebook. يقرأ SnapMedia الصيغ التي يعلنها الموقع نفسه، ثم ينزّل الصيغة التي تختارها. روابط YouTube لا تعمل بعد.",
+  "pasteLinkFirst": "الصق رابطًا أولًا.",
+  "couldNotReadLink": "لم نتمكن من قراءة هذا الرابط.",
+  "couldNotStartDownload": "لم نتمكن من بدء التنزيل: {error}",
+  "downloadingFormat": "جارٍ تنزيل {format}",
+  "openMediaBrowser": "متصفح الوسائط المفتوحة",
+  "readingFormats": "جارٍ قراءة صيغ {site} بالمستخرج",
+  "extractorFailed": "{site} يحتاج المستخرج، لكنه فشل: {error}",
+  "noFormatsFrom": "{site} لم يُرجع أي صيغة قابلة للتنزيل.",
+  "detectedAudio": "صوت {container} مكتشف",
+  "detectedVideo": "فيديو {container} مكتشف",
+  "extractAudioM4a": "استخراج الصوت (M4A)",
+  "noDetectedMedia": "لم يتم اكتشاف فيديو أو صوت HTML5 قابل للتنزيل بعد. ابدأ تشغيل فيديو على الصفحة أو اضغط فحص.",
+  "downloadCount": "تنزيل ({count})",
+  "scanMedia": "فحص الوسائط",
+  "readingSite": "جارٍ قراءة {site}",
+  "backTooltip": "رجوع",
+  "forwardTooltip": "تقدّم",
+  "scanPageTooltip": "فحص الصفحة بحثًا عن وسائط",
+  "reloadTooltip": "إعادة تحميل",
+  "urlHint": "أدخل رابطًا أو ابحث في الويب",
+  "fetchingFormats": "جارٍ جلب الصيغ المتاحة...",
+  "noStreamsFound": "لم نجد ملف فيديو أو صوت أو صورة قابلًا للتنزيل لهذا العنصر.",
+  "musicAndAudio": "موسيقى وصوت",
+  "videoResolution": "دقة الفيديو",
+  "selectFormat": "اختر صيغة",
+  "downloadFormat": "تنزيل {label} ({size})",
+  "@downloadFormatNoSize": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadFormatNoSize": "تنزيل {label}",
+  "pasteHttpLink": "الصق رابطًا يبدأ بـ http:// أو https://",
+  "urlFieldHint": "الصق رابط فيديو أو صوت",
+  "close": "إغلاق",
+  "linkDidNotResolve": "هذا الرابط لم يُحل",
+  "openInAppBrowser": "فتح في المتصفح داخل التطبيق",
+  "pasteNothing": "لا شيء للصق. انسخ رابط فيديو أو صوت أولًا.",
+  "pasteNotLink": "هذا ليس رابطًا. انسخ رابطًا يبدأ بـ http:// أو https://.",
+  "pasteFromClipboard": "الصق رابطًا من الحافظة",
+  "getThisFile": "احصل على هذا الملف",
+  "getFile": "احصل على الملف",
+  "directLinkDetected": "تم اكتشاف رابط مباشر",
+  "nothingDownloadingYet": "لا يوجد تنزيل بعد",
+  "nothingDownloadingBody": "الصق رابطًا في الأعلى، أو افتح أي صفحة في المتصفح داخل التطبيق ونزّل ما يجده. تظهر الملفات المحفوظة هنا وفي ملفاتي.",
+  "pasteLink": "الصق رابطًا",
+  "seeAll": "عرض الكل",
+  "recentlySaved": "محفوظة حديثًا",
+  "sitesSnapmediaReads": "مواقع يستطيع SnapMedia قراءتها",
+  "sitesSubtitle": "تبويب رابط يسأل هذه المواقع عن صيغها الحقيقية بدلًا من البحث عن ملف فيديو عادي.",
+  "filterPhotos": "صور",
+  "photos": "صور",
+  "cancelDownload": "إلغاء التنزيل",
+  "tryAgain": "حاول مرة أخرى",
+  "foundOnPage": "{count} على الصفحة",
+  "@foundOnPage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadingCount": "{count} قيد التنزيل",
+  "@downloadingCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadsCount": "التنزيلات ({count})",
+  "@downloadsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "videoSection": "فيديو",
+  "audioOnly": "صوت فقط",
+  "recommended": "مُقترح",
+  "statusWaitingInQueue": "في الانتظار",
+  "statusConvertingAudio": "جارٍ التحويل إلى صوت",
+  "savedWithSize": "محفوظ  •  {size}",
+  "@savedWithSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "etaUnderSecond": "أقل من ثانية",
+  "etaSeconds": "باقٍ {value} ث",
+  "@etaSeconds": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "etaMinutes": "باقٍ {value} دقيقة",
+  "@etaMinutes": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "etaHours": "باقٍ {value} ساعة",
+  "@etaHours": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  }
+}
