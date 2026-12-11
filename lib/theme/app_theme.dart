@@ -22,8 +22,16 @@ class AppTheme {
   /// Audio accent. 9.8:1 against [darkSurface].
   static const Color accentGold = Color(0xFFFFB800);
 
-  /// "Saved" state on a finished download.
+  /// "Saved" state on a finished download. 9.9:1 against [darkSurface].
   static const Color successGreen = Color(0xFF4ADE80);
+
+  /// [successGreen] as text on a white card: 5.0:1, where the dark-mode
+  /// green only reaches 1.7:1.
+  static const Color successGreenLight = Color(0xFF15803D);
+
+  /// [accentGold] as text on a white card: 5.5:1, where the dark-mode gold
+  /// only reaches 1.8:1.
+  static const Color accentGoldDeep = Color(0xFF8A6100);
 
   // ----------------------------------------------------------------- dark
   static const Color darkBackground = Color(0xFF0E1013);

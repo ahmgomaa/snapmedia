@@ -166,6 +166,12 @@ void main() {
     );
   }
 
+  /// Every manager this file builds, so tearDown can shut them all down. A
+  /// manager left alive keeps a debounced save and a connectivity
+  /// subscription; either can fire inside the next test and write this test's
+  /// tasks into the next one's SharedPreferences.
+  final List<DownloadManagerService> managers = [];
+
   setUp(() async {
     root = await Directory.systemTemp.createTemp('snapmedia_downloads_');
     mockPlatformChannels();
@@ -179,6 +185,22 @@ void main() {
   });
 
   tearDown(() async {
+    // Let the work this test scheduled (a queued pump, a debounced save)
+    // finish while its own SharedPreferences are still in place; disposing
+    // first would make a pump that is already in flight notify a dead
+    // notifier.
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    for (final manager in managers) {
+      try {
+        manager.dispose();
+      } catch (_) {
+        // a test that shuts its manager down itself disposes it here twice
+      }
+    }
+    managers.clear();
+    // Let a save that dispose flushed land before the next test replaces the
+    // mock SharedPreferences.
+    await Future<void>.delayed(const Duration(milliseconds: 50));
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(
@@ -194,11 +216,15 @@ void main() {
     }
   });
 
-  DownloadManagerService buildManager() => DownloadManagerService(
-        settingsService: settings,
-        audioExtractor: extractor,
-        dio: dio,
-      );
+  DownloadManagerService buildManager() {
+    final manager = DownloadManagerService(
+      settingsService: settings,
+      audioExtractor: extractor,
+      dio: dio,
+    );
+    managers.add(manager);
+    return manager;
+  }
 
   group('queue', () {
     test('runs one download at a time and keeps the rest queued', () async {

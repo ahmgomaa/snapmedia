@@ -80,14 +80,17 @@ class DownloadTaskCard extends StatelessWidget {
   }
 
   Color _statusColor(ThemeData theme) {
+    // The dark-mode green and gold are bright accents: on a white card they
+    // land at about 1.7:1, so light mode gets deeper variants of the same hue.
+    final isDark = theme.brightness == Brightness.dark;
     switch (task.status) {
       case DownloadStatus.failed:
         return theme.colorScheme.error;
       case DownloadStatus.completed:
-        return const Color(0xFF4ADE80);
+        return isDark ? AppTheme.successGreen : AppTheme.successGreenLight;
       case DownloadStatus.paused:
       case DownloadStatus.waitingForWifi:
-        return AppTheme.accentGold;
+        return isDark ? AppTheme.accentGold : AppTheme.accentGoldDeep;
       default:
         return theme.textTheme.bodySmall?.color ??
             theme.colorScheme.onSurfaceVariant;

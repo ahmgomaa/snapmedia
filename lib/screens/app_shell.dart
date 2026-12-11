@@ -131,6 +131,7 @@ class _AppShellState extends State<AppShell> {
             onOpenUrlInBrowser: _openUrlInBrowser,
             onDownloadQueued: _onDownloadQueued,
             onOpenDownloads: _showDownloadsTab,
+            onPlayTask: _playDownloadedTask,
           ),
           LinkScreen(onOpenDownloads: _showDownloadsTab),
           // Built while the tab is on screen and dropped when it is not: a

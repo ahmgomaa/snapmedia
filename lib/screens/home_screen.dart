@@ -26,11 +26,16 @@ class HomeScreen extends StatefulWidget {
     required this.onOpenUrlInBrowser,
     required this.onDownloadQueued,
     required this.onOpenDownloads,
+    required this.onPlayTask,
   });
 
   final void Function(String url) onOpenUrlInBrowser;
   final VoidCallback onDownloadQueued;
   final VoidCallback onOpenDownloads;
+
+  /// Plays a finished download, or previews it when it is a photo. The shell
+  /// owns this: it is the same handler My Files uses.
+  final void Function(DownloadTask task, List<DownloadTask> playlist) onPlayTask;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -409,7 +414,7 @@ class _HomeScreenState extends State<HomeScreen> {
               for (final task in completedTasks.take(2))
                 DownloadTaskCard(
                   task: task,
-                  onPlay: () => widget.onOpenDownloads(),
+                  onPlay: () => widget.onPlayTask(task, completedTasks),
                 ),
             ],
           ),
@@ -425,10 +430,10 @@ class _HomeScreenState extends State<HomeScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SectionHeader(
-            title: 'Works with a pasted link',
+            title: 'Sites SnapMedia can read',
             subtitle:
-                'SnapMedia resolves these pages itself instead of scanning for '
-                'a plain video file.',
+                'The Link tab asks these sites for their real formats instead '
+                'of looking for a plain video file.',
             icon: Icons.bolt_rounded,
           ),
           Padding(

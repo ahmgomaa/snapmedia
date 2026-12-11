@@ -34,9 +34,11 @@ class MediaThumbnail extends StatelessWidget {
 
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
     final layoutWidth = width ?? MediaQuery.sizeOf(context).width;
-    final layoutHeight = height ?? layoutWidth * 9 / 16;
+    // Only the width is pinned. Flutter's resize policy is exact, so asking
+    // for both a width and a height would squeeze a 16:9 still into the slot's
+    // shape; the height then follows the source aspect ratio and BoxFit.cover
+    // crops instead of distorting.
     final decodeWidth = (layoutWidth * dpr).round().clamp(1, _maxDecodeEdge);
-    final decodeHeight = (layoutHeight * dpr).round().clamp(1, _maxDecodeEdge);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
@@ -59,7 +61,6 @@ class MediaThumbnail extends StatelessWidget {
                 width: width,
                 height: height,
                 memCacheWidth: decodeWidth,
-                memCacheHeight: decodeHeight,
                 maxWidthDiskCache: _maxDecodeEdge,
                 maxHeightDiskCache: _maxDecodeEdge,
                 fadeInDuration: const Duration(milliseconds: 120),

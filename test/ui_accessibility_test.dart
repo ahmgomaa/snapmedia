@@ -67,6 +67,18 @@ void main() {
         Colors.white,
         AppTheme.primaryRedDeep
       ),
+      'light: saved-state text on surface': (
+        AppTheme.successGreenLight,
+        AppTheme.lightSurface
+      ),
+      'light: gold status text on surface': (
+        AppTheme.accentGoldDeep,
+        AppTheme.lightSurface
+      ),
+      'badge: white count on the deep red fill': (
+        Colors.white,
+        AppTheme.primaryRedDeep
+      ),
       'gold chip: black on gold': (Colors.black, AppTheme.accentGold),
     };
 

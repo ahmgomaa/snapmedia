@@ -102,7 +102,9 @@ class _AppBottomBarDestination extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
               padding: const EdgeInsets.symmetric(horizontal: 4),
               decoration: BoxDecoration(
-                color: activeColor,
+                // The 9px white count needs 4.5:1, which primaryRed (#FF3B30)
+                // misses at 3.6:1; the deep red reaches 5.4:1.
+                color: AppTheme.primaryRedDeep,
                 borderRadius: BorderRadius.circular(AppTheme.radiusPill),
               ),
               child: Center(

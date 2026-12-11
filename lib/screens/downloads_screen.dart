@@ -162,9 +162,12 @@ class _DownloadsScreenState extends State<DownloadsScreen>
     DownloadManagerService manager,
     List<DownloadTask> allCompleted,
   ) {
+    // A photo is neither a video nor music: without this it showed up under
+    // Video, which is where the picker's image posts landed.
     final filtered = allCompleted.where((t) {
-      if (_downloadedFilter == 'Video') return !t.isAudio;
-      if (_downloadedFilter == 'Music') return t.isAudio;
+      if (_downloadedFilter == 'Video') return !t.isAudio && !t.isImage;
+      if (_downloadedFilter == 'Music') return t.isAudio && !t.isImage;
+      if (_downloadedFilter == 'Photos') return t.isImage;
       return true;
     }).toList();
 
@@ -173,7 +176,7 @@ class _DownloadsScreenState extends State<DownloadsScreen>
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
           child: Row(
-            children: ['All', 'Video', 'Music'].map((label) {
+            children: ['All', 'Video', 'Music', 'Photos'].map((label) {
               final selected = _downloadedFilter == label;
               return Padding(
                 padding: const EdgeInsets.only(right: 8),
