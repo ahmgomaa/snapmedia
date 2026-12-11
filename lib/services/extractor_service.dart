@@ -289,6 +289,10 @@ class ExtractorSites {
       name: 'Facebook',
       hosts: ['facebook.com', 'fb.watch', 'fb.me'],
     ),
+    ExtractorSite(
+      name: 'Instagram',
+      hosts: ['instagram.com', 'instagr.am'],
+    ),
   ];
 
   /// The site whose extractor answers for [url], or null for an ordinary page.

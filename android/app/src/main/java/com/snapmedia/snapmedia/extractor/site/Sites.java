@@ -1,5 +1,7 @@
 package com.snapmedia.snapmedia.extractor.site;
 
+import com.snapmedia.snapmedia.extractor.site.facebook.FacebookSite;
+import com.snapmedia.snapmedia.extractor.site.instagram.InstagramSite;
 import com.snapmedia.snapmedia.extractor.site.tiktok.TikTokSite;
 import com.snapmedia.snapmedia.extractor.site.youtube.YouTubeSite;
 
@@ -26,10 +28,10 @@ public final class Sites {
     static {
         register(new YouTubeSite());
         register(new TikTokSite());
+        register(new FacebookSite());
+        register(new InstagramSite());
 
         PENDING.put("x", new String[]{"x.com", "twitter.com"});
-        PENDING.put("facebook", new String[]{"facebook.com", "fb.watch", "fb.me"});
-        PENDING.put("instagram", new String[]{"instagram.com", "instagr.am"});
     }
 
     private Sites() {

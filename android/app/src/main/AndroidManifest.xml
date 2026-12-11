@@ -64,6 +64,9 @@
                 <data android:host="*.facebook.com" />
                 <data android:host="fb.watch" />
                 <data android:host="fb.me" />
+                <data android:host="instagram.com" />
+                <data android:host="*.instagram.com" />
+                <data android:host="instagr.am" />
             </intent-filter>
         </activity>
         <!-- The share target renders the app's own Flutter quality sheet over
