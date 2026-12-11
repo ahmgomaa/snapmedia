@@ -5,7 +5,6 @@ import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../models/media_item.dart';
-import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/format_picker_sheet.dart';
 
@@ -306,7 +305,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
   @override
   Widget build(BuildContext context) {
     final coord = context.watch<BrowserCoordinator>();
-    final settings = context.watch<SettingsService>();
     final theme = Theme.of(context);
 
     if (coord.pendingUrl != null && coord.loadNonce != _lastHandledNonce) {
@@ -318,8 +316,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
         _navigateToInput(urlToLoad);
       });
     }
-
-    final isBookmarked = settings.isUrlBookmarked(coord.currentUrl);
 
     return Scaffold(
       body: SafeArea(
@@ -372,21 +368,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
                     tooltip: 'Scan page for media',
                     onPressed: _scanCurrentPageForMedia,
                     icon: const Icon(Icons.radar_rounded, size: 20),
-                  ),
-                  IconButton(
-                    tooltip: 'Bookmark site',
-                    onPressed: () {
-                      settings.toggleBookmarkForUrl(
-                        coord.currentUrl,
-                        title: _pageTitle,
-                      );
-                    },
-                    icon: Icon(
-                      isBookmarked
-                          ? Icons.star_rounded
-                          : Icons.star_border_rounded,
-                      color: isBookmarked ? AppTheme.accentGold : null,
-                    ),
                   ),
                   IconButton(
                     tooltip: 'Reload',

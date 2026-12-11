@@ -1,5 +1,4 @@
 import '../models/media_item.dart';
-import '../models/site_bookmark.dart';
 
 class CuratedCatalog {
   CuratedCatalog._();
@@ -12,57 +11,6 @@ class CuratedCatalog {
     'Animation',
     'Nature & HD',
     'Science & Space',
-  ];
-
-  static const List<SiteBookmark> builtInBookmarks = [
-    SiteBookmark(
-      id: 'builtin_ia_movies',
-      title: 'Archive Video',
-      url: 'https://archive.org/details/movies',
-      iconName: 'movie',
-      colorHex: 0xFFFF3B30,
-      isBuiltIn: true,
-    ),
-    SiteBookmark(
-      id: 'builtin_ia_audio',
-      title: 'Archive Audio',
-      url: 'https://archive.org/details/audio',
-      iconName: 'music_note',
-      colorHex: 0xFFFF9500,
-      isBuiltIn: true,
-    ),
-    SiteBookmark(
-      id: 'builtin_wikimedia',
-      title: 'Wikimedia',
-      url: 'https://commons.wikimedia.org/wiki/Category:Videos',
-      iconName: 'video_library',
-      colorHex: 0xFF2563EB,
-      isBuiltIn: true,
-    ),
-    SiteBookmark(
-      id: 'builtin_nasa',
-      title: 'NASA Media',
-      url: 'https://www.nasa.gov/multimedia/',
-      iconName: 'rocket_launch',
-      colorHex: 0xFF0EA5E9,
-      isBuiltIn: true,
-    ),
-    SiteBookmark(
-      id: 'builtin_blender',
-      title: 'Blender Films',
-      url: 'https://studio.blender.org/films/',
-      iconName: 'animation',
-      colorHex: 0xFFF97316,
-      isBuiltIn: true,
-    ),
-    SiteBookmark(
-      id: 'builtin_pd_films',
-      title: 'Classic Films',
-      url: 'https://archive.org/details/feature_films',
-      iconName: 'theaters',
-      colorHex: 0xFF10B981,
-      isBuiltIn: true,
-    ),
   ];
 
   static const List<MediaItem> items = [

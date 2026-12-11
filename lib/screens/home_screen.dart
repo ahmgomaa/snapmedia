@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/media_item.dart';
-import '../models/site_bookmark.dart';
 import '../services/curated_catalog.dart';
 import '../services/open_media_api_service.dart';
 import '../services/settings_service.dart';
@@ -35,7 +34,6 @@ class _HomeScreenState extends State<HomeScreen> {
   final FocusNode _searchFocus = FocusNode();
 
   String _selectedCategory = CuratedCatalog.categories.first;
-  bool _showSites = true;
   bool _isSearching = false;
   bool _inspectingUrl = false;
   String _activeQuery = '';
@@ -120,61 +118,6 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _inspectingUrl = false);
       }
     }
-  }
-
-  Future<void> _showAddSiteDialog() async {
-    final titleCtrl = TextEditingController();
-    final urlCtrl = TextEditingController();
-    final settings = context.read<SettingsService>();
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Add Website Bookmark'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: titleCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Site name',
-                hintText: 'e.g. NASA Videos',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: urlCtrl,
-              keyboardType: TextInputType.url,
-              decoration: const InputDecoration(
-                labelText: 'Website URL',
-                hintText: 'https://archive.org/details/movies',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              if (urlCtrl.text.trim().isEmpty) return;
-              await settings.addCustomBookmark(
-                title: titleCtrl.text,
-                url: urlCtrl.text,
-              );
-              if (ctx.mounted) Navigator.of(ctx).pop();
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-    titleCtrl.dispose();
-    urlCtrl.dispose();
   }
 
   @override
@@ -348,57 +291,6 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 6, 8, 4),
-                child: Row(
-                  children: [
-                    Text(
-                      'Open Media Sites',
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const Spacer(),
-                    TextButton.icon(
-                      onPressed: () =>
-                          setState(() => _showSites = !_showSites),
-                      icon: Icon(
-                        _showSites
-                            ? Icons.expand_less_rounded
-                            : Icons.expand_more_rounded,
-                        size: 18,
-                      ),
-                      label: Text(_showSites ? 'Hide' : 'Show'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (_showSites)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
-                  child: Wrap(
-                    spacing: 4,
-                    runSpacing: 8,
-                    children: [
-                      ...settings.allBookmarks.map(
-                        (b) => _BookmarkTile(
-                          bookmark: b,
-                          onTap: () => widget.onOpenUrlInBrowser(b.url),
-                          onLongPress: b.isBuiltIn
-                              ? null
-                              : () async {
-                                  await settings.removeCustomBookmark(b.id);
-                                },
-                        ),
-                      ),
-                      _AddSiteTile(onTap: _showAddSiteDialog),
-                    ],
-                  ),
-                ),
-              ),
             if (_searchResults != null)
               SliverToBoxAdapter(
                 child: Padding(
@@ -515,120 +407,5 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
     widget.onPlayItem(playable, list);
-  }
-}
-
-class _BookmarkTile extends StatelessWidget {
-  const _BookmarkTile({
-    required this.bookmark,
-    required this.onTap,
-    this.onLongPress,
-  });
-
-  final SiteBookmark bookmark;
-  final VoidCallback onTap;
-  final VoidCallback? onLongPress;
-
-  IconData _resolveIcon(String name) {
-    switch (name) {
-      case 'movie':
-        return Icons.movie_rounded;
-      case 'music_note':
-        return Icons.music_note_rounded;
-      case 'video_library':
-        return Icons.video_library_rounded;
-      case 'rocket_launch':
-        return Icons.rocket_launch_rounded;
-      case 'animation':
-        return Icons.animation_rounded;
-      case 'theaters':
-        return Icons.theaters_rounded;
-      default:
-        return Icons.public_rounded;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final width = (MediaQuery.of(context).size.width - 40) / 4;
-    final tileColor = Color(bookmark.colorHex);
-    return SizedBox(
-      width: width.clamp(70.0, 96.0),
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-          child: Column(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: tileColor.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(_resolveIcon(bookmark.iconName), color: tileColor),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                bookmark.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _AddSiteTile extends StatelessWidget {
-  const _AddSiteTile({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final width = (MediaQuery.of(context).size.width - 40) / 4;
-    final theme = Theme.of(context);
-    return SizedBox(
-      width: width.clamp(70.0, 96.0),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
-          child: Column(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest
-                      .withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: theme.dividerColor.withValues(alpha: 0.25),
-                  ),
-                ),
-                child: const Icon(Icons.add_rounded),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Add Site',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }
