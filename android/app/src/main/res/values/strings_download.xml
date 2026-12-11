@@ -72,6 +72,7 @@
     <string name="dl_notif_done">Saved in Download/SnapMedia</string>
 
     <!-- Enqueue failures and one-off toasts. -->
+    <string name="download_error_not_started">The download could not be started. Open SnapMedia and try again.</string>
     <string name="download_enqueue_failed">Could not start the download: %1$s</string>
     <string name="download_no_space_toast">Not enough free space for this download.</string>
 </resources>

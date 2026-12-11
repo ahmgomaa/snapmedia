@@ -46,6 +46,8 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     public static final String ACTION_CANCEL = "com.snapmedia.snapmedia.download.CANCEL";
     public static final String ACTION_RETRY = "com.snapmedia.snapmedia.download.RETRY";
     public static final String EXTRA_ID = "task_id";
+    public static final String ACTION_ADD = "com.snapmedia.snapmedia.download.ADD";
+    public static final String EXTRA_TASK = "task_json";
 
     private static final String TAG = "SnapMediaService";
     private static final String CHANNEL_ID = "snapmedia_downloads";
@@ -103,6 +105,35 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     }
 
     /**
+     * Hands a freshly built task to the service and starts it. Called from the thread that owns the
+     * click, while the app is still in the foreground: Android 12+ refuses a foreground service
+     * start from the background, and that refusal used to be swallowed, which is why a shared link
+     * could say "download started" and then do nothing.
+     *
+     * @return "" when the service took it, otherwise a sentence for the user.
+     */
+    public static String addTask(Context context, DownloadTask task) {
+        if (task == null) {
+            return context.getString(R.string.download_failed);
+        }
+        Intent intent = Downloads.serviceIntent(context, ACTION_ADD, task.id);
+        try {
+            intent.putExtra(EXTRA_TASK, task.toJson().toString());
+        } catch (org.json.JSONException e) {
+            return context.getString(R.string.download_failed);
+        }
+        try {
+            Downloads.startService(context, intent);
+            return "";
+        } catch (RuntimeException e) {
+            // ForegroundServiceStartNotAllowedException and friends: the task never ran, so say so
+            // instead of toasting success.
+            Log.w(TAG, "could not start the download service", e);
+            return context.getString(R.string.download_error_not_started);
+        }
+    }
+
+    /**
      * Sends a pause/resume/cancel/retry. These come from the notification or from the app while it
      * is on screen, so a plain startService is allowed; if the service is gone there is nothing to
      * control and the call is harmless.
@@ -130,7 +161,14 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         final String action = intent == null || intent.getAction() == null
                 ? ACTION_START : intent.getAction();
         final String id = intent == null ? null : intent.getStringExtra(EXTRA_ID);
-        onControl(() -> handle(action, id));
+        final String taskJson = intent == null ? null : intent.getStringExtra(EXTRA_TASK);
+        onControl(() -> {
+            if (ACTION_ADD.equals(action)) {
+                acceptTask(taskJson);
+            } else {
+                handle(action, id);
+            }
+        });
         return START_STICKY;
     }
 
@@ -172,6 +210,41 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     }
 
     // ---------------------------------------------------------------- commands
+
+    /** Queues a task that arrived with the start intent, then runs it. */
+    private void acceptTask(String taskJson) {
+        try {
+            if (taskJson == null || taskJson.length() == 0) {
+                return;
+            }
+            DownloadTask task = DownloadTask.fromJson(new org.json.JSONObject(taskJson));
+            DownloadQueue queue = DownloadQueue.get(this);
+            task.fileName = NameAllocator.unique(task.fileName, queue.reservedNames(task.id));
+            if (!task.temporary && task.audio == null && task.video == null) {
+                task.partPath = DownloadStorage.partPath(this, task.fileName, task.id);
+            }
+            queue.add(task);
+            queue.save();
+            ExtractorHistory.add(this, task.id, task.title, task.pageUrl, task.url,
+                    task.mime, "queued");
+            pump();
+        } catch (Throwable t) {
+            Log.e(TAG, "could not accept the task", t);
+            NotificationManager manager =
+                    (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) {
+                Notification.Builder builder = builder()
+                        .setSmallIcon(android.R.drawable.stat_sys_download)
+                        .setContentTitle(getString(R.string.dl_notif_failed_title))
+                        .setContentText(getString(R.string.download_error_not_started))
+                        .setAutoCancel(true)
+                        .setContentIntent(openAppIntent());
+                manager.notify(NOTIFICATION_ID, builder.build());
+            }
+            stopForegroundCompat();
+            stopSelf();
+        }
+    }
 
     private void handle(String action, String id) {
         try {

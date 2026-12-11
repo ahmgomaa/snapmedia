@@ -197,21 +197,14 @@ public final class Downloads {
             task.audio = audio;
         }
         final Context serviceContext = app;
-        WORKER.execute(() -> {
-            try {
-                DownloadQueue queue = DownloadQueue.get(serviceContext);
-                List<String> reserved = queue.reservedNames(task.id);
-                task.fileName = NameAllocator.unique(task.fileName, reserved);
-                task.partPath = DownloadStorage.partPath(serviceContext, task.fileName, task.id);
-                queue.add(task);
-                queue.save();
-                ExtractorHistory.add(serviceContext, task.id, task.title, task.pageUrl, task.url,
-                        task.mime, "queued");
-                DownloadService.start(serviceContext, task.id);
-            } catch (Throwable t) {
-                Log.e(TAG, "could not enqueue the download", t);
-            }
-        });
+        // Start the service here, on the caller's thread, while the activity that asked for the
+        // download is still visible. Doing it later from a worker is how a share-sheet download
+        // ended up saying "started" and then never running: Android 12+ refuses a foreground
+        // service start from the background, and the exception was only logged.
+        String startError = DownloadService.addTask(app, task);
+        if (!startError.isEmpty()) {
+            return new Result("", startError, task);
+        }
         return new Result(task.id, "", task);
     }
 
