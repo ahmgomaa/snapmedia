@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 import '../models/download_task.dart';
 import '../l10n/failure_messages.dart';
@@ -78,6 +79,11 @@ class DownloadTaskCard extends StatelessWidget {
           ),
         );
       case DownloadStatus.failed:
+        // The engine records where a transfer stopped and what stopped it.
+        // That sentence is the fact; the cause-based line is only for a
+        // failure the engine could not name.
+        final reason = task.errorMessage?.trim() ?? '';
+        if (reason.isNotEmpty) return reason;
         return failureMessage(
           l10n,
           task.failureCause ?? FailureCause.unknown,
@@ -177,7 +183,7 @@ class DownloadTaskCard extends StatelessWidget {
                 const SizedBox(height: 5),
                 Text(
                   _statusLine(context.l10n),
-                  maxLines: 2,
+                  maxLines: task.status == DownloadStatus.failed ? 4 : 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: statusColor,
@@ -191,6 +197,16 @@ class DownloadTaskCard extends StatelessWidget {
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (task.status == DownloadStatus.failed &&
+                    (task.errorMessage?.trim().isNotEmpty ?? false))
+                  IconButton(
+                    tooltip: 'Copy error details',
+                    onPressed: () => Clipboard.setData(
+                      ClipboardData(text: task.errorMessage!.trim()),
+                    ),
+                    icon: const Icon(Icons.copy_rounded, size: 20),
+                    color: theme.colorScheme.error,
+                  ),
                 if (isDone && onPlay != null)
                   IconButton(
                     tooltip: context.l10n.play,

@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snapmedia/models/download_task.dart';
+import 'package:snapmedia/models/failure_cause.dart';
 import 'package:snapmedia/models/media_item.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
@@ -112,6 +113,31 @@ void main() {
       manager.taskById('dl_wifi')!.status,
       DownloadStatus.waitingForWifi,
     );
+  });
+
+  test('a failure keeps the engine sentence and a usable cause', () async {
+    await start();
+    engine.push(
+      nativeTask(
+        id: 'dl_refused',
+        state: 5,
+        errorCode: 'forbidden',
+        errorMessage:
+            'The download failed at segment 12 of 181: HTTP 403 from '
+            'rr4---sn-abc.googlevideo.com. Open the page again and retry.',
+      ),
+    );
+    engine.push(nativeTask(id: 'dl_space', state: 5, errorCode: 'no_space'));
+    await Future<void>.delayed(Duration.zero);
+
+    // The sentence the engine wrote is what the card shows, untouched.
+    expect(
+      manager.taskById('dl_refused')!.errorMessage,
+      contains('segment 12 of 181: HTTP 403 from rr4---sn-abc.googlevideo.com'),
+    );
+    // A refusal is not a dead link: the fallback cause stays unknown.
+    expect(manager.taskById('dl_refused')!.failureCause, FailureCause.unknown);
+    expect(manager.taskById('dl_space')!.failureCause, FailureCause.noSpace);
   });
 
   test('a canceled task has no row', () async {
