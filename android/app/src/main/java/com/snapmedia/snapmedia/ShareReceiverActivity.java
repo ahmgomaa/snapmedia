@@ -44,6 +44,10 @@ public class ShareReceiverActivity extends AppCompatActivity {
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_share_picker);
+        // The download's progress, pause/cancel and finished-or-failed notification all live in a
+        // notification, which Android 13+ hides until the user allows it. Ask here, where the
+        // first download starts.
+        DownloadNotifications.requestIfNeeded(this);
 
         loadingBox = findViewById(R.id.picker_loading_box);
         message = findViewById(R.id.picker_message);
@@ -89,6 +93,13 @@ public class ShareReceiverActivity extends AppCompatActivity {
                 }
             }
         });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                                           int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        DownloadNotifications.explainIfDenied(this, requestCode, grantResults);
     }
 
     private void showError(String text) {
