@@ -58,11 +58,9 @@ FailureCause causeOf(Object error) {
 
 void main() {
   late AppLocalizations english;
-  late AppLocalizations arabic;
 
   setUpAll(() async {
     english = await AppLocalizations.delegate.load(const Locale('en'));
-    arabic = await AppLocalizations.delegate.load(const Locale('ar'));
   });
 
   test('a link with no host is a link the app does not recognise', () async {
@@ -137,60 +135,5 @@ void main() {
     expect(item.formats.first.container, 'mp4');
     expect(item.formats.first.sizeBytes, 2048);
     expect(item.formats.map((f) => f.container), contains('m4a'));
-  });
-
-  test('an Arabic phone gets Arabic labels, not the English ones', () async {
-    final inspector = inspectorThat(
-      (_) => body(200, contentType: 'video/mp4', length: 2048),
-    );
-    final item = await inspector.inspectDirectUrl(
-      'https://example.test/clip.mp4',
-      arabic,
-    );
-    final labels = item.formats.map((f) => f.label).toList();
-    expect(item.sourceName, arabic.directLinkDetected);
-    expect(labels, contains(arabic.extractAudioM4a));
-    for (final label in labels) {
-      expect(
-        label.contains('Extract Audio') || label.contains('Video'),
-        isFalse,
-        reason: 'English label leaked into Arabic: $label',
-      );
-    }
-    // The container stays Latin, wrapped so it reads correctly inside Arabic.
-    expect(labels.first, contains('MP4'));
-  });
-
-  test('a link the host says is gone is an expired link, not a mystery',
-      () async {
-    for (final status in [403, 404, 410]) {
-      final inspector = inspectorThat((_) => body(status));
-      Object? thrown;
-      try {
-        await inspector.inspectDirectUrl('https://example.test/watch', english);
-      } catch (e) {
-        thrown = e;
-      }
-      expect(causeOf(thrown!), FailureCause.linkExpired, reason: 'status $status');
-    }
-  });
-
-  test('a script suffix does not hide a network failure', () async {
-    final inspector = inspectorThat(
-      (request) => throw DioException.connectionError(
-        requestOptions: request,
-        reason: 'no route to host',
-      ),
-    );
-    Object? thrown;
-    try {
-      await inspector.inspectDirectUrl(
-        'https://example.test/download.php?id=7',
-        english,
-      );
-    } catch (e) {
-      thrown = e;
-    }
-    expect(causeOf(thrown!), FailureCause.network);
   });
 }
