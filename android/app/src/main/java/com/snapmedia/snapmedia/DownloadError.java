@@ -57,6 +57,44 @@ public final class DownloadError {
         return NETWORK.equals(code) || HTTP.equals(code);
     }
 
+    /**
+     * The sentence for a transfer that stopped partway, naming where it stopped and what stopped
+     * it: "The download failed at segment 12 of 181: HTTP 403 from rr4---sn-abc.googlevideo.com."
+     *
+     * The second half is the one thing the user can act on, so a failure the app can name never
+     * reaches the card as a generic line.
+     */
+    public static String transfer(Context context, String code, String where, String what) {
+        String base = context.getString(R.string.download_error_transfer,
+                where == null || where.isEmpty() ? "the transfer" : where,
+                what == null || what.isEmpty() ? "an unknown error" : what);
+        String action = action(context, code);
+        return action.isEmpty() ? base : base + " " + action;
+    }
+
+    /** The one step that helps after a given failure, or "" when the failure speaks for itself. */
+    public static String action(Context context, String code) {
+        if (FORBIDDEN.equals(code)) {
+            return context.getString(R.string.download_error_action_refused);
+        }
+        if (SOURCE.equals(code)) {
+            return context.getString(R.string.download_error_action_source);
+        }
+        if (NO_SPACE.equals(code)) {
+            return context.getString(R.string.download_error_action_space);
+        }
+        if (PERMISSION.equals(code) || DISK.equals(code)) {
+            return context.getString(R.string.download_error_action_storage);
+        }
+        if (NETWORK.equals(code) || STALL.equals(code) || HTTP.equals(code)) {
+            return context.getString(R.string.download_error_action_network);
+        }
+        if (MUX_UNSUPPORTED.equals(code)) {
+            return context.getString(R.string.download_error_action_codec);
+        }
+        return context.getString(R.string.download_error_action_retry);
+    }
+
     public static String message(Context context, String code, String detail) {
         String extra = detail == null ? "" : detail.trim();
         if (NO_SPACE.equals(code)) {

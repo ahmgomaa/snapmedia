@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/download_task.dart';
+import '../models/failure_cause.dart';
 import '../models/media_item.dart';
 import 'native_downloads.dart';
 import 'settings_service.dart';
@@ -159,8 +160,31 @@ class DownloadManagerService extends ChangeNotifier {
       downloadedBytes: task.doneBytes,
       speedBytesPerSec: task.bytesPerSecond,
       errorMessage: task.errorMessage.isEmpty ? null : task.errorMessage,
+      failureCause: _causeOf(task.errorCode),
       createdAt: DateTime.fromMillisecondsSinceEpoch(task.updatedAt),
     );
+  }
+
+  /// The engine's error code as the cause the UI knows. The engine's own
+  /// sentence is what the card shows; this is the fallback for a failure it
+  /// could not name. A refusal is not mapped to a dead link: 403 is the site
+  /// saying no, which is a different fact from 404.
+  static FailureCause? _causeOf(String code) {
+    switch (code) {
+      case 'network':
+      case 'http':
+      case 'stalled':
+        return FailureCause.network;
+      case 'no_space':
+        return FailureCause.noSpace;
+      case 'permission':
+      case 'disk':
+        return FailureCause.permission;
+      case '':
+        return null;
+      default:
+        return FailureCause.unknown;
+    }
   }
 
   static DownloadStatus _statusOf(NativeTask task) {
