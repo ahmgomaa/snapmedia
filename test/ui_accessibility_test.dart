@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snapmedia/l10n/app_localizations.dart';
 import 'package:snapmedia/models/download_task.dart';
 import 'package:snapmedia/theme/app_theme.dart';
 import 'package:snapmedia/widgets/app_bottom_bar.dart';
@@ -133,6 +134,9 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
+          // The card reads its strings from the app's localizations.
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
           theme: AppTheme.darkTheme,
           home: MediaQuery(
             data: MediaQueryData(
@@ -256,6 +260,9 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
+          // The card reads its strings from the app's localizations.
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
           theme: AppTheme.darkTheme,
           home: MediaQuery(
             data: const MediaQueryData(

@@ -311,5 +311,40 @@
   },
   "videoSection": "Video",
   "audioOnly": "Audio only",
-  "recommended": "Recommended"
+  "recommended": "Recommended",
+  "statusWaitingInQueue": "Waiting in queue",
+  "statusConvertingAudio": "Converting to audio",
+  "savedWithSize": "Saved  •  {size}",
+  "@savedWithSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "etaUnderSecond": "under a second left",
+  "etaSeconds": "{value}s left",
+  "@etaSeconds": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "etaMinutes": "{value} min left",
+  "@etaMinutes": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "etaHours": "{value} h left",
+  "@etaHours": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  }
 }

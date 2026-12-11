@@ -486,4 +486,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recommended => 'Recommended';
+
+  @override
+  String get statusWaitingInQueue => 'Waiting in queue';
+
+  @override
+  String get statusConvertingAudio => 'Converting to audio';
+
+  @override
+  String savedWithSize(String size) {
+    return 'Saved  •  $size';
+  }
+
+  @override
+  String get etaUnderSecond => 'under a second left';
+
+  @override
+  String etaSeconds(String value) {
+    return '${value}s left';
+  }
+
+  @override
+  String etaMinutes(String value) {
+    return '$value min left';
+  }
+
+  @override
+  String etaHours(String value) {
+    return '$value h left';
+  }
 }

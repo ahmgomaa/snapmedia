@@ -886,6 +886,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Recommended'**
   String get recommended;
+
+  /// No description provided for @statusWaitingInQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting in queue'**
+  String get statusWaitingInQueue;
+
+  /// No description provided for @statusConvertingAudio.
+  ///
+  /// In en, this message translates to:
+  /// **'Converting to audio'**
+  String get statusConvertingAudio;
+
+  /// No description provided for @savedWithSize.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved  •  {size}'**
+  String savedWithSize(String size);
+
+  /// No description provided for @etaUnderSecond.
+  ///
+  /// In en, this message translates to:
+  /// **'under a second left'**
+  String get etaUnderSecond;
+
+  /// No description provided for @etaSeconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{value}s left'**
+  String etaSeconds(String value);
+
+  /// No description provided for @etaMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} min left'**
+  String etaMinutes(String value);
+
+  /// No description provided for @etaHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{value} h left'**
+  String etaHours(String value);
 }
 
 class _AppLocalizationsDelegate

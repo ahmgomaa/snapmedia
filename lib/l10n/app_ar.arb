@@ -159,5 +159,40 @@
   },
   "videoSection": "فيديو",
   "audioOnly": "صوت فقط",
-  "recommended": "مُقترح"
+  "recommended": "مُقترح",
+  "statusWaitingInQueue": "في الانتظار",
+  "statusConvertingAudio": "جارٍ التحويل إلى صوت",
+  "savedWithSize": "محفوظ  •  {size}",
+  "@savedWithSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "etaUnderSecond": "أقل من ثانية",
+  "etaSeconds": "باقٍ {value} ث",
+  "@etaSeconds": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "etaMinutes": "باقٍ {value} دقيقة",
+  "@etaMinutes": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "etaHours": "باقٍ {value} ساعة",
+  "@etaHours": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  }
 }

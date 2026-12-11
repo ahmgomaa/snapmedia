@@ -499,4 +499,33 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get recommended => 'مُقترح';
+
+  @override
+  String get statusWaitingInQueue => 'في الانتظار';
+
+  @override
+  String get statusConvertingAudio => 'جارٍ التحويل إلى صوت';
+
+  @override
+  String savedWithSize(String size) {
+    return 'محفوظ  •  $size';
+  }
+
+  @override
+  String get etaUnderSecond => 'أقل من ثانية';
+
+  @override
+  String etaSeconds(String value) {
+    return 'باقٍ $value ث';
+  }
+
+  @override
+  String etaMinutes(String value) {
+    return 'باقٍ $value دقيقة';
+  }
+
+  @override
+  String etaHours(String value) {
+    return 'باقٍ $value ساعة';
+  }
 }
