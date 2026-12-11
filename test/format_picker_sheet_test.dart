@@ -3,11 +3,21 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snapmedia/l10n/app_localizations.dart';
 import 'package:snapmedia/models/download_task.dart';
 import 'package:snapmedia/models/media_item.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
 import 'package:snapmedia/widgets/format_picker_sheet.dart';
+
+/// The download button wraps the Latin format label in a left-to-right
+/// isolate, so exact text matching has to ignore those two marks.
+Finder textIgnoringIsolates(String value) => find.byWidgetPredicate(
+      (widget) =>
+          widget is Text &&
+          widget.data?.replaceAll('\u2066', '').replaceAll('\u2069', '') ==
+              value,
+    );
 
 /// Records the download the sheet asks for without touching the file system.
 class RecordingDownloadManager extends DownloadManagerService {
@@ -96,6 +106,9 @@ void main() {
           ChangeNotifierProvider<DownloadManagerService>.value(value: manager),
         ],
         child: MaterialApp(
+          // The sheet reads its strings from the app's localizations.
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
           home: Scaffold(
             body: Builder(
               builder: (context) => Center(
@@ -147,12 +160,12 @@ void main() {
 
     // One check mark, on the first format.
     expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
-    expect(find.text('Download 720p MP4 (10.0 MB)'), findsOneWidget);
+    expect(textIgnoringIsolates('Download 720p MP4 (10.0 MB)'), findsOneWidget);
 
     await tester.tap(find.text('360p MP4'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Download 360p MP4 (5.0 MB)'), findsOneWidget);
+    expect(textIgnoringIsolates('Download 360p MP4 (5.0 MB)'), findsOneWidget);
     expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
 
   });
@@ -165,7 +178,7 @@ void main() {
 
     expect(find.text('Music & Audio'), findsOneWidget);
     expect(find.text('Video Resolution'), findsNothing);
-    expect(find.text('Download MP3 Audio'), findsOneWidget);
+    expect(textIgnoringIsolates('Download MP3 Audio'), findsOneWidget);
   });
 
   testWidgets('hides the audio section when the item has only video',
@@ -177,7 +190,7 @@ void main() {
 
     expect(find.text('Music & Audio'), findsNothing);
     expect(find.text('Video Resolution'), findsOneWidget);
-    expect(find.text('Download 1080p MP4'), findsOneWidget);
+    expect(textIgnoringIsolates('Download 1080p MP4'), findsOneWidget);
   });
 
   testWidgets('explains an item with nothing downloadable', (tester) async {
@@ -209,7 +222,7 @@ void main() {
 
     await tester.tap(find.text('M4A Audio'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Download M4A Audio'));
+    await tester.tap(textIgnoringIsolates('Download M4A Audio'));
     await tester.pumpAndSettle();
 
     expect(manager.enqueued, hasLength(1));

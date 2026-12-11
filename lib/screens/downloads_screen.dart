@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/download_task.dart';
+import '../l10n/l10n.dart';
 import '../services/download_manager_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import '../widgets/media_thumbnail.dart';
+import '../widgets/text_isolation.dart';
 
 class DownloadsScreen extends StatefulWidget {
   const DownloadsScreen({
@@ -62,20 +64,21 @@ class _DownloadsScreenState extends State<DownloadsScreen>
       context.select<DownloadManagerService, String>((m) =>
           m.completedTasks.map((t) => t.id).join(_idSeparator)),
     );
+    final l10n = context.l10n;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'My Files',
-          style: TextStyle(fontWeight: FontWeight.w900),
+        title: Text(
+          l10n.myFilesTitle,
+          style: const TextStyle(fontWeight: FontWeight.w900),
         ),
         bottom: TabBar(
           controller: _tabController,
           indicatorColor: AppTheme.primaryRed,
           labelColor: AppTheme.primaryRed,
           tabs: [
-            Tab(text: 'Downloading (${activeTasks.length})'),
-            Tab(text: 'Downloaded (${completedTasks.length})'),
+            Tab(text: l10n.downloadingTab(activeTasks.length)),
+            Tab(text: l10n.downloadedTab(completedTasks.length)),
           ],
         ),
       ),
@@ -94,23 +97,24 @@ class _DownloadsScreenState extends State<DownloadsScreen>
     DownloadManagerService manager,
     List<DownloadTask> tasks,
   ) {
+    final l10n = context.l10n;
     if (tasks.isEmpty) {
-      return const Center(
+      return Center(
         child: Padding(
-          padding: EdgeInsets.all(24),
+          padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.download_done_rounded,
+              const Icon(Icons.download_done_rounded,
                   size: 56, color: AppTheme.primaryRed),
-              SizedBox(height: 12),
+              const SizedBox(height: 12),
               Text(
-                'No active downloads',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                l10n.noActiveDownloads,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
               ),
-              SizedBox(height: 6),
+              const SizedBox(height: 6),
               Text(
-                'Pick any video or track from Home or Browser to start downloading.',
+                l10n.noActiveDownloadsBody,
                 textAlign: TextAlign.center,
               ),
             ],
@@ -122,23 +126,23 @@ class _DownloadsScreenState extends State<DownloadsScreen>
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 4),
           child: Row(
             children: [
               Text(
-                '${tasks.length} item(s) in queue',
+                l10n.itemsInQueue(tasks.length),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
               const Spacer(),
               TextButton.icon(
                 onPressed: manager.pauseAll,
                 icon: const Icon(Icons.pause_rounded, size: 18),
-                label: const Text('Pause All'),
+                label: Text(l10n.pauseAll),
               ),
               TextButton.icon(
                 onPressed: manager.resumeAll,
                 icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                label: const Text('Resume All'),
+                label: Text(l10n.resumeAll),
               ),
             ],
           ),
@@ -171,15 +175,22 @@ class _DownloadsScreenState extends State<DownloadsScreen>
       return true;
     }).toList();
 
+    final l10n = context.l10n;
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 14, 6),
           child: Row(
-            children: ['All', 'Video', 'Music', 'Photos'].map((label) {
-              final selected = _downloadedFilter == label;
+            children: [
+              ('All', l10n.filterAll),
+              ('Video', l10n.filterVideo),
+              ('Music', l10n.filterMusic),
+              ('Photos', l10n.filterPhotos),
+            ].map((entry) {
+              final (value, label) = entry;
+              final selected = _downloadedFilter == value;
               return Padding(
-                padding: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsetsDirectional.only(end: 8),
                 child: ChoiceChip(
                   label: Text(label),
                   selected: selected,
@@ -187,7 +198,7 @@ class _DownloadsScreenState extends State<DownloadsScreen>
                     fontWeight: FontWeight.w700,
                     color: selected ? Colors.white : null,
                   ),
-                  onSelected: (_) => setState(() => _downloadedFilter = label),
+                  onSelected: (_) => setState(() => _downloadedFilter = value),
                 ),
               );
             }).toList(),
@@ -196,11 +207,11 @@ class _DownloadsScreenState extends State<DownloadsScreen>
         const Divider(height: 1),
         Expanded(
           child: filtered.isEmpty
-              ? const Center(
+              ? Center(
                   child: Padding(
-                    padding: EdgeInsets.all(24),
+                    padding: const EdgeInsets.all(24),
                     child: Text(
-                      'No offline files in this view yet.',
+                      l10n.noOfflineFiles,
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -236,11 +247,11 @@ class _DownloadsScreenState extends State<DownloadsScreen>
                             await manager.cancelAndDeleteTask(task.id);
                           }
                         },
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(value: 'play', child: Text('Play')),
+                        itemBuilder: (_) => [
+                          PopupMenuItem(value: 'play', child: Text(l10n.play)),
                           PopupMenuItem(
                             value: 'delete',
-                            child: Text('Delete file'),
+                            child: Text(l10n.deleteFile),
                           ),
                         ],
                       ),
@@ -273,22 +284,22 @@ class _ActiveDownloadCardBody extends StatelessWidget {
 
   final DownloadTask task;
 
-  String _statusLabel() {
+  String _statusLabel(AppLocalizations l10n) {
     switch (task.status) {
       case DownloadStatus.queued:
-        return 'Queued';
+        return l10n.statusQueued;
       case DownloadStatus.waitingForWifi:
-        return 'Waiting for Wi-Fi';
+        return l10n.statusWaitingForWifi;
       case DownloadStatus.downloading:
         return FormatUtils.formatSpeed(task.speedBytesPerSec);
       case DownloadStatus.paused:
-        return 'Paused';
+        return l10n.statusPaused;
       case DownloadStatus.extractingAudio:
-        return 'Extracting Audio...';
+        return l10n.statusExtractingAudio;
       case DownloadStatus.completed:
-        return 'Completed';
+        return l10n.statusCompleted;
       case DownloadStatus.failed:
-        return task.errorMessage ?? 'Download failed';
+        return task.errorMessage ?? l10n.downloadFailed;
     }
   }
 
@@ -296,6 +307,7 @@ class _ActiveDownloadCardBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final manager = context.read<DownloadManagerService>();
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final isDownloading = task.status == DownloadStatus.downloading;
     final isExtracting = task.status == DownloadStatus.extractingAudio;
 
@@ -331,15 +343,27 @@ class _ActiveDownloadCardBody extends StatelessWidget {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      Text(
-                        task.formatLabel,
-                        style: theme.textTheme.bodySmall,
+                      // The format label is free text from the site, so it gives
+                      // way to the size instead of overflowing the card.
+                      Expanded(
+                        child: Text(
+                          task.formatLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
                       ),
-                      const Spacer(),
+                      const SizedBox(width: 8),
                       Text(
                         task.totalBytes > 0
-                            ? '${FormatUtils.formatBytes(task.downloadedBytes)} / ${FormatUtils.formatBytes(task.totalBytes)}'
-                            : FormatUtils.formatBytes(task.downloadedBytes),
+                            ? isolateLtr(
+                                '${FormatUtils.formatBytes(task.downloadedBytes, unknown: l10n.unknownSize)} / '
+                                '${FormatUtils.formatBytes(task.totalBytes, unknown: l10n.unknownSize)}',
+                              )
+                            : FormatUtils.formatBytes(
+                                task.downloadedBytes,
+                                unknown: l10n.unknownSize,
+                              ),
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -359,7 +383,7 @@ class _ActiveDownloadCardBody extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    _statusLabel(),
+                    _statusLabel(l10n),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -377,7 +401,7 @@ class _ActiveDownloadCardBody extends StatelessWidget {
             const SizedBox(width: 4),
             if (!isExtracting)
               IconButton(
-                tooltip: isDownloading ? 'Pause' : 'Resume',
+                tooltip: isDownloading ? l10n.pause : l10n.resume,
                 onPressed: () {
                   if (isDownloading) {
                     manager.pauseTask(task.id);
@@ -394,7 +418,7 @@ class _ActiveDownloadCardBody extends StatelessWidget {
                 ),
               ),
             IconButton(
-              tooltip: 'Cancel',
+              tooltip: l10n.cancel,
               onPressed: () => manager.cancelAndDeleteTask(task.id),
               icon: const Icon(Icons.close_rounded, size: 20),
             ),

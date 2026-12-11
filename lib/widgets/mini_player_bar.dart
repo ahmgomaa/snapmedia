@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../services/player_controller_service.dart';
 import '../theme/app_theme.dart';
+import '../l10n/l10n.dart';
+import 'directional_icon.dart';
 import 'media_thumbnail.dart';
 
 /// The mini player strip above the bottom bar. Same behaviour as before, laid
@@ -24,6 +26,7 @@ class MiniPlayerBar extends StatelessWidget {
     }
 
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final durationMs = player.duration.inMilliseconds;
     final positionMs = player.position.inMilliseconds;
     final progress =
@@ -84,7 +87,7 @@ class MiniPlayerBar extends StatelessWidget {
                       ),
                     ),
                     IconButton(
-                      tooltip: player.isPlaying ? 'Pause' : 'Play',
+                      tooltip: player.isPlaying ? l10n.pause : l10n.play,
                       onPressed: player.togglePlayPause,
                       icon: Icon(
                         player.isPlaying
@@ -95,12 +98,12 @@ class MiniPlayerBar extends StatelessWidget {
                     ),
                     if (player.hasNext)
                       IconButton(
-                        tooltip: 'Next',
+                        tooltip: l10n.next,
                         onPressed: player.playNext,
-                        icon: const Icon(Icons.skip_next_rounded),
+                        icon: const DirectionalIcon(Icons.skip_next_rounded),
                       ),
                     IconButton(
-                      tooltip: 'Close player',
+                      tooltip: l10n.closePlayer,
                       onPressed: player.stopAndClose,
                       icon: const Icon(Icons.close_rounded, size: 20),
                       color: theme.colorScheme.onSurfaceVariant,

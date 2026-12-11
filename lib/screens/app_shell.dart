@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/download_task.dart';
+import '../l10n/l10n.dart';
 import '../services/download_manager_service.dart';
 import '../services/player_controller_service.dart';
 import '../widgets/app_bottom_bar.dart';
@@ -39,11 +40,12 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _onDownloadQueued() {
+    final l10n = context.l10n;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Text('Added to the download queue'),
+        content: Text(l10n.addedToDownloadQueue),
         action: SnackBarAction(
-          label: 'View',
+          label: l10n.view,
           onPressed: _showDownloadsTab,
         ),
       ),
@@ -122,6 +124,7 @@ class _AppShellState extends State<AppShell> {
       (manager) => manager.activeBadgeCount,
     );
     final browserDetected = context.watch<BrowserCoordinator>().detectedCount;
+    final l10n = context.l10n;
 
     return Scaffold(
       body: IndexedStack(
@@ -156,34 +159,34 @@ class _AppShellState extends State<AppShell> {
             selectedIndex: _selectedIndex,
             onSelected: _selectTab,
             items: [
-              const AppBottomBarItem(
+              AppBottomBarItem(
                 icon: Icons.home_outlined,
                 selectedIcon: Icons.home_rounded,
-                label: 'Home',
+                label: l10n.navHome,
               ),
-              const AppBottomBarItem(
+              AppBottomBarItem(
                 icon: Icons.link_rounded,
                 selectedIcon: Icons.link_rounded,
-                label: 'Link',
+                label: l10n.navLink,
               ),
               AppBottomBarItem(
                 icon: Icons.language_outlined,
                 selectedIcon: Icons.language_rounded,
-                label: 'Browser',
+                label: l10n.navBrowser,
                 badgeCount: browserDetected,
-                badgeLabel: '$browserDetected found on the page',
+                badgeLabel: l10n.foundOnPage(browserDetected),
               ),
               AppBottomBarItem(
                 icon: Icons.folder_outlined,
                 selectedIcon: Icons.folder_rounded,
-                label: 'My Files',
+                label: l10n.navMyFiles,
                 badgeCount: activeDownloads,
-                badgeLabel: '$activeDownloads downloading',
+                badgeLabel: l10n.downloadingCount(activeDownloads),
               ),
-              const AppBottomBarItem(
+              AppBottomBarItem(
                 icon: Icons.person_outline_rounded,
                 selectedIcon: Icons.person_rounded,
-                label: 'Me',
+                label: l10n.navMe,
               ),
             ],
           ),

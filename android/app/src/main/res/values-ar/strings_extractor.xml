@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Arabic resources for the native side (share picker, notifications, extractor
+  toasts). Mirrors android/app/src/main/res/values/strings_extractor.xml key for
+  key: Android picks this file for any Arabic locale, and falls back to the
+  English file for every other language. Product and format names (SnapMedia,
+  MP4, .m3u8, Download/SnapMedia) stay in Latin script on purpose.
+-->
+<resources>
+    <string name="app_name">SnapMedia</string>
+    <string name="download">تنزيل</string>
+    <string name="download_started">بدأ التنزيل</string>
+    <string name="download_failed">لم نتمكن من بدء التنزيل</string>
+    <string name="cancel">إلغاء</string>
+    <string name="stream_not_supported">بثوث قوائم التشغيل (.m3u8 / .mpd) تحتاج منزّل مقاطع، وهو غير متوفر في هذه النسخة.</string>
+    <string name="blob_not_supported">هذا الملف يُنشأ داخل الصفحة وليس له رابط مباشر للتنزيل.</string>
+    <string name="share_nothing_found">لم نجد ملف وسائط مباشرًا في تلك الصفحة. افتحها في SnapMedia للتنقل فيها.</string>
+    <string name="share_no_link">هذه المشاركة لا تحتوي على رابط.</string>
+    <string name="picker_title">اختر الجودة</string>
+    <string name="picker_loading">جارٍ البحث عن الملفات</string>
+    <string name="error_sign_in">هذا الرابط يحتاج تسجيل دخول، لذا لا يمكن تنزيله من هنا.</string>
+    <string name="error_unsupported">هذا الموقع غير مدعوم.</string>
+    <string name="error_unavailable">هذا الفيديو غير متاح: محذوف أو خاص أو محجوب في منطقتك.</string>
+    <string name="error_generic">لم يتمكن المستخرج من قراءة ذلك الرابط.</string>
+    <string name="notification_channel">التنزيلات</string>
+    <string name="notification_channel_desc">تقدّم التنزيلات التي تعمل في الخلفية.</string>
+    <string name="notification_downloading">جارٍ التنزيل</string>
+    <string name="notification_done">اكتمل التنزيل. محفوظ في Download/SnapMedia.</string>
+</resources>

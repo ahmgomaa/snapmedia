@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snapmedia/l10n/app_localizations.dart';
 import 'package:snapmedia/main.dart';
 import 'package:snapmedia/models/download_task.dart';
 import 'package:snapmedia/models/media_item.dart';
@@ -590,6 +591,9 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          // The sheet reads its strings from the app's localizations.
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
           home: Builder(
             builder: (context) => Scaffold(
               body: Center(

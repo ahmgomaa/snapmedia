@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/media_item.dart';
+import '../l10n/l10n.dart';
 import '../services/download_manager_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import 'media_thumbnail.dart';
+import 'text_isolation.dart';
 
 class FormatPickerSheet extends StatefulWidget {
   const FormatPickerSheet({
@@ -55,6 +57,7 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final audioOptions =
         _resolvedItem.formats.where((f) => f.isAudio && !f.isImage).toList();
     final videoOptions =
@@ -125,11 +128,11 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
             const Divider(height: 1),
             Expanded(
               child: _resolvedItem.formats.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Padding(
-                        padding: EdgeInsets.all(24),
+                        padding: const EdgeInsets.all(24),
                         child: Text(
-                          'No downloadable video, audio or photo file was found for this item.',
+                          l10n.noStreamsFound,
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -142,7 +145,7 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                               _sectionHeader(
                                 context,
                                 icon: Icons.headphones_rounded,
-                                title: 'Music & Audio',
+                                title: l10n.musicAndAudio,
                                 accentColor: AppTheme.accentGold,
                               ),
                               const SizedBox(height: 8),
@@ -153,7 +156,7 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                               _sectionHeader(
                                 context,
                                 icon: Icons.videocam_rounded,
-                                title: 'Video Resolution',
+                                title: l10n.videoResolution,
                                 accentColor: AppTheme.primaryRed,
                               ),
                               const SizedBox(height: 8),
@@ -164,7 +167,7 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                               _sectionHeader(
                                 context,
                                 icon: Icons.image_rounded,
-                                title: 'Photos',
+                                title: l10n.photos,
                                 accentColor: AppTheme.accentGold,
                               ),
                               const SizedBox(height: 8),
@@ -195,9 +198,20 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                     icon: const Icon(Icons.download_rounded),
                     label: Text(
                       selectedOption == null
-                          ? 'Select a Format'
-                          : 'Download ${selectedOption.label}'
-                              '${selectedOption.sizeBytes != null ? ' (${FormatUtils.formatBytes(selectedOption.sizeBytes)})' : ''}',
+                          ? l10n.selectFormat
+                          : selectedOption.sizeBytes == null
+                              ? l10n.downloadFormatNoSize(
+                                  isolateLtr(selectedOption.label),
+                                )
+                              : l10n.downloadFormat(
+                                  isolateLtr(selectedOption.label),
+                                  isolateLtr(
+                                    FormatUtils.formatBytes(
+                                      selectedOption.sizeBytes,
+                                      unknown: l10n.unknownSize,
+                                    ),
+                                  ),
+                                ),
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),

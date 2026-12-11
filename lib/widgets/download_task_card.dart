@@ -4,6 +4,7 @@ import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import 'media_thumbnail.dart';
 import 'text_isolation.dart';
+import '../l10n/l10n.dart';
 
 /// A download in the queue or in the library, with the state it is really in:
 /// how far along it is, how fast it is going, how long is left, or why it
@@ -177,7 +178,7 @@ class DownloadTaskCard extends StatelessWidget {
               children: [
                 if (isDone && onPlay != null)
                   IconButton(
-                    tooltip: 'Play',
+                    tooltip: context.l10n.play,
                     onPressed: onPlay,
                     icon: const Icon(Icons.play_arrow_rounded),
                     color: theme.colorScheme.primary,
@@ -190,12 +191,12 @@ class DownloadTaskCard extends StatelessWidget {
                     onTogglePause != null)
                   IconButton(
                     tooltip: switch (task.status) {
-                      DownloadStatus.downloading => 'Pause',
+                      DownloadStatus.downloading => context.l10n.pause,
                       DownloadStatus.queued ||
                       DownloadStatus.waitingForWifi =>
-                        'Pause',
-                      DownloadStatus.failed => 'Try again',
-                      _ => 'Resume',
+                        context.l10n.pause,
+                      DownloadStatus.failed => context.l10n.tryAgain,
+                      _ => context.l10n.resume,
                     },
                     onPressed: onTogglePause,
                     icon: Icon(
@@ -209,7 +210,7 @@ class DownloadTaskCard extends StatelessWidget {
                   ),
                 if (_isActive && onCancel != null)
                   IconButton(
-                    tooltip: 'Cancel download',
+                    tooltip: context.l10n.cancelDownload,
                     onPressed: onCancel,
                     icon: const Icon(Icons.close_rounded, size: 20),
                     color: theme.colorScheme.onSurfaceVariant,
