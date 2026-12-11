@@ -7,9 +7,8 @@ import '../utils/format_utils.dart';
 
 /// Paste a link, pick a real format the site reports, download it.
 class LinkScreen extends StatefulWidget {
-  const LinkScreen({super.key, this.initialLink, this.onOpenDownloads});
+  const LinkScreen({super.key, this.onOpenDownloads});
 
-  final String? initialLink;
   final VoidCallback? onOpenDownloads;
 
   @override
@@ -24,15 +23,6 @@ class _LinkScreenState extends State<LinkScreen> {
   String? _error;
   String? _log;
   bool _busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.initialLink != null && widget.initialLink!.isNotEmpty) {
-      _controller.text = widget.initialLink!;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _resolve());
-    }
-  }
 
   @override
   void dispose() {
