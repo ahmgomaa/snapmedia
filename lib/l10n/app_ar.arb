@@ -156,5 +156,8 @@
         "type": "int"
       }
     }
-  }
+  },
+  "videoSection": "فيديو",
+  "audioOnly": "صوت فقط",
+  "recommended": "مُقترح"
 }

@@ -704,7 +704,7 @@ abstract class AppLocalizations {
   /// No description provided for @selectFormat.
   ///
   /// In en, this message translates to:
-  /// **'Select a Format'**
+  /// **'Select a format'**
   String get selectFormat;
 
   /// No description provided for @downloadFormat.
@@ -868,6 +868,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Downloads ({count})'**
   String downloadsCount(int count);
+
+  /// No description provided for @videoSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Video'**
+  String get videoSection;
+
+  /// No description provided for @audioOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Audio only'**
+  String get audioOnly;
+
+  /// No description provided for @recommended.
+  ///
+  /// In en, this message translates to:
+  /// **'Recommended'**
+  String get recommended;
 }
 
 class _AppLocalizationsDelegate

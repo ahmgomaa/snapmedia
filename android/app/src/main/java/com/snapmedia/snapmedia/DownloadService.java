@@ -63,7 +63,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     private final Handler main = new Handler(Looper.getMainLooper());
 
     /** Every transfer that is running right now, by task id. */
-    private final Map<String, DownloadEngine> engines = new LinkedHashMap<>();
+    private final Map<String, Download> engines = new LinkedHashMap<>();
     /** The task the notification talks about, and the one its buttons act on. */
     private volatile DownloadTask primary;
     private volatile boolean foreground;
@@ -131,7 +131,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     @Override
     public void onDestroy() {
         onControl(() -> {
-            for (DownloadEngine running : engines.values()) {
+            for (Download running : engines.values()) {
                 running.pause();
             }
             DownloadQueue.get(this).saveNow();
@@ -188,12 +188,12 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
 
     private void pauseTask(String id) {
         if (id == null) {
-            for (DownloadEngine running : engines.values()) {
+            for (Download running : engines.values()) {
                 running.pause();
             }
             return;
         }
-        DownloadEngine running = engines.get(id);
+        Download running = engines.get(id);
         if (running != null) {
             running.pause();
             return;
@@ -210,12 +210,12 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
 
     private void cancelTask(String id) {
         if (id == null) {
-            for (DownloadEngine running : engines.values()) {
+            for (Download running : engines.values()) {
                 running.cancel();
             }
             return;
         }
-        DownloadEngine running = engines.get(id);
+        Download running = engines.get(id);
         if (running != null) {
             running.cancel();
             return;
@@ -348,7 +348,15 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         primary = task;
         acquireWakeLock();
         DownloadQueue.get(this).save();
-        DownloadEngine engine = new DownloadEngine(this, task, this);
+        Download engine;
+        if (task.audio != null) {
+            engine = new MuxDownload(this, task, this);
+        } else if (!android.text.TextUtils.isEmpty(task.manifestUrl)
+                || !task.segmentUrls.isEmpty()) {
+            engine = new SegmentDownload(this, task, this);
+        } else {
+            engine = new DownloadEngine(this, task, this);
+        }
         engines.put(task.id, engine);
         Thread thread = new Thread(engine::start, "snapmedia-transfer-" + engines.size());
         thread.setDaemon(true);
@@ -397,7 +405,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         engines.remove(task.id);
         if (primary != null && primary.id.equals(task.id)) {
             primary = null;
-            for (DownloadEngine running : engines.values()) {
+            for (Download running : engines.values()) {
                 primary = running.task();
                 break;
             }

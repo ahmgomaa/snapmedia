@@ -380,7 +380,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get videoResolution => 'Video Resolution';
 
   @override
-  String get selectFormat => 'Select a Format';
+  String get selectFormat => 'Select a format';
 
   @override
   String downloadFormat(String label, String size) {
@@ -477,4 +477,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String downloadsCount(int count) {
     return 'Downloads ($count)';
   }
+
+  @override
+  String get videoSection => 'Video';
+
+  @override
+  String get audioOnly => 'Audio only';
+
+  @override
+  String get recommended => 'Recommended';
 }

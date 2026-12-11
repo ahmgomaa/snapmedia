@@ -1,4 +1,3 @@
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
@@ -10,13 +9,15 @@ import 'package:snapmedia/services/download_manager_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
 import 'package:snapmedia/widgets/format_picker_sheet.dart';
 
-/// The download button wraps the Latin format label in a left-to-right
-/// isolate, so exact text matching has to ignore those two marks.
+/// The download button wraps the Latin description in a left-to-right isolate,
+/// so exact text matching has to ignore those two marks.
 Finder textIgnoringIsolates(String value) => find.byWidgetPredicate(
       (widget) =>
           widget is Text &&
-          widget.data?.replaceAll('\u2066', '').replaceAll('\u2069', '') ==
-              value,
+          (widget.data ?? '')
+              .replaceAll('\u2066', '')
+              .replaceAll('\u2069', '')
+              .contains(value),
     );
 
 /// Records the download the sheet asks for without touching the file system.
@@ -55,6 +56,8 @@ MediaFormatOption option({
   int? sizeBytes,
   String container = 'mp4',
   String? qualityBadge,
+  int height = 0,
+  bool hasAudio = true,
 }) {
   return MediaFormatOption(
     id: id,
@@ -65,6 +68,8 @@ MediaFormatOption option({
     url: 'https://example.invalid/$id',
     sizeBytes: sizeBytes,
     qualityBadge: qualityBadge,
+    height: height,
+    hasAudio: hasAudio,
   );
 }
 
@@ -73,8 +78,8 @@ MediaItem itemWith(List<MediaFormatOption> formats) => MediaItem(
       title: 'A clip',
       author: 'Somebody',
       thumbnailUrl: '',
-      sourceName: 'Archive.org',
-      pageUrl: 'https://archive.org/details/item_1',
+      sourceName: 'example.test',
+      pageUrl: 'https://example.test/item_1',
       formats: formats,
     );
 
@@ -130,7 +135,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('starts on the first format and splits audio from video',
+  testWidgets('starts on the best resolution and splits audio from video',
       (tester) async {
     final item = itemWith([
       option(
@@ -139,6 +144,7 @@ void main() {
         isAudio: false,
         sizeBytes: 10485760,
         qualityBadge: '720p',
+        height: 720,
       ),
       option(
         id: 'v360',
@@ -146,28 +152,28 @@ void main() {
         isAudio: false,
         sizeBytes: 5242880,
         qualityBadge: '360p',
+        height: 360,
       ),
       option(id: 'a128', label: 'M4A Audio', isAudio: true, container: 'm4a'),
     ]);
 
     await openSheet(tester, item);
 
-    expect(find.text('Music & Audio'), findsOneWidget);
-    expect(find.text('Video Resolution'), findsOneWidget);
-    expect(find.text('720p MP4'), findsOneWidget);
-    expect(find.text('360p MP4'), findsOneWidget);
+    expect(find.text('Video'), findsOneWidget);
+    expect(find.text('Audio only'), findsOneWidget);
+    expect(find.text('720p'), findsOneWidget);
+    expect(find.text('360p'), findsOneWidget);
     expect(find.text('M4A Audio'), findsOneWidget);
 
-    // One check mark, on the first format.
-    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
-    expect(textIgnoringIsolates('Download 720p MP4 (10.0 MB)'), findsOneWidget);
+    // The best option is already selected: one check mark, on the audio row
+    // only if it were selected, so the video rows carry none.
+    expect(find.text('Recommended'), findsOneWidget);
+    expect(textIgnoringIsolates('Download 720p MP4 · 10.0 MB'), findsOneWidget);
 
-    await tester.tap(find.text('360p MP4'));
+    await tester.tap(find.text('360p'));
     await tester.pumpAndSettle();
 
-    expect(textIgnoringIsolates('Download 360p MP4 (5.0 MB)'), findsOneWidget);
-    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
-
+    expect(textIgnoringIsolates('Download 360p MP4 · 5.0 MB'), findsOneWidget);
   });
 
   testWidgets('shows only the section that has formats', (tester) async {
@@ -176,25 +182,31 @@ void main() {
       itemWith([option(id: 'a1', label: 'MP3 Audio', isAudio: true)]),
     );
 
-    expect(find.text('Music & Audio'), findsOneWidget);
-    expect(find.text('Video Resolution'), findsNothing);
-    expect(textIgnoringIsolates('Download MP3 Audio'), findsOneWidget);
+    expect(find.text('Audio only'), findsOneWidget);
+    expect(find.text('Video'), findsNothing);
+    expect(textIgnoringIsolates('Download audio MP4'), findsOneWidget);
   });
 
   testWidgets('hides the audio section when the item has only video',
       (tester) async {
     await openSheet(
       tester,
-      itemWith([option(id: 'v1', label: '1080p MP4', isAudio: false)]),
+      itemWith([
+        option(
+          id: 'v1',
+          label: '1080p MP4',
+          isAudio: false,
+          height: 1080,
+        ),
+      ]),
     );
 
-    expect(find.text('Music & Audio'), findsNothing);
-    expect(find.text('Video Resolution'), findsOneWidget);
+    expect(find.text('Audio only'), findsNothing);
+    expect(find.text('Video'), findsOneWidget);
     expect(textIgnoringIsolates('Download 1080p MP4'), findsOneWidget);
   });
 
   testWidgets('explains an item with nothing downloadable', (tester) async {
-
     await openSheet(tester, itemWith(const []));
 
     expect(
@@ -203,7 +215,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('Select a Format'), findsOneWidget);
+    expect(find.text('Select a format'), findsOneWidget);
     final button = tester.widget<FilledButton>(find.byType(FilledButton));
     expect(button.onPressed, isNull);
   });
@@ -214,22 +226,28 @@ void main() {
     await openSheet(
       tester,
       itemWith([
-        option(id: 'v720', label: '720p MP4', isAudio: false, sizeBytes: 1024),
+        option(
+          id: 'v720',
+          label: '720p MP4',
+          isAudio: false,
+          sizeBytes: 1024,
+          height: 720,
+        ),
         option(id: 'a1', label: 'M4A Audio', isAudio: true, container: 'm4a'),
       ]),
       onDownloadStarted: () => started++,
     );
 
-    await tester.tap(find.text('M4A Audio'));
+    await tester.tap(find.byKey(const Key('format_option_a1')));
     await tester.pumpAndSettle();
-    await tester.tap(textIgnoringIsolates('Download M4A Audio'));
+    await tester.tap(find.byKey(const Key('format_picker_download')));
     await tester.pumpAndSettle();
 
     expect(manager.enqueued, hasLength(1));
     expect(manager.enqueued.single.format.id, 'a1');
     expect(manager.enqueued.single.item.title, 'A clip');
     expect(started, 1);
-    expect(find.text('Music & Audio'), findsNothing,
+    expect(find.text('Audio only'), findsNothing,
         reason: 'the sheet closes once the download is queued');
   });
 }

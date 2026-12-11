@@ -131,6 +131,7 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
                                 entry.put("sizeBytes", format.sizeBytes);
                                 entry.put("bitrateKbps", format.bitrateKbps);
                                 entry.put("url", format.url);
+                                entry.put("hasAudio", format.hasAudio);
                                 entry.put("headers", format.headers);
                                 formats.add(entry);
                             }

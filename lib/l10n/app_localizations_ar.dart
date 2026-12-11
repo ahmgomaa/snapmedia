@@ -490,4 +490,13 @@ class AppLocalizationsAr extends AppLocalizations {
   String downloadsCount(int count) {
     return 'التنزيلات ($count)';
   }
+
+  @override
+  String get videoSection => 'فيديو';
+
+  @override
+  String get audioOnly => 'صوت فقط';
+
+  @override
+  String get recommended => 'مُقترح';
 }

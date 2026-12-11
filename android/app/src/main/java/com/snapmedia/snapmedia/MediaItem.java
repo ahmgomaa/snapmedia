@@ -26,6 +26,19 @@ public class MediaItem {
     /** Extra request headers the site needs (Referer, User-Agent) when downloading. */
     public final java.util.Map<String, String> headers = new java.util.LinkedHashMap<>();
 
+    /**
+     * The audio-only stream that belongs with this video-only one. Set by the picker when a
+     * resolution row means "this with sound"; the engine downloads both and muxes them.
+     */
+    public String audioUrl = "";
+    public String audioMime = "";
+    public String audioExtension = "";
+    public final java.util.Map<String, String> audioHeaders = new java.util.LinkedHashMap<>();
+
+    public boolean hasAudioTrack() {
+        return audioUrl != null && audioUrl.length() > 0;
+    }
+
     public MediaItem(String url, String pageUrl, String title, String mime, String extension,
                      int kind, int width, int height, long sizeHint, String origin) {
         this(url, pageUrl, title, mime, extension, kind, width, height, sizeHint, origin, null, false);

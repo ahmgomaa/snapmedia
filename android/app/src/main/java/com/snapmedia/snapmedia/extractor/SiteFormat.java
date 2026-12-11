@@ -19,6 +19,12 @@ public class SiteFormat {
     public final long sizeBytes;
     public final int bitrateKbps;
     public final String quality;
+    /**
+     * Whether a video format carries an audio track. Audio and image formats
+     * leave it at the default; a video-only DASH stream sets it false, which
+     * is what lets the picker keep silent streams out of the main list.
+     */
+    public boolean hasAudio = true;
     public final Map<String, String> headers = new HashMap<>();
 
     public SiteFormat(String url, String extension, String mime, int kind, int width, int height,
@@ -32,6 +38,11 @@ public class SiteFormat {
         this.sizeBytes = sizeBytes;
         this.bitrateKbps = bitrateKbps;
         this.quality = quality == null ? "" : quality;
+    }
+
+    public SiteFormat withAudio(boolean value) {
+        hasAudio = value;
+        return this;
     }
 
     public SiteFormat withHeader(String name, String value) {

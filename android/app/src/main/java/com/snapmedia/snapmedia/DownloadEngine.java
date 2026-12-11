@@ -27,7 +27,7 @@ import java.util.zip.GZIPInputStream;
  * The engine owns no queue and no notification. It reports progress and state changes to its
  * listener, which is the foreground service.
  */
-public final class DownloadEngine {
+public final class DownloadEngine implements Download {
 
     private static final String TAG = "SnapMediaEngine";
     private static final int CHUNK = 64 * 1024;
@@ -78,11 +78,13 @@ public final class DownloadEngine {
         this.limiter = DownloadSettings.limiter(this.context);
     }
 
+    @Override
     public void pause() {
         paused = true;
         closeConnections();
     }
 
+    @Override
     public void cancel() {
         canceled = true;
         closeConnections();
@@ -92,6 +94,7 @@ public final class DownloadEngine {
         return paused;
     }
 
+    @Override
     public DownloadTask task() {
         return task;
     }
@@ -546,6 +549,18 @@ public final class DownloadEngine {
     // ---------------------------------------------------------------- publish
 
     private void publish() {
+        if (task.temporary || task.deferPublish) {
+            // A stream that is going to be joined with another one: keep the file where it is and
+            // let the muxer decide what the user gets.
+            task.savedPath = task.partPath;
+            task.state = DownloadTask.STATE_DONE;
+            task.errorCode = "";
+            task.errorMessage = "";
+            task.bytesPerSecond = 0;
+            task.updatedAt = System.currentTimeMillis();
+            listener.onState(task);
+            return;
+        }
         setState(DownloadTask.STATE_SAVING);
         // Read the size before the sink hands the file over, or a download with no Content-Length
         // reports 0 bytes after it lands.
