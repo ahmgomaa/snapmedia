@@ -363,8 +363,11 @@ class DownloadManagerService extends ChangeNotifier {
   }
 
   Future<void> pauseAll() async {
+    // Queued tasks are paused too: the engine fills a freed slot from the
+    // queue, so pausing only what is running lets a queued task start.
     for (final task in activeQueueTasks) {
-      if (task.status == DownloadStatus.downloading) {
+      if (task.status == DownloadStatus.downloading ||
+          task.status == DownloadStatus.queued) {
         await _native.pause(task.id);
       }
     }
@@ -380,7 +383,21 @@ class DownloadManagerService extends ChangeNotifier {
 
   /// Kept for the settings screen, which turns the restriction off and has to
   /// unpark what it parked: no network change fires for a setting.
-  Future<void> resumeWaitingForWifiTasks() => resumeAll();
+  ///
+  /// Only the tasks the engine parked for the network are resumed. Asking the
+  /// engine to resume everything would also restart the transfers the user
+  /// paused by hand, and the ones that failed.
+  Future<void> resumeWaitingForWifiTasks() async {
+    final parked = allTasks
+        .where((task) => task.status == DownloadStatus.waitingForWifi)
+        .map((task) => task.id)
+        .toList();
+    if (parked.isEmpty) return;
+    for (final id in parked) {
+      await _native.resume(id);
+    }
+    await _refresh();
+  }
 
   /// Walks the finished downloads to total what they weigh on disk.
   Future<({int totalBytes, int totalCount})> computeStorageStats() async {

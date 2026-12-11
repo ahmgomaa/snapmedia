@@ -122,7 +122,8 @@ class FakeNativeDownloads implements NativeDownloadsClient {
   @override
   Future<void> resume(String id) async {
     calls.add('resume:$id');
-    _setState(id, 1);
+    // Resuming clears the network park the engine was holding it for.
+    _setState(id, 1, errorCode: '');
   }
 
   @override
@@ -167,10 +168,10 @@ class FakeNativeDownloads implements NativeDownloadsClient {
     return null;
   }
 
-  void _setState(String id, int state) {
+  void _setState(String id, int state, {String? errorCode}) {
     final index = _tasks.indexWhere((t) => t.id == id);
     if (index == -1) return;
-    _tasks[index] = _copy(_tasks[index], state: state);
+    _tasks[index] = _copy(_tasks[index], state: state, errorCode: errorCode);
     emit();
   }
 

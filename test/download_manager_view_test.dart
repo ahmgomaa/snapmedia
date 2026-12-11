@@ -142,17 +142,39 @@ void main() {
     expect(manager.allTasks, isEmpty);
   });
 
-  test('turning Wi-Fi-only off resumes everything through the engine',
+  test('turning Wi-Fi-only off resumes only what the network parked',
       () async {
     await start();
     engine.push(
       nativeTask(id: 'dl_p', state: 2, errorCode: 'waiting_wifi'),
     );
+    engine.push(nativeTask(id: 'dl_manual', state: 2));
     await Future<void>.delayed(Duration.zero);
 
     await manager.resumeWaitingForWifiTasks();
-    expect(engine.calls, contains('resumeAll'));
+
+    expect(engine.calls, contains('resume:dl_p'));
+    // A transfer the user paused by hand stays paused.
+    expect(engine.calls, isNot(contains('resume:dl_manual')));
+    expect(engine.calls, isNot(contains('resumeAll')));
     expect(manager.taskById('dl_p')!.status, DownloadStatus.downloading);
+    expect(manager.taskById('dl_manual')!.status, DownloadStatus.paused);
+  });
+
+  test('pause all stops the queued tasks too, not just the running one',
+      () async {
+    await start();
+    engine.push(nativeTask(id: 'dl_run', state: 1));
+    engine.push(nativeTask(id: 'dl_next', state: 0));
+    await Future<void>.delayed(Duration.zero);
+
+    await manager.pauseAll();
+
+    // Pausing only the running transfer would let the engine start the queued
+    // one in the slot it freed.
+    expect(engine.calls, containsAllInOrder(['pause:dl_run', 'pause:dl_next']));
+    expect(manager.taskById('dl_run')!.status, DownloadStatus.paused);
+    expect(manager.taskById('dl_next')!.status, DownloadStatus.paused);
   });
 
   test('enqueue sends the format and keeps the display data on this side',
