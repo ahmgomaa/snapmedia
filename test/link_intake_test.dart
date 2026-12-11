@@ -352,7 +352,7 @@ void main() {
       await _pumpApp(tester, launchLink: 'https://youtu.be/dQw4w9WgXcQ');
 
       expect(
-        find.textContaining('no reader for that link yet'),
+        find.textContaining('SnapMedia does not recognise that link'),
         findsOneWidget,
       );
     });
