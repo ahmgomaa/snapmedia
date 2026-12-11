@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
@@ -31,14 +32,40 @@ class DownloadManagerService extends ChangeNotifier {
 
   static const String _keyTasks = 'snapmedia_download_tasks';
 
+  /// How many finished downloads stay in the saved list. Everything older is
+  /// dropped from the list (the files stay on disk), so the startup decode and
+  /// every save stay proportional to recent work, not to all-time history.
+  static const int _maxPersistedCompleted = 50;
+
+  /// Progress ticks land far more often than a frame needs to change; one
+  /// notification per window keeps listeners off the transfer's back.
+  static const Duration _notifyWindow = Duration(milliseconds: 400);
+  static const Duration _saveDebounce = Duration(milliseconds: 400);
+
   final SettingsService _settings;
   final AudioExtractorService _audioExtractor;
   final Dio _dio;
 
   SharedPreferences? _prefs;
+  Timer? _notifyTimer;
+  Timer? _saveTimer;
+  bool _saveQueued = false;
   final List<DownloadTask> _tasks = [];
   final Map<String, CancelToken> _activeCancelTokens = {};
+  /// Ids with a transfer in flight. Registered synchronously at the top of
+  /// [_executeDownload], so a pause-then-resume cannot start a second writer
+  /// on the same .part file and a second pump cannot double-count a slot.
+  final Set<String> _runningTaskIds = {};
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
+
+  List<DownloadTask> get allTasks => List.unmodifiable(_tasks);
+
+  DownloadTask? taskById(String id) {
+    for (final task in _tasks) {
+      if (task.id == id) return task;
+    }
+    return null;
+  }
 
   List<DownloadTask> get activeQueueTasks =>
       _tasks.where((t) => t.status != DownloadStatus.completed).toList();
@@ -60,26 +87,40 @@ class DownloadManagerService extends ChangeNotifier {
     final raw = _prefs?.getString(_keyTasks);
     _tasks.clear();
     if (raw != null && raw.isNotEmpty) {
+      List<dynamic> decoded = const [];
       try {
-        final decoded = jsonDecode(raw) as List<dynamic>;
-        for (final entry in decoded) {
-          if (entry is Map<String, dynamic>) {
-            var task = DownloadTask.fromJson(entry);
-            if (task.status == DownloadStatus.downloading ||
-                task.status == DownloadStatus.extractingAudio ||
-                task.status == DownloadStatus.queued) {
-              task = task.copyWith(
-                status: DownloadStatus.paused,
-                speedBytesPerSec: 0,
-              );
-            }
-            _tasks.add(task);
-          }
-        }
+        decoded = raw.length > 2048
+            ? await Isolate.run(() => jsonDecode(raw) as List<dynamic>)
+            : jsonDecode(raw) as List<dynamic>;
       } catch (_) {
-        _tasks.clear();
+        // The stored list is unreadable as a whole. Start from nothing here
+        // rather than throwing the user's files away: the files stay on disk
+        // and the next save rewrites the list.
+        decoded = const [];
+      }
+      for (final entry in decoded) {
+        if (entry is! Map<String, dynamic>) continue;
+        try {
+          var task = DownloadTask.fromJson(entry);
+          if (task.status == DownloadStatus.downloading ||
+              task.status == DownloadStatus.extractingAudio ||
+              task.status == DownloadStatus.queued) {
+            task = task.copyWith(
+              status: DownloadStatus.paused,
+              speedBytesPerSec: 0,
+            );
+          } else if (task.status == DownloadStatus.waitingForWifi) {
+            // The restriction may be off now; let the pump decide again
+            // instead of leaving it parked for a Wi-Fi check nobody repeats.
+            task = task.copyWith(status: DownloadStatus.queued);
+          }
+          _tasks.add(task);
+        } catch (_) {
+          // One unparseable entry must not cost the others.
+        }
       }
     }
+    _pruneCompleted();
 
     if (!Platform.environment.containsKey('FLUTTER_TEST')) {
       try {
@@ -93,6 +134,7 @@ class DownloadManagerService extends ChangeNotifier {
       }
     }
     notifyListeners();
+    unawaited(_pumpQueue());
   }
 
   bool _hasWifiOrEthernet(List<ConnectivityResult> results) {
@@ -301,30 +343,33 @@ class DownloadManagerService extends ChangeNotifier {
   }
 
   Future<void> _pumpQueue() async {
-    final runningCount = _tasks
-        .where((t) =>
-            t.status == DownloadStatus.downloading ||
-            t.status == DownloadStatus.extractingAudio)
-        .length;
-
-    var availableSlots = _settings.maxConcurrentDownloads - runningCount;
-    if (availableSlots <= 0) return;
-
     final wifiReady = await _isWifiAvailable();
 
+    // Counted after the Wi-Fi check and from the in-flight set, so the slots
+    // reflect transfers that are actually running.
+    var availableSlots =
+        _settings.maxConcurrentDownloads - _runningTaskIds.length;
+    if (availableSlots <= 0) return;
+
+    var parked = false;
     for (var i = 0; i < _tasks.length && availableSlots > 0; i++) {
       final task = _tasks[i];
       if (task.status != DownloadStatus.queued) continue;
 
       if (!wifiReady) {
         _tasks[i] = task.copyWith(status: DownloadStatus.waitingForWifi);
+        parked = true;
         continue;
       }
 
       availableSlots--;
+      // Claim the slot and the task synchronously, before the first await
+      // inside _executeDownload, so a concurrent pump sees both.
+      _tasks[i] = task.copyWith(status: DownloadStatus.downloading);
       unawaited(_executeDownload(task.id));
     }
 
+    if (parked) _scheduleSave();
     await _saveTasks();
     notifyListeners();
   }
@@ -350,8 +395,12 @@ class DownloadManagerService extends ChangeNotifier {
   }
 
   Future<void> _executeDownload(String taskId) async {
+    if (!_runningTaskIds.add(taskId)) return;
     final startIdx = _tasks.indexWhere((t) => t.id == taskId);
-    if (startIdx == -1) return;
+    if (startIdx == -1) {
+      _runningTaskIds.remove(taskId);
+      return;
+    }
 
     var task = _tasks[startIdx];
     final cancelToken = CancelToken();
@@ -466,7 +515,11 @@ class DownloadManagerService extends ChangeNotifier {
       await raf.close();
       raf = null;
 
-      if (cancelToken.isCancelled) {
+      // If the pause landed after the final chunk, every byte is already here.
+      // Honouring the cancel now would mark a complete file Paused, and the
+      // next resume would ask for a range past EOF, take a 416 and delete it.
+      final transferComplete = totalBytes > 0 && downloaded >= totalBytes;
+      if (cancelToken.isCancelled && !transferComplete) {
         return;
       }
 
@@ -522,6 +575,7 @@ class DownloadManagerService extends ChangeNotifier {
       if (CancelToken.isCancel(e)) {
         // Paused or canceled cleanly; leave status as updated by caller.
       } else {
+        await _discardExtractionSource(task);
         _updateTask(
           taskId,
           (t) => t.copyWith(
@@ -533,6 +587,7 @@ class DownloadManagerService extends ChangeNotifier {
         await _saveTasks();
       }
     } catch (e) {
+      await _discardExtractionSource(task);
       _updateTask(
         taskId,
         (t) => t.copyWith(
@@ -552,8 +607,20 @@ class DownloadManagerService extends ChangeNotifier {
       if (identical(_activeCancelTokens[taskId], cancelToken)) {
         _activeCancelTokens.remove(taskId);
       }
+      _runningTaskIds.remove(taskId);
       unawaited(_pumpQueue());
     }
+  }
+
+  /// A failed or abandoned audio extraction leaves the full video it was
+  /// pulling audio from. Nothing else reports or deletes it, because storage
+  /// stats only walk completed tasks.
+  Future<void> _discardExtractionSource(DownloadTask task) async {
+    if (!task.requiresAudioExtraction) return;
+    try {
+      final source = File(_tempVideoFilePath(task));
+      if (await source.exists()) await source.delete();
+    } catch (_) {}
   }
 
   Future<void> _retryFromZero(String taskId) async {
@@ -568,7 +635,46 @@ class DownloadManagerService extends ChangeNotifier {
     final idx = _tasks.indexWhere((t) => t.id == taskId);
     if (idx == -1) return;
     _tasks[idx] = update(_tasks[idx]);
-    notifyListeners();
+    _notifyCoalesced();
+  }
+
+  /// One notification per [_notifyWindow] while transfers are running, so a
+  /// 450ms progress tick and a dozen queued tasks do not each redraw the app.
+  void _notifyCoalesced() {
+    if (_notifyTimer != null) return;
+    _notifyTimer = Timer(_notifyWindow, () {
+      _notifyTimer = null;
+      notifyListeners();
+    });
+  }
+
+  /// Drops the oldest finished downloads past the cap. Called after load and
+  /// after a task completes, so the saved list cannot grow without bound.
+  void _pruneCompleted() {
+    var completed = _tasks
+        .where((t) => t.status == DownloadStatus.completed)
+        .length;
+    if (completed <= _maxPersistedCompleted) return;
+    for (var i = 0; i < _tasks.length && completed > _maxPersistedCompleted;) {
+      if (_tasks[i].status == DownloadStatus.completed) {
+        _tasks.removeAt(i);
+        completed--;
+      } else {
+        i++;
+      }
+    }
+  }
+
+  /// Coalesces the encode-and-write of the task list. Structural changes that
+  /// a user just made still await [_saveTasks] directly.
+  void _scheduleSave() {
+    if (_saveQueued) return;
+    _saveQueued = true;
+    _saveTimer = Timer(_saveDebounce, () {
+      _saveQueued = false;
+      _saveTimer = null;
+      unawaited(_saveTasks());
+    });
   }
 
   Future<void> _saveTasks() async {
@@ -597,6 +703,12 @@ class DownloadManagerService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _notifyTimer?.cancel();
+    if (_saveQueued) {
+      _saveQueued = false;
+      _saveTimer?.cancel();
+      unawaited(_saveTasks());
+    }
     _connectivitySub?.cancel();
     for (final token in _activeCancelTokens.values) {
       token.cancel('Disposed');
