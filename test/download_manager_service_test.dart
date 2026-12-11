@@ -360,12 +360,9 @@ void main() {
       await manager.pauseTask(task.id);
       await firstStream.close();
       await settle();
-      // A resume comes from a tap, so it lands well after the pause. Resuming
-      // inside the same tick as the pause can still be swallowed by the
-      // in-flight claim on the task (seen about one run in eight), so give the
-      // paused transfer time to unwind before resuming.
-      await Future<void>.delayed(const Duration(milliseconds: 150));
 
+      // A resume can land while the paused transfer is still unwinding; the
+      // manager has to keep the task and start it, not swallow the resume.
       await manager.resumeTask(task.id);
       await waitFor(
         () => manager.allTasks.first.status == DownloadStatus.completed,
