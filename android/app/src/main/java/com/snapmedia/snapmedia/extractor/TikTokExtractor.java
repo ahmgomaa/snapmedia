@@ -66,7 +66,7 @@ public class TikTokExtractor implements SiteExtractor {
         headers.put("Accept-Language", "en-US,en;q=0.9");
         headers.put("Referer", REFERER);
 
-        String html = Http.get(url, headers);
+        String html = Http.get(withScheme(url), headers);
         JSONObject item = itemFrom(html);
         if (item == null) {
             // Short links (vt./vm./t/) land on the real page, but a locale or consent hop can
@@ -329,6 +329,11 @@ public class TikTokExtractor implements SiteExtractor {
 
     private static String firstNonEmpty(String a, String b) {
         return a != null && a.length() > 0 ? a : (b == null ? "" : b);
+    }
+
+    /** The link tab lets a user type without a scheme; Http needs one. */
+    private static String withScheme(String url) {
+        return url.contains("://") ? url : "https://" + url;
     }
 
     private static boolean hostIsTikTok(String lowerUrl) {

@@ -72,10 +72,10 @@ public class FacebookExtractor implements SiteExtractor {
 
     @Override
     public VideoResult extract(String url) throws Exception {
-        String page = url;
-        if (SHORT.matcher(url.toLowerCase(Locale.US)).find()) {
+        String page = url.contains("://") ? url : "https://" + url;
+        if (SHORT.matcher(page.toLowerCase(Locale.US)).find()) {
             // fb.watch and /share/ links only carry the id after their redirect.
-            String resolved = finalUrl(url);
+            String resolved = finalUrl(page);
             if (resolved.length() > 0) {
                 page = resolved;
             }
