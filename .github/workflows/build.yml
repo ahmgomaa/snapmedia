@@ -1,0 +1,48 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      # The release build type in android/app/build.gradle.kts signs with the
+      # debug keystore, so this APK is debug-signed: installable on a phone,
+      # not for store upload. Swap in a real keystore later when he decides.
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Attach the APK to a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}-${{ github.run_attempt }}"
+          gh release create "$TAG" \
+            build/app/outputs/flutter-apk/app-release.apk \
+            --title "SnapMedia build ${{ github.run_number }}" \
+            --notes "Debug-signed APK built from ${{ github.sha }} on ${{ github.ref_name }}. For installing on a phone; not for store upload."
