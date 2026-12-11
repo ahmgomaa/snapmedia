@@ -649,11 +649,15 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         if (manager == null) {
             return;
         }
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) {
-            return;
-        }
+        // Called on every service start, not only on the first one: creating a channel again
+        // under the same id is how Android renames it, and only the name and description are
+        // taken from this call. The importance is read back first, so a user who turned
+        // download notifications off stays off instead of being switched back on by a rename.
+        NotificationChannel existing = manager.getNotificationChannel(CHANNEL_ID);
+        int importance = existing != null
+                ? existing.getImportance() : NotificationManager.IMPORTANCE_LOW;
         NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
-                getString(R.string.dl_notif_channel), NotificationManager.IMPORTANCE_LOW);
+                getString(R.string.dl_notif_channel), importance);
         channel.setDescription(getString(R.string.dl_notif_channel_desc));
         channel.setShowBadge(false);
         manager.createNotificationChannel(channel);
@@ -670,7 +674,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     private Notification buildNotification() {
         DownloadTask task = primary;
         Notification.Builder builder = builder()
-                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setSmallIcon(R.drawable.ic_stat_download)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(openAppIntent());
