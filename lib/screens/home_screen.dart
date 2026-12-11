@@ -2,7 +2,9 @@ import 'package:flutter/services.dart' show Clipboard;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/download_task.dart';
+import '../l10n/failure_messages.dart';
 import '../l10n/l10n.dart';
+import '../models/failure_cause.dart';
 import '../services/direct_url_inspector.dart';
 import '../services/download_manager_service.dart';
 import '../services/extractor_service.dart';
@@ -117,9 +119,17 @@ class _HomeScreenState extends State<HomeScreen> {
           final l10n = ctx.l10n;
           return AlertDialog(
             title: Text(l10n.linkDidNotResolve),
-            // The inspector's message is written in English, so it is isolated
-            // to keep the Arabic sentence around it in reading order.
-            content: Text(isolateLtr(e.toString())),
+            // A FormatException is the inspector saying the link is not a
+            // direct media file, which is the app not recognising it; anything
+            // else is a failure it cannot name.
+            content: Text(
+              failureMessage(
+                l10n,
+                e is FormatException
+                    ? FailureCause.unknownLink
+                    : FailureCause.unknown,
+              ),
+            ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(ctx).pop(),

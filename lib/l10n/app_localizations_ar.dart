@@ -528,4 +528,30 @@ class AppLocalizationsAr extends AppLocalizations {
   String etaHours(String value) {
     return 'باقٍ $value ساعة';
   }
+
+  @override
+  String get failureUnknownLink =>
+      'SnapMedia مش عارف اللينك ده. الصق رابط صفحة فيها فيديو، أو لينك مباشر لملف ميديا.';
+
+  @override
+  String get failureExtractorFailed =>
+      'المستخرج ماقدرش يقرا اللينك ده. جرّب تاني، أو افتح الصفحة في تبويب المتصفح.';
+
+  @override
+  String get failureLinkExpired =>
+      'اللينك مش شغّال. جرّب تجيب لينك جديد من المصدر.';
+
+  @override
+  String get failureNetwork => 'مفيش اتصال دلوقتي. اتأكد من الشبكة وجرّب تاني.';
+
+  @override
+  String get failureNoSpace =>
+      'مفيش مساحة كافية على الجهاز. امسح شوية ملفات وجرّب تاني.';
+
+  @override
+  String get failurePermission =>
+      'SnapMedia مش مسموح له يكتب على التخزين. اسمح له من إعدادات الجهاز وجرّب تاني.';
+
+  @override
+  String get failureUnknown => 'التنزيل فشل. جرّب تاني.';
 }

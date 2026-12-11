@@ -346,5 +346,12 @@
         "type": "String"
       }
     }
-  }
+  },
+  "failureUnknownLink": "SnapMedia does not recognise that link. Paste a link to a page with a video on it, or a direct link to a media file.",
+  "failureExtractorFailed": "The extractor could not read that link. Try again, or open the page in the browser tab.",
+  "failureLinkExpired": "That link no longer works. Get a fresh link from the site.",
+  "failureNetwork": "No connection right now. Check your network and try again.",
+  "failureNoSpace": "There is not enough space on the device. Free some space and try again.",
+  "failurePermission": "SnapMedia is not allowed to write to storage. Allow it in the device settings and try again.",
+  "failureUnknown": "That download failed. Try again."
 }

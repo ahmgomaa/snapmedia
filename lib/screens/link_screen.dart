@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../l10n/l10n.dart';
+import '../l10n/failure_messages.dart';
+import '../models/failure_cause.dart';
 import '../services/download_manager_service.dart';
 import '../services/extractor_service.dart';
 import '../theme/app_theme.dart';
@@ -55,13 +57,19 @@ class _LinkScreenState extends State<LinkScreen> {
     } on ExtractorException catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = error.message;
+        _error = failureMessage(
+          context.l10n,
+          classifyExtractorFailure(error.code),
+        );
         _busy = false;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = context.l10n.couldNotReadLink;
+        _error = failureMessage(
+          context.l10n,
+          classifyDownloadFailure(error),
+        );
         _busy = false;
       });
     }

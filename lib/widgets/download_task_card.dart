@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/download_task.dart';
+import '../l10n/failure_messages.dart';
+import '../models/failure_cause.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import 'media_thumbnail.dart';
@@ -76,9 +78,10 @@ class DownloadTaskCard extends StatelessWidget {
           ),
         );
       case DownloadStatus.failed:
-        return task.errorMessage?.trim().isNotEmpty == true
-            ? task.errorMessage!
-            : l10n.downloadFailed;
+        return failureMessage(
+          l10n,
+          task.failureCause ?? FailureCause.unknown,
+        );
     }
   }
 
