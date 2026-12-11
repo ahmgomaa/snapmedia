@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snapmedia/l10n/app_localizations.dart';
 import 'package:snapmedia/models/format_choices.dart';
 import 'package:snapmedia/models/media_item.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
@@ -27,6 +28,10 @@ const List<MediaFormatOption> _youtubeFormats = [
     hasAudio: false,
     sizeBytes: 46137344,
     qualityBadge: '1080p',
+    // What the extractor attaches: the AAC stream this row is joined with.
+    audioUrl: 'https://example.invalid/140.m4a',
+    audioMime: 'audio/mp4',
+    audioExtension: 'm4a',
   ),
   MediaFormatOption(
     id: '22',
@@ -185,6 +190,17 @@ Future<void> _loadRealFonts() async {
   }
 }
 
+/// The download button wraps the Latin description in a left-to-right isolate,
+/// so exact text matching has to ignore those two marks.
+Finder textIgnoringIsolates(String value) => find.byWidgetPredicate(
+      (widget) =>
+          widget is Text &&
+          (widget.data ?? '')
+              .replaceAll('\u2066', '')
+              .replaceAll('\u2069', '')
+              .contains(value),
+    );
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -209,14 +225,13 @@ void main() {
     test('offers a resolution as one row when the engine can join streams', () {
       final choices = FormatChoices.from(_youtubeFormats, canMux: true);
 
-      expect(
-        choices.video.map((c) => c.height),
-        [1080, 720, 480, 360, 240, 144],
-      );
-      // 1080p is a pair: its own video stream plus the best audio stream.
+      // Only the rows the extractor gave a pair for appear, plus the muxed
+      // ones: 480p, 240p and 144p carry no pair in this fixture.
+      expect(choices.video.map((c) => c.height), [1080, 720, 360]);
+      // 1080p is a pair: its own video stream plus the attached audio stream.
       final row1080 = choices.video.firstWhere((c) => c.height == 1080);
       expect(row1080.isPair, isTrue);
-      expect(row1080.audioForPair?.id, '140');
+      expect(row1080.audioForPair?.url, 'https://example.invalid/140.m4a');
       // The size is what the finished file will weigh, both streams together.
       expect(
         row1080.sizeOf(row1080.streamIn(null)),
@@ -224,7 +239,7 @@ void main() {
       );
     });
 
-    test('pairs a resolution only with audio the muxer can take', () {
+    test('pairs a row with the stream the extractor attached, not the biggest', () {
       // Opus in a WebM box is the largest audio here but cannot be joined, so
       // the pair must fall back to the AAC stream.
       const opus = MediaFormatOption(
@@ -242,11 +257,11 @@ void main() {
         canMux: true,
       );
       final row1080 = choices.video.firstWhere((c) => c.height == 1080);
-      expect(row1080.audioForPair?.id, '140');
-      expect(FormatChoices.canJoin(row1080.streamIn(null), opus), isFalse);
+      expect(row1080.audioForPair?.url, 'https://example.invalid/140.m4a');
+      expect(row1080.audioForPair?.container, 'm4a');
     });
 
-    test('does not offer a resolution whose video the muxer cannot take', () {
+    test('does not offer a resolution the extractor left without a pair', () {
       const webmOnly = [
         MediaFormatOption(
           id: 'vp9',
@@ -414,6 +429,9 @@ void main() {
         ChangeNotifierProvider<DownloadManagerService>.value(
           value: manager,
           child: MaterialApp(
+            // The sheet reads its strings from the app's localizations.
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: const <Locale>[Locale('en')],
             theme: AppTheme.darkTheme,
             home: Builder(
               builder: (context) => Scaffold(
@@ -454,7 +472,7 @@ void main() {
       expect(find.textContaining('no sound'), findsNothing);
       expect(find.byKey(const Key('format_picker_download')), findsOneWidget);
       expect(find.text('Recommended'), findsOneWidget);
-      expect(find.textContaining('Download 720p MP4'), findsOneWidget);
+      expect(textIgnoringIsolates('Download 720p MP4'), findsOneWidget);
     });
 
     testWidgets('selecting a resolution moves the button to it', (tester) async {
@@ -466,7 +484,7 @@ void main() {
       await tester.tap(find.byKey(const Key('format_row_360')));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('Download 360p MP4'), findsOneWidget);
+      expect(textIgnoringIsolates('Download 360p MP4'), findsOneWidget);
     });
 
     testWidgets(
@@ -488,10 +506,11 @@ void main() {
       expect(find.textContaining('video only'), findsNothing);
       // 44.0 MB of video plus 3.0 MB of audio, shown as one figure.
       expect(find.text('47.0 MB'), findsOneWidget);
-      expect(find.textContaining('Download 1080p MP4'), findsOneWidget);
+      expect(textIgnoringIsolates('Download 1080p MP4'), findsOneWidget);
     });
 
-    testWidgets('golden: the sheet today, sound-only rows', (tester) async {
+    testWidgets('golden: the sheet today, sound-only rows', tags: 'golden',
+        (tester) async {
       await _loadRealFonts();
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
@@ -505,7 +524,7 @@ void main() {
     });
 
     testWidgets('golden: the sheet once the engine can join streams',
-        (tester) async {
+        tags: 'golden', (tester) async {
       await _loadRealFonts();
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;

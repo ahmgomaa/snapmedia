@@ -12,6 +12,10 @@ class MediaFormatOption {
     this.headers = const {},
     this.height = 0,
     this.hasAudio = true,
+    this.audioUrl = '',
+    this.audioMime = '',
+    this.audioExtension = '',
+    this.audioHeaders = const {},
   });
 
   final String id;
@@ -35,6 +39,18 @@ class MediaFormatOption {
   /// False for a video stream that carries no audio track.
   final bool hasAudio;
 
+  /// The audio stream to join onto this video-only option, empty when the
+  /// extractor found none that can be muxed with it.
+  final String audioUrl;
+  final String audioMime;
+  final String audioExtension;
+
+  bool get hasAudioPair => audioUrl.isNotEmpty;
+
+  /// Headers the audio request needs. A pair whose video request has headers
+  /// and whose audio request has none is refused by the engine.
+  final Map<String, String> audioHeaders;
+
   MediaFormatOption copyWith({
     String? id,
     String? label,
@@ -48,6 +64,10 @@ class MediaFormatOption {
     Map<String, String>? headers,
     int? height,
     bool? hasAudio,
+    String? audioUrl,
+    String? audioMime,
+    String? audioExtension,
+    Map<String, String>? audioHeaders,
   }) {
     return MediaFormatOption(
       id: id ?? this.id,
@@ -62,7 +82,11 @@ class MediaFormatOption {
       qualityBadge: qualityBadge ?? this.qualityBadge,
       height: height ?? this.height,
       hasAudio: hasAudio ?? this.hasAudio,
+      audioUrl: audioUrl ?? this.audioUrl,
+      audioMime: audioMime ?? this.audioMime,
+      audioExtension: audioExtension ?? this.audioExtension,
       headers: headers ?? this.headers,
+      audioHeaders: audioHeaders ?? this.audioHeaders,
     );
   }
 }

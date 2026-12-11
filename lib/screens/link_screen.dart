@@ -1,11 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import '../l10n/l10n.dart';
+import '../l10n/failure_messages.dart';
+import '../models/failure_cause.dart';
 import '../services/download_manager_service.dart';
 import '../services/extractor_service.dart';
 import '../services/link_intake_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import '../utils/link_urls.dart';
+import '../widgets/text_isolation.dart';
 
 /// Paste a link, pick a real format the site reports, download it.
 class LinkScreen extends StatefulWidget {
@@ -68,7 +72,7 @@ class _LinkScreenState extends State<LinkScreen> {
 
   Future<void> _resolve() async {
     if (_controller.text.trim().isEmpty) {
-      _showMessage('Paste a link first.');
+      _showMessage(context.l10n.pasteLinkFirst);
       return;
     }
     final link = LinkUrls.webLink(_controller.text);
@@ -106,32 +110,30 @@ class _LinkScreenState extends State<LinkScreen> {
       });
     } on ExtractorException catch (error) {
       if (!mounted) return;
-      _showMessage(_messageFor(error));
+      _showMessage(
+        failureMessage(
+          context.l10n,
+          classifyExtractorFailure(error.code),
+        ),
+      );
     } catch (error) {
       if (!mounted) return;
-      _showMessage('Could not read that link.');
-    }
-  }
-
-  /// Turns a native extractor failure into a sentence a user can act on.
-  String _messageFor(ExtractorException error) {
-    switch (error.code) {
-      case 'NO_EXTRACTOR':
-        return 'SnapMedia has no reader for that link yet. It reads YouTube, '
-            'TikTok, X and Facebook links.';
-      case 'INVALID_ARGS':
-        return 'That link has no video address in it. Copy the link from the '
-            'app you found it in and try again.';
-      default:
-        return error.message;
+      _showMessage(
+        failureMessage(
+          context.l10n,
+          classifyDownloadFailure(error),
+        ),
+      );
     }
   }
 
   Future<void> _download(ExtractorFormat format) async {
     final result = _result;
     if (result == null) return;
+    final l10n = context.l10n;
     final manager = context.read<DownloadManagerService>();
-    final title = result.title.isEmpty ? 'SnapMedia download' : result.title;
+    final title =
+        result.title.isEmpty ? l10n.snapmediaDownload : result.title;
     try {
       await manager.enqueueDirect(
         title: title,
@@ -140,14 +142,18 @@ class _LinkScreenState extends State<LinkScreen> {
         isAudio: format.isAudio,
         isImage: format.isImage,
         sizeBytes: format.sizeBytes,
-        sourceName: result.site.isEmpty ? 'Site' : result.site,
+        sourceName: result.site.isEmpty ? l10n.siteFallback : result.site,
         headers: format.headers,
         thumbnailUrl: result.thumbnailUrl,
       );
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not start that download: $error')),
+        SnackBar(
+          content: Text(
+            l10n.couldNotStartDownload(isolateLtr(error.toString())),
+          ),
+        ),
       );
       return;
     }
@@ -155,11 +161,11 @@ class _LinkScreenState extends State<LinkScreen> {
     final openDownloads = widget.onOpenDownloads;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Downloading ${format.label}'),
+        content: Text(l10n.downloadingFormat(isolateLtr(format.label))),
         action: openDownloads == null
             ? null
             : SnackBarAction(
-                label: 'My Files',
+                label: l10n.myFilesTitle,
                 textColor: AppTheme.accentGold,
                 onPressed: openDownloads,
               ),
@@ -178,16 +184,15 @@ class _LinkScreenState extends State<LinkScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final resultMeta = _result == null ? '' : _resultMeta(_result!);
     return Scaffold(
-      appBar: AppBar(title: const Text('Download from a link')),
+      appBar: AppBar(title: Text(l10n.linkTitle)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'Paste a link from YouTube, TikTok, X or Facebook. SnapMedia reads '
-            'the formats the site itself reports, then downloads the one you '
-            'pick.',
+            l10n.linkIntro,
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -198,6 +203,8 @@ class _LinkScreenState extends State<LinkScreen> {
             keyboardType: TextInputType.url,
             textInputAction: TextInputAction.go,
             onSubmitted: (_) => _resolve(),
+            // A pasted link is Latin, so the field itself reads left-to-right.
+            textDirection: TextDirection.ltr,
             decoration: InputDecoration(
               hintText: 'https://',
               filled: true,
@@ -231,7 +238,7 @@ class _LinkScreenState extends State<LinkScreen> {
           if (_result != null) ...[
             const SizedBox(height: 8),
             Text(
-              _result!.title.isEmpty ? 'That link' : _result!.title,
+              _result!.title.isEmpty ? l10n.thatLink : _result!.title,
               style: theme.textTheme.titleMedium,
             ),
             if (resultMeta.isNotEmpty)

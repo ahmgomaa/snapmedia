@@ -1,4 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+
+import '../models/download_task.dart';
 import '../models/media_item.dart';
 
 /// One downloadable choice reported by a site extractor.
@@ -14,6 +19,10 @@ class ExtractorFormat {
     required this.headers,
     this.height = 0,
     this.hasAudio = true,
+    this.audioUrl = '',
+    this.audioMime = '',
+    this.audioExtension = '',
+    this.audioHeaders = const {},
   });
 
   final String label;
@@ -31,14 +40,30 @@ class ExtractorFormat {
   /// False for a DASH video stream with no audio track of its own.
   final bool hasAudio;
 
-  factory ExtractorFormat.fromMap(Map<dynamic, dynamic> map) {
-    final headers = <String, String>{};
-    final raw = map['headers'];
+  /// The audio stream to join onto this video-only format, chosen by the
+  /// extractor because it knows which codecs the muxer can take. Empty when
+  /// there is no pair, which is the extractor saying "hide this row".
+  final String audioUrl;
+  final String audioMime;
+  final String audioExtension;
+
+  bool get hasAudioPair => audioUrl.isNotEmpty;
+
+  /// Headers the audio request needs, the same client and Referer as the video.
+  final Map<String, String> audioHeaders;
+
+  static Map<String, String> _stringMap(Object? raw) {
+    final out = <String, String>{};
     if (raw is Map) {
       raw.forEach((key, value) {
-        headers['$key'] = '$value';
+        out['$key'] = '$value';
       });
     }
+    return out;
+  }
+
+  factory ExtractorFormat.fromMap(Map<dynamic, dynamic> map) {
+    final headers = _stringMap(map['headers']);
     return ExtractorFormat(
       label: '${map['label'] ?? ''}',
       url: '${map['url'] ?? ''}',
@@ -50,6 +75,10 @@ class ExtractorFormat {
       headers: headers,
       height: (map['height'] as num?)?.toInt() ?? 0,
       hasAudio: map['hasAudio'] != false,
+      audioUrl: '${map['audioUrl'] ?? ''}',
+      audioMime: '${map['audioMime'] ?? ''}',
+      audioExtension: '${map['audioExtension'] ?? ''}',
+      audioHeaders: _stringMap(map['audioHeaders']),
     );
   }
 }
@@ -127,11 +156,98 @@ class ExtractorService {
     }
   }
 
+  /// What the engine itself downloaded: the share target and the native
+  /// engine publish finished files into the public Download/SnapMedia folder
+  /// and record them in its history. Nothing else in the app can see those
+  /// files, so My Files reads them here and lists them beside its own.
+  ///
+  /// Only finished entries with a file on disk come back, newest first, mapped
+  /// into the same [DownloadTask] the rest of the screen already understands.
+  Future<List<DownloadTask>> recentDownloads() async {
+    try {
+      final raw = await _channel.invokeMethod<String>('recentDownloads');
+      if (raw == null || raw.isEmpty) return const [];
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const [];
+      final tasks = <DownloadTask>[];
+      for (final entry in decoded) {
+        if (entry is! Map) continue;
+        final task = downloadTaskFromEngineEntry(entry);
+        if (task != null) tasks.add(task);
+      }
+      tasks.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return tasks;
+    } catch (_) {
+      // A build without the engine, or a platform with no channel, simply has
+      // no engine downloads to show.
+      return const [];
+    }
+  }
+
   static String _friendly(String? message) {
     final text = (message ?? '').trim();
     if (text.isEmpty) return 'Could not read that link.';
     return text;
   }
+}
+
+/// One engine history entry as the app's own model, or null when it is not a
+/// finished file on disk. Kept here rather than in the screen so the mapping
+/// from the engine's record is testable on its own.
+DownloadTask? downloadTaskFromEngineEntry(Map<dynamic, dynamic> entry) {
+  String text(String key) => '${entry[key] ?? ''}'.trim();
+
+  if (text('status') != 'done') return null;
+  final path = text('path');
+  if (path.isEmpty) return null;
+
+  final mime = text('mime').toLowerCase();
+  final extension = p.extension(path).replaceFirst('.', '').toLowerCase();
+  final container = extension.isNotEmpty ? extension : _subtypeOf(mime);
+  final size = _intOf(entry['sizeBytes']) > 0
+      ? _intOf(entry['sizeBytes'])
+      : _intOf(entry['totalBytes']);
+  final finishedAt = _intOf(entry['finishedAt']);
+  final createdAt = _intOf(entry['createdAt']);
+  final id = text('id');
+
+  return DownloadTask(
+    id: id.isEmpty ? path : id,
+    mediaTitle: text('title').isEmpty ? p.basenameWithoutExtension(path) : text('title'),
+    thumbnailUrl: '',
+    sourceName: _hostOf(text('pageUrl')),
+    formatLabel: container.isEmpty ? 'file' : container.toUpperCase(),
+    container: container.isEmpty ? 'bin' : container,
+    isAudio: mime.startsWith('audio/'),
+    isImage: mime.startsWith('image/'),
+    requiresAudioExtraction: false,
+    url: text('url'),
+    savePath: path,
+    status: DownloadStatus.completed,
+    downloadedBytes: size,
+    totalBytes: size,
+    createdAt: DateTime.fromMillisecondsSinceEpoch(
+      finishedAt > 0 ? finishedAt : createdAt,
+    ),
+  );
+}
+
+int _intOf(Object? value) {
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse('${value ?? ''}') ?? 0;
+}
+
+String _subtypeOf(String mime) {
+  final slash = mime.indexOf('/');
+  if (slash < 0 || slash == mime.length - 1) return '';
+  return mime.substring(slash + 1).split('+').first;
+}
+
+String _hostOf(String pageUrl) {
+  final uri = Uri.tryParse(pageUrl);
+  final host = uri?.host ?? '';
+  return host.isEmpty ? 'SnapMedia' : host;
 }
 
 class ExtractorException implements Exception {
@@ -212,6 +328,10 @@ extension ExtractorResultMedia on ExtractorResult {
           sizeBytes: format.sizeBytes > 0 ? format.sizeBytes : null,
           qualityBadge: format.quality.isEmpty ? null : format.quality,
           headers: format.headers,
+          audioUrl: format.audioUrl,
+          audioMime: format.audioMime,
+          audioExtension: format.audioExtension,
+          audioHeaders: format.audioHeaders,
           // Without these the picker cannot group by resolution and treats a
           // silent DASH stream as if it had sound.
           height: format.height,

@@ -9,12 +9,15 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <!-- Held only while bytes are moving, so a download survives the screen turning off. -->
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <application
-        android:label="SnapMedia"
+        android:label="@string/app_name"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:usesCleartextTraffic="true"
+        android:supportsRtl="true"
         android:extractNativeLibs="true">
         <activity
             android:name=".MainActivity"
@@ -65,6 +68,7 @@
         </activity>
         <activity
             android:name=".ShareReceiverActivity"
+            android:label="@string/app_name"
             android:excludeFromRecents="true"
             android:exported="true"
             android:taskAffinity=""
@@ -83,6 +87,14 @@
             android:exported="false"
             android:foregroundServiceType="dataSync"
             android:stopWithTask="false" />
+
+        <!-- Keeps audio playing, with its media notification, while the app is
+             in the background. Started by the player, never exported. -->
+        <service
+            android:name=".PlaybackService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

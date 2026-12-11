@@ -27,8 +27,8 @@ class FormatChoice {
   /// Video-only variants at this height, best container first.
   final List<MediaFormatOption> videoOnly;
 
-  /// The audio stream that would be joined onto [videoOnly] to make this row
-  /// a file with sound. Null when the site offered no audio at all.
+  /// The audio stream the extractor attached to this row's video, to be joined
+  /// on so the row produces a file with sound. Null when it attached none.
   final MediaFormatOption? audioForPair;
 
   bool get hasSound => muxed.isNotEmpty;
@@ -95,16 +95,6 @@ class FormatChoices {
 
   static const int _recommendedCeiling = 1080;
 
-  /// The engine copies samples with MediaMuxer, which handles H.264 video and
-  /// AAC audio only. A pair in any other codec would be refused at download
-  /// time, so the picker must not offer it as if it worked.
-  static const Set<String> _muxableVideoContainers = {'mp4', 'm4v'};
-  static const Set<String> _muxableAudioContainers = {'m4a', 'aac'};
-
-  static bool canJoin(MediaFormatOption video, MediaFormatOption audio) {
-    return _muxableVideoContainers.contains(video.container.toLowerCase()) &&
-        _muxableAudioContainers.contains(audio.container.toLowerCase());
-  }
 
   /// MP4 first, because it plays everywhere.
   static int _containerRank(String container) {
@@ -165,26 +155,40 @@ class FormatChoices {
     }
 
     audio.sort((a, b) => (b.sizeBytes ?? 0).compareTo(a.sizeBytes ?? 0));
-    // The largest audio is not always joinable (Opus in a WebM box), so a pair
-    // uses the largest stream the muxer can actually take.
-    final joinableAudio = audio
-        .where((option) => _muxableAudioContainers
-            .contains(option.container.toLowerCase()))
-        .firstOrNull;
 
     final video = <FormatChoice>[];
     for (final choice in byHeight.values) {
       choice.muxed.sort((a, b) => _compareVariants(a, b));
       choice.videoOnly.sort((a, b) => _compareVariants(a, b));
-      final joinableVideo = choice.videoOnly
-          .where((option) => _muxableVideoContainers
-              .contains(option.container.toLowerCase()))
-          .firstOrNull;
-      final pair = choice.muxed.isEmpty &&
-              choice.videoOnly.isNotEmpty &&
-              joinableVideo != null
-          ? joinableAudio
+      // The extractor attaches the audio stream to each video-only format it
+      // can be muxed with, and leaves the ones it cannot empty. Picking an
+      // audio stream here would propose Opus next to VP9 and be refused at
+      // download time, so the picker only takes what it was handed.
+      final pairedVideo = choice.muxed.isEmpty && choice.videoOnly.isNotEmpty
+          ? choice.videoOnly.firstWhere(
+              (option) => option.hasAudioPair,
+              orElse: () => choice.videoOnly.first,
+            )
           : null;
+      MediaFormatOption? pair;
+      if (pairedVideo != null && pairedVideo.hasAudioPair) {
+        // The attached stream is usually also listed as an audio-only option,
+        // so take that one: it carries the size, which is what makes the row's
+        // combined size honest.
+        pair = audio
+                .where((option) => option.url == pairedVideo.audioUrl)
+                .firstOrNull ??
+            MediaFormatOption(
+              id: '${pairedVideo.id}_audio',
+              label: 'audio',
+              container: pairedVideo.audioExtension.isEmpty
+                  ? 'm4a'
+                  : pairedVideo.audioExtension,
+              isAudio: true,
+              requiresAudioExtraction: false,
+              url: pairedVideo.audioUrl,
+            );
+      }
       final resolved = FormatChoice(
         height: choice.height,
         label: choice.label,

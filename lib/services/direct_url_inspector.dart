@@ -1,6 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
+import '../l10n/app_localizations.dart';
+import '../models/failure_cause.dart';
 import '../models/media_item.dart';
+import '../widgets/text_isolation.dart';
 
 class DirectUrlInspector {
   DirectUrlInspector({Dio? dio})
@@ -15,7 +18,12 @@ class DirectUrlInspector {
 
   final Dio _dio;
 
-  Future<MediaItem> inspectDirectUrl(String rawUrl) async {
+  /// [l10n] is the strings the item is built with, so a direct link never
+  /// shows an English label on an Arabic phone.
+  Future<MediaItem> inspectDirectUrl(
+    String rawUrl,
+    AppLocalizations l10n,
+  ) async {
     var trimmed = rawUrl.trim();
     if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
       trimmed = 'https://$trimmed';
@@ -23,11 +31,18 @@ class DirectUrlInspector {
 
     final uri = Uri.tryParse(trimmed);
     if (uri == null || uri.host.isEmpty) {
-      throw const FormatException('Please enter a valid http/https media URL');
+      throw const CauseFailure(FailureCause.unknownLink);
     }
 
     String contentType = '';
     int? contentLength;
+    // Why the HEAD/Range probe failed, when it did: a request that never got
+    // an answer is the network's fault, not a link the app cannot read.
+    FailureCause? probeFailure;
+    // The probe accepts every status below 500 so a permissive host still
+    // answers, which means a 403/404/410 comes back as a response rather than
+    // an exception; it still says the link it was given is dead.
+    int? probeStatus;
 
     try {
       final headResp = await _dio.head<dynamic>(
@@ -36,6 +51,7 @@ class DirectUrlInspector {
           validateStatus: (s) => s != null && s < 500,
         ),
       );
+      probeStatus = headResp.statusCode;
       if (headResp.statusCode != null &&
           headResp.statusCode! >= 200 &&
           headResp.statusCode! < 400) {
@@ -52,6 +68,7 @@ class DirectUrlInspector {
             validateStatus: (s) => s != null && s < 500,
           ),
         );
+        probeStatus = rangeResp.statusCode ?? probeStatus;
         contentType =
             rangeResp.headers.value('content-type')?.toLowerCase() ?? '';
         final contentRange = rangeResp.headers.value('content-range') ?? '';
@@ -62,8 +79,14 @@ class DirectUrlInspector {
         contentLength ??=
             int.tryParse(rangeResp.headers.value('content-length') ?? '');
       }
+    } on DioException catch (e) {
+      probeFailure = classifyDownloadFailure(e);
     } catch (_) {
       // Fall back to extension inspection if HEAD/Range fails on permissive server.
+    }
+    if (probeFailure == null &&
+        (probeStatus == 403 || probeStatus == 404 || probeStatus == 410)) {
+      probeFailure = FailureCause.linkExpired;
     }
 
     final pathLower = uri.path.toLowerCase();
@@ -89,9 +112,14 @@ class DirectUrlInspector {
         ['mp4', 'webm', 'ogv'].contains(ext);
 
     if (!isAudio && !isVideo) {
-      throw const FormatException(
-        'URL does not appear to point directly to a downloadable video or audio file. Open it in the Browser tab instead.',
-      );
+      // Nothing here says this is media: no media extension, and no media
+      // content type. When the probe failed, the cause is why it failed; a
+      // suffix the app does not know (a .php endpoint, say) is no evidence
+      // that the link is unreadable, because the host never answered.
+      if (probeFailure != null) {
+        throw CauseFailure(probeFailure);
+      }
+      throw const CauseFailure(FailureCause.unknownLink);
     }
 
     final container = ext.isEmpty ? (isAudio ? 'mp3' : 'mp4') : ext;
@@ -106,8 +134,8 @@ class DirectUrlInspector {
       MediaFormatOption(
         id: 'direct_primary',
         label: isAudio
-            ? '${container.toUpperCase()} Audio'
-            : '${container.toUpperCase()} Video',
+            ? l10n.detectedAudio(isolateLtr(container.toUpperCase()))
+            : l10n.detectedVideo(isolateLtr(container.toUpperCase())),
         container: container,
         isAudio: isAudio,
         requiresAudioExtraction: false,
@@ -121,7 +149,7 @@ class DirectUrlInspector {
       formats.add(
         MediaFormatOption(
           id: 'direct_extract_m4a',
-          label: 'Extract Audio (M4A)',
+          label: l10n.extractAudioM4a,
           container: 'm4a',
           isAudio: true,
           requiresAudioExtraction: true,
@@ -134,10 +162,10 @@ class DirectUrlInspector {
 
     return MediaItem(
       id: 'direct_${trimmed.hashCode}',
-      title: cleanTitle.isEmpty ? 'Direct Media Stream' : cleanTitle,
+      title: cleanTitle.isEmpty ? l10n.directLinkDetected : cleanTitle,
       author: uri.host,
       thumbnailUrl: '',
-      sourceName: 'Direct URL',
+      sourceName: l10n.directLinkDetected,
       pageUrl: trimmed,
       previewStreamUrl: trimmed,
       formats: formats,

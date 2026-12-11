@@ -1,0 +1,518 @@
+{
+  "@@locale": "en",
+  "appTitle": "SnapMedia",
+  "navHome": "Home",
+  "navLink": "Link",
+  "navBrowser": "Browser",
+  "navMyFiles": "My Files",
+  "navMe": "Me",
+  "addedToDownloadQueue": "Added to download queue",
+  "view": "View",
+  "cancel": "Cancel",
+  "retry": "Retry",
+  "clear": "Clear",
+  "play": "Play",
+  "pause": "Pause",
+  "resume": "Resume",
+  "next": "Next",
+  "previous": "Previous",
+  "download": "Download",
+  "closePlayer": "Close player",
+  "loop": "Loop",
+  "rewind10s": "Rewind 10s",
+  "forward10s": "Forward 10s",
+  "toggleRotation": "Toggle rotation",
+  "minimizeToMiniPlayer": "Minimize to Mini-Player",
+  "noMediaSelected": "No media selected",
+  "downloadFailed": "Download failed",
+  "unknownSize": "Unknown size",
+  "siteFallback": "Site",
+  "webFallback": "Web",
+  "snapmediaDownload": "SnapMedia download",
+  "thatLink": "That link",
+  "megabytesPerSecond": "{value} MB/s",
+  "@megabytesPerSecond": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "kilobytesPerSecond": "{value} KB/s",
+  "@kilobytesPerSecond": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "switchToLightMode": "Switch to light mode",
+  "switchToNightMode": "Switch to night mode",
+  "myFilesTitle": "My Files",
+  "downloadingTab": "Downloading ({count})",
+  "@downloadingTab": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadedTab": "Downloaded ({count})",
+  "@downloadedTab": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "noActiveDownloads": "No active downloads",
+  "noActiveDownloadsBody": "Pick any video or track from Home or Browser to start downloading.",
+  "itemsInQueue": "{count, plural, =1{1 item in queue} other{{count} items in queue}}",
+  "@itemsInQueue": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "pauseAll": "Pause All",
+  "resumeAll": "Resume All",
+  "filterAll": "All",
+  "filterVideo": "Video",
+  "noOfflineFiles": "No offline files in this view yet.",
+  "deleteFile": "Delete file",
+  "statusQueued": "Queued",
+  "statusWaitingForWifi": "Waiting for Wi-Fi",
+  "statusPaused": "Paused",
+  "statusExtractingAudio": "Extracting Audio...",
+  "statusCompleted": "Completed",
+  "statusCanceled": "Canceled",
+  "fileMeta": "{container} • {size}",
+  "@fileMeta": {
+    "placeholders": {
+      "container": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTitle": "Me & Settings",
+  "unlimited": "Unlimited",
+  "maxSpeedTitle": "Max Download Speed",
+  "maxConcurrentTitle": "Max Concurrent Downloads",
+  "simultaneousDownloads": "{count, plural, =1{1 simultaneous download} other{{count} simultaneous downloads}}",
+  "@simultaneousDownloads": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "offlineMediaStorage": "Offline Media Storage",
+  "refreshStorageTotal": "Refresh storage total",
+  "storageSummary": "{count, plural, =1{1 file} other{{count} files}} · {size}",
+  "@storageSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "appearance": "Appearance",
+  "nightMode": "Night Mode",
+  "darkThemeActive": "Dark obsidian theme active",
+  "lightThemeActive": "Standard light theme active",
+  "downloadManager": "Download Manager",
+  "wifiOnlyDownloads": "Wi-Fi Only Downloads",
+  "wifiOnlySubtitle": "Hold new downloads until Wi-Fi is available",
+  "maxSpeedLimit": "Max Speed Limit",
+  "concurrentDownloads": "Concurrent Downloads",
+  "parallelTasks": "{count, plural, =1{1 parallel task} other{{count} parallel tasks}}",
+  "@parallelTasks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "aboutSection": "About",
+  "aboutVersion": "SnapMedia v{version} (Open Media Edition)",
+  "@aboutVersion": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutBody": "Built for offline playback of media you are allowed to download: direct non-DRM HTML5 audio and video streams from any page you open in the browser.",
+  "linkTitle": "Download from a link",
+  "linkIntro": "Paste a link from YouTube, X, TikTok or Facebook. SnapMedia reads the formats the site itself reports, then downloads the one you pick. Some YouTube videos ask you to sign in before they will hand over their streams, and SnapMedia says so instead of downloading.",
+  "pasteLinkFirst": "Paste a link first.",
+  "couldNotReadLink": "Could not read that link.",
+  "couldNotStartDownload": "Could not start that download: {error}",
+  "@couldNotStartDownload": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadingFormat": "Downloading {format}",
+  "@downloadingFormat": {
+    "placeholders": {
+      "format": {
+        "type": "String"
+      }
+    }
+  },
+  "openMediaBrowser": "Open Media Browser",
+  "readingFormats": "Reading {site} formats with the extractor",
+  "@readingFormats": {
+    "placeholders": {
+      "site": {
+        "type": "String"
+      }
+    }
+  },
+  "extractorFailed": "{site} needs the extractor, which failed: {error}",
+  "@extractorFailed": {
+    "placeholders": {
+      "site": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "noFormatsFrom": "{site} returned no downloadable formats.",
+  "@noFormatsFrom": {
+    "placeholders": {
+      "site": {
+        "type": "String"
+      }
+    }
+  },
+  "detectedAudio": "Detected {container} Audio",
+  "@detectedAudio": {
+    "placeholders": {
+      "container": {
+        "type": "String"
+      }
+    }
+  },
+  "detectedVideo": "Detected {container} Video",
+  "@detectedVideo": {
+    "placeholders": {
+      "container": {
+        "type": "String"
+      }
+    }
+  },
+  "extractAudioM4a": "Extract Audio (M4A)",
+  "noDetectedMedia": "No downloadable HTML5 video/audio detected yet. Start playing a video on the page or tap Scan.",
+  "downloadCount": "Download ({count})",
+  "@downloadCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "scanMedia": "Scan Media",
+  "readingSite": "Reading {site}",
+  "@readingSite": {
+    "placeholders": {
+      "site": {
+        "type": "String"
+      }
+    }
+  },
+  "backTooltip": "Back",
+  "forwardTooltip": "Forward",
+  "scanPageTooltip": "Scan page for media",
+  "reloadTooltip": "Reload",
+  "urlHint": "Enter a URL or search the web",
+  "fetchingFormats": "Fetching available formats...",
+  "noStreamsFound": "No downloadable video, audio or photo file was found for this item.",
+  "musicAndAudio": "Music & Audio",
+  "videoResolution": "Video Resolution",
+  "selectFormat": "Select a format",
+  "downloadFormat": "Download {label} ({size})",
+  "@downloadFormatNoSize": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "downloadFormatNoSize": "Download {label}",
+  "@downloadFormat": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "pasteHttpLink": "Paste a link that starts with http:// or https://",
+  "urlFieldHint": "Paste a video or audio link",
+  "close": "Close",
+  "linkDidNotResolve": "That link did not resolve",
+  "openInAppBrowser": "Open in the in-app browser",
+  "pasteNothing": "Nothing to paste. Copy a video or audio link first.",
+  "pasteNotLink": "That is not a link. Copy a URL that starts with http:// or https://.",
+  "pasteFromClipboard": "Paste a link from the clipboard",
+  "getThisFile": "Get this file",
+  "getFile": "Get file",
+  "directLinkDetected": "Direct link detected",
+  "nothingDownloadingYet": "Nothing downloading yet",
+  "nothingDownloadingBody": "Paste a link above, or open any page in the in-app browser and download what it finds. Saved files appear here and in My Files.",
+  "pasteLink": "Paste a link",
+  "seeAll": "See all",
+  "recentlySaved": "Recently saved",
+  "sitesSnapmediaReads": "Sites SnapMedia can read",
+  "sitesSubtitle": "The Link tab asks these sites for their real formats instead of looking for a plain video file.",
+  "filterPhotos": "Photos",
+  "photos": "Photos",
+  "cancelDownload": "Cancel download",
+  "tryAgain": "Try again",
+  "foundOnPage": "{count} found on the page",
+  "@foundOnPage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadingCount": "{count} downloading",
+  "@downloadingCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "downloadsCount": "Downloads ({count})",
+  "@downloadsCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "videoSection": "Video",
+  "audioOnly": "Audio only",
+  "recommended": "Recommended",
+  "statusWaitingInQueue": "Waiting in queue",
+  "statusConvertingAudio": "Converting to audio",
+  "savedWithSize": "Saved  •  {size}",
+  "@savedWithSize": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "etaUnderSecond": "under a second left",
+  "etaSeconds": "{value}s left",
+  "@etaSeconds": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "etaMinutes": "{value} min left",
+  "@etaMinutes": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "etaHours": "{value} h left",
+  "@etaHours": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "failureUnknownLink": "SnapMedia does not recognise that link. Paste a link to a page with a video on it, or a direct link to a media file.",
+  "failureExtractorFailed": "The extractor could not read that link. Try again, or open the page in the browser tab.",
+  "failureLinkExpired": "That link no longer works. Get a fresh link from the site.",
+  "failureNetwork": "No connection right now. Check your network and try again.",
+  "failureNoSpace": "There is not enough space on the device. Free some space and try again.",
+  "failurePermission": "SnapMedia is not allowed to write to storage. Allow it in the device settings and try again.",
+  "failureUnknown": "That download failed. Try again.",
+  "sortFilesTitle": "Sort files",
+  "sortByField": "Sort by {field}",
+  "@sortByField": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "sortByDate": "Date added",
+  "sortBySize": "File size",
+  "sortByName": "Name",
+  "sortByType": "Type",
+  "sortDateDetail": "Newest first",
+  "sortSizeDetail": "Largest first",
+  "sortNameDetail": "A to Z",
+  "sortTypeDetail": "Videos, then audio, then photos",
+  "searchDownloads": "Search downloaded files",
+  "clearSearch": "Clear search",
+  "selectEveryFile": "Select every file in view",
+  "stopSelecting": "Stop selecting",
+  "selectedCount": "{count, plural, =1{1 selected} other{{count} selected}}",
+  "@selectedCount": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "shareSelection": "Share",
+  "deleteSelection": "Delete",
+  "undoDelete": "Undo",
+  "deletedFile": "Deleted \"{title}\"",
+  "@deletedFile": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "deletedFiles": "{count, plural, =1{Deleted 1 file} other{Deleted {count} files}}",
+  "@deletedFiles": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "filesSummary": "{count, plural, =1{1 file • {size}} other{{count} files • {size}}}",
+  "@filesSummary": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "fileKindVideo": "Video",
+  "fileKindAudio": "Audio",
+  "fileKindPhoto": "Photo",
+  "fileActions": "Actions for {title}",
+  "@fileActions": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "fileDate": "{date}",
+  "@fileDate": {
+    "placeholders": {
+      "date": {
+        "type": "DateTime",
+        "format": "yMd"
+      }
+    }
+  },
+  "noFilesYet": "No files yet",
+  "noFilesYetBody": "Finished downloads land here with their size and date. Pick something from Home, paste a link, or browse the web.",
+  "noSearchResults": "No files match \"{query}\"",
+  "@noSearchResults": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "noSearchResultsBody": "Search looks at the title, the file type and where the file came from.",
+  "noKindFiles": "No {kind} yet",
+  "@noKindFiles": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "noKindFilesBody": "Nothing in the library is a {kind} right now.",
+  "@noKindFilesBody": {
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "showEveryFile": "Show every file",
+  "shareSheetFailed": "Could not open the share sheet",
+  "closeSearch": "Close search",
+  "filterAudio": "Audio",
+  "removedFromLibrary": "Removed \"{title}\" from My Files. The file stays in Downloads.",
+  "@removedFromLibrary": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "removedFromLibraryMany": "Removed {count} files from My Files. The ones in Downloads stay on your phone.",
+  "@removedFromLibraryMany": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  },
+  "playbackSpeed": "Playback speed",
+  "speedNormal": "Normal (1x)",
+  "queueTitle": "Queue",
+  "queueCount": "{count} in queue",
+  "@queueCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "queueNowPlaying": "Now playing",
+  "queueRemove": "Remove from queue",
+  "queueEmpty": "Nothing queued yet.",
+  "upNext": "Up next: {title}",
+  "@upNext": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "stillDownloadingPercent": "Still downloading ({percent}%). It plays when the download finishes.",
+  "@stillDownloadingPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "stillDownloading": "Still downloading. It plays when the download finishes.",
+  "fileMissing": "The file is missing from this device. It may have been deleted or moved.",
+  "noFileForDownload": "This download has no file on the device.",
+  "fileUnreadable": "The file could not be opened.",
+  "downloadIncomplete": "This download did not finish. Resume it from My Files to play it.",
+  "playbackFailed": "This file could not be played."
+}

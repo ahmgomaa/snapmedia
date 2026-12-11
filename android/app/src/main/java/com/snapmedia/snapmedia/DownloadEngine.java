@@ -36,6 +36,8 @@ public final class DownloadEngine implements Download {
     private static final int MAX_SEGMENT_RETRIES = 3;
     private static final long PROGRESS_TICK_MS = 500L;
     private static final long REPORT_INTERVAL_MS = 1000L;
+    /** How long a running transfer may move no bytes before it is called stalled. */
+    private static final long STALL_TIMEOUT_MS = 20000L;
 
     public interface Listener {
         void onProgress(DownloadTask task, long bytesPerSecond, long secondsLeft);
@@ -67,6 +69,7 @@ public final class DownloadEngine implements Download {
     private volatile boolean paused;
     private volatile boolean canceled;
     private volatile boolean restartFromZero;
+    private volatile boolean stalled;
     private DownloadStorage.Sink sink;
     private String firstErrorCode = "";
     private String firstErrorDetail = "";
@@ -129,7 +132,14 @@ public final class DownloadEngine implements Download {
         }
 
         if (!task.probed) {
-            probe();
+            if (HttpRange.hasFixedRange(task.url)) {
+                // The URL is one fixed byte range: a probe with our own Range header would be
+                // refused. Ask for the whole thing and take what the server sends.
+                task.supportsRange = false;
+                task.probed = true;
+            } else {
+                probe();
+            }
             if (canceled) {
                 task.state = DownloadTask.STATE_CANCELED;
                 listener.onState(task);
@@ -185,6 +195,10 @@ public final class DownloadEngine implements Download {
             task.state = DownloadTask.STATE_CANCELED;
             task.bytesPerSecond = 0;
             listener.onState(task);
+            return;
+        }
+        if (stalled) {
+            fail(DownloadError.STALL, context.getString(R.string.download_error_stalled));
             return;
         }
         if (paused) {
@@ -334,7 +348,7 @@ public final class DownloadEngine implements Download {
         @Override
         public void run() {
             int failures = 0;
-            while (!paused && !canceled && !restartFromZero) {
+            while (!paused && !canceled && !restartFromZero && !stalled) {
                 if (segment.complete()) {
                     return;
                 }
@@ -442,7 +456,7 @@ public final class DownloadEngine implements Download {
                 long readThisRound = 0;
                 boolean streamEnded = false;
                 byte[] buffer = new byte[CHUNK];
-                while (!paused && !canceled && !restartFromZero) {
+                while (!paused && !canceled && !restartFromZero && !stalled) {
                     int read = in.read(buffer);
                     if (read < 0) {
                         streamEnded = true;
@@ -474,7 +488,7 @@ public final class DownloadEngine implements Download {
         }
 
         private boolean retryOrGiveUp(int failures, String code, String detail) {
-            if (paused || canceled || restartFromZero) {
+            if (paused || canceled || restartFromZero || stalled) {
                 return false;
             }
             if (failures > MAX_SEGMENT_RETRIES) {
@@ -503,7 +517,7 @@ public final class DownloadEngine implements Download {
         }
         long wait = active.reserve(bytes, System.currentTimeMillis());
         while (wait > 0) {
-            if (paused || canceled || restartFromZero) {
+            if (paused || canceled || restartFromZero || stalled) {
                 return false;
             }
             long slice = Math.min(wait, 100L);
@@ -521,11 +535,22 @@ public final class DownloadEngine implements Download {
     private Thread startTicker() {
         Thread thread = new Thread(() -> {
             long lastReport = 0L;
+            long lastBytes = -1L;
+            long lastProgressAt = System.currentTimeMillis();
             while (!Thread.currentThread().isInterrupted()) {
                 long now = System.currentTimeMillis();
                 long bytes = done.get();
                 task.doneBytes = bytes;
                 speed.sample(bytes, now);
+                if (bytes > lastBytes) {
+                    lastBytes = bytes;
+                    lastProgressAt = now;
+                } else if (now - lastProgressAt > STALL_TIMEOUT_MS
+                        && task.state == DownloadTask.STATE_RUNNING) {
+                    // Nothing has arrived for a while: stop pretending and say so.
+                    stalled = true;
+                    closeConnections();
+                }
                 if (now - lastReport >= REPORT_INTERVAL_MS) {
                     lastReport = now;
                     long perSecond = speed.bytesPerSecond(now);
@@ -715,7 +740,7 @@ public final class DownloadEngine implements Download {
                 conn.setRequestProperty("User-Agent", agent);
             }
         }
-        if (from >= 0) {
+        if (from >= 0 && !HttpRange.hasFixedRange(task.url)) {
             conn.setRequestProperty("Range", HttpRange.header(from, to));
         }
         if (!TextUtils.isEmpty(task.etag)) {

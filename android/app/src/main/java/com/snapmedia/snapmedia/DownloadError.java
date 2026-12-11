@@ -21,6 +21,10 @@ public final class DownloadError {
     public static final String PUBLISH = "publish";
     /** The two streams cannot be joined by MediaMuxer (VP9/Opus/WebM). */
     /** A stream playlist that could not be read, was empty, or is live. */
+    /** The transfer moved no bytes for long enough that something is wrong. */
+    public static final String STALL = "stalled";
+    /** The server refused the byte range we asked for; the segment restarts from zero. */
+    public static final String RANGE_REJECTED = "range_rejected";
     public static final String STREAM_MANIFEST = "stream_manifest";
     public static final String STREAM_EMPTY = "stream_empty";
     public static final String STREAM_LIVE = "stream_live";
@@ -34,6 +38,18 @@ public final class DownloadError {
     public static final String UNKNOWN = "unknown";
 
     private DownloadError() {
+    }
+
+    /** True when a detail string is an exception's text rather than something a person can use. */
+    public static boolean looksTechnical(String detail) {
+        if (detail == null) {
+            return true;
+        }
+        String value = detail.toLowerCase(java.util.Locale.US);
+        return value.contains("exception") || value.contains("status code of")
+                || value.contains("java.") || value.contains("javax.")
+                || value.contains("okhttp") || value.contains("dio")
+                || value.contains("socket") || value.contains("null pointer");
     }
 
     /** True for failures that are worth retrying on their own (the network came back). */
@@ -72,6 +88,9 @@ public final class DownloadError {
             return TextUtils.isEmpty(extra)
                     ? context.getString(R.string.download_error_stream_ranges) : extra;
         }
+        if (STALL.equals(code)) {
+            return context.getString(R.string.download_error_stalled);
+        }
         if (STREAM_LIVE.equals(code)) {
             return context.getString(R.string.download_error_stream_live);
         }
@@ -95,7 +114,9 @@ public final class DownloadError {
         if (DISK.equals(code)) {
             return context.getString(R.string.download_error_disk, extra);
         }
-        return TextUtils.isEmpty(extra)
+        // Never put a raw exception into a message a person reads: an HTTP client's own text
+        // ("status code of 403", "java.io.IOException") belongs in the log, not the UI.
+        return TextUtils.isEmpty(extra) || looksTechnical(extra)
                 ? context.getString(R.string.download_error_unknown_short)
                 : context.getString(R.string.download_error_unknown, extra);
     }

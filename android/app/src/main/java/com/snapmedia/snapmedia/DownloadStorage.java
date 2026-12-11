@@ -331,9 +331,13 @@ public final class DownloadStorage {
         }
         Sink sink = new MediaStoreSink(resolver, task, uri, descriptor);
         try {
-            // A provider that hands back something unseekable cannot take range writes. Probe it
-            // here so open() can fall back to the part file instead of failing mid-transfer.
+            // Prove the descriptor is usable before the transfer starts: a provider that hands back
+            // something unseekable, or that accepts the handle but takes no bytes, would otherwise
+            // stall the download at 0%. Writing one byte at offset 0 and truncating is the smallest
+            // honest test, and open() falls back to the part file when it fails.
             sink.length();
+            sink.write(0L, new byte[]{0}, 1);
+            sink.truncate(0L);
         } catch (IOException e) {
             sink.abort(context, task);
             throw e;
@@ -385,8 +389,19 @@ public final class DownloadStorage {
             }
             ByteBuffer bytes = ByteBuffer.wrap(buffer, 0, length);
             long at = position;
+            int idleRounds = 0;
             while (bytes.hasRemaining()) {
-                at += channel.write(bytes, at);
+                int written = channel.write(bytes, at);
+                if (written <= 0) {
+                    // A provider that accepts the descriptor but never takes the bytes would spin
+                    // here forever, which is exactly how a download sits at 0% with no error.
+                    if (++idleRounds > 3) {
+                        throw new IOException("the provider did not accept a write");
+                    }
+                    continue;
+                }
+                idleRounds = 0;
+                at += written;
             }
         }
 

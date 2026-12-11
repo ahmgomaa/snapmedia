@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snapmedia/models/download_task.dart';
+import 'package:snapmedia/models/failure_cause.dart';
 import 'package:snapmedia/models/media_item.dart';
 import 'package:snapmedia/services/audio_extractor_service.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
@@ -856,7 +857,13 @@ void main() {
       );
       expect(manager.allTasks.first.errorMessage, isNotEmpty);
       expect(manager.allTasks.first.speedBytesPerSec, 0);
+      expect(
+        manager.allTasks.first.failureCause,
+        FailureCause.network,
+        reason: 'a connection error is the network, not an unknown failure',
+      );
       expect(savedTasks(prefs).single['status'], 'failed');
+      expect(savedTasks(prefs).single['failureCause'], 'network');
 
       await manager.resumeAll();
       await waitFor(
@@ -866,6 +873,64 @@ void main() {
       expect(manager.allTasks.first.errorMessage, isNull);
       expect(adapter.requests, hasLength(2));
       expect(task.id, manager.allTasks.first.id);
+    });
+
+    test('a dead media link is reported as an expired link', () async {
+      final manager = buildManager();
+      await manager.init(prefs);
+      adapter.respond(
+        (request) => throw DioException(
+          requestOptions: request,
+          type: DioExceptionType.badResponse,
+          response: Response<void>(requestOptions: request, statusCode: 410),
+        ),
+      );
+
+      await manager.enqueueDownload(
+        item: mediaItem('Gone clip'),
+        format: videoFormat(),
+      );
+      await waitFor(
+        () => manager.allTasks.first.status == DownloadStatus.failed,
+        description: 'the download to fail',
+      );
+
+      // The handler that catches a rejected status has to classify it, or the
+      // card falls back to the generic sentence instead of asking for a fresh
+      // link.
+      expect(manager.allTasks.first.failureCause, FailureCause.linkExpired);
+      expect(savedTasks(prefs).single['failureCause'], 'linkExpired');
+    });
+
+    test('a 403 and a 404 are expired links too', () async {
+      for (final status in [403, 404]) {
+        final manager = buildManager();
+        await manager.init(prefs);
+        adapter.respond(
+          (request) => throw DioException(
+            requestOptions: request,
+            type: DioExceptionType.badResponse,
+            response:
+                Response<void>(requestOptions: request, statusCode: status),
+          ),
+        );
+
+        await manager.enqueueDownload(
+          item: mediaItem('Refused clip $status'),
+          format: videoFormat(),
+        );
+        await waitFor(
+          () => manager.allTasks.first.status == DownloadStatus.failed,
+          description: 'the $status download to fail',
+        );
+        expect(
+          manager.allTasks.first.failureCause,
+          FailureCause.linkExpired,
+          reason: 'status $status',
+        );
+        manager.dispose();
+        managers.remove(manager);
+      }
     });
 
     test('pauses everything that is waiting', () async {

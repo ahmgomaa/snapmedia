@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snapmedia/l10n/app_localizations.dart';
 import 'package:snapmedia/main.dart';
 import 'package:snapmedia/models/download_task.dart';
 import 'package:snapmedia/models/media_item.dart';
@@ -556,6 +557,32 @@ void main() {
     });
   });
 
+
+  group('Range handling', () {
+    test('a URL that names its own range is never resumed', () {
+      // A YouTube video-only URL serves exactly the range in its query; a
+      // Range header on top of that earns a 403 from googlevideo.
+      expect(
+        DownloadManagerService.hasFixedRangeForTesting(
+          'https://rr3.googlevideo.com/videoplayback?expire=1&range=0-913841&mime=video%2Fmp4',
+        ),
+        isTrue,
+      );
+      expect(
+        DownloadManagerService.hasFixedRangeForTesting(
+          'https://example.invalid/clip.mp4?token=abc',
+        ),
+        isFalse,
+      );
+      expect(
+        DownloadManagerService.hasFixedRangeForTesting(
+          'https://example.invalid/clip.mp4',
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('FormatPickerSheet', () {
     testWidgets('lists the audio and video formats of an item', (tester) async {
       const item = MediaItem(
@@ -591,6 +618,9 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          // The sheet reads its strings from the app's localizations.
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: const <Locale>[Locale('en')],
           home: Builder(
             builder: (context) => Scaffold(
               body: Center(
@@ -612,7 +642,18 @@ void main() {
       expect(find.byKey(const Key('format_row_720')), findsOneWidget);
       expect(find.text('Audio only'), findsOneWidget);
       expect(find.text('video only, no sound'), findsNothing);
-      expect(find.textContaining('Download 720p MP4'), findsOneWidget);
+      // The button isolates the Latin description, so match past the marks.
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Text &&
+              (widget.data ?? '')
+                  .replaceAll('\u2066', '')
+                  .replaceAll('\u2069', '')
+                  .contains('Download 720p MP4'),
+        ),
+        findsOneWidget,
+      );
     });
   });
 

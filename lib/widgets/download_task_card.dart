@@ -1,9 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import '../models/download_task.dart';
+import '../l10n/failure_messages.dart';
+import '../models/failure_cause.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import 'media_thumbnail.dart';
 import 'text_isolation.dart';
+import '../l10n/l10n.dart';
 
 /// A download in the queue or in the library, with the state it is really in:
 /// how far along it is, how fast it is going, how long is left, or why it
@@ -39,43 +42,46 @@ class DownloadTaskCard extends StatelessWidget {
   }
 
   /// Time left, computed from the bytes still to fetch and the current rate.
-  String? get _etaLabel {
+  String? _etaLabel(AppLocalizations l10n) {
     if (task.status != DownloadStatus.downloading) return null;
     if (task.speedBytesPerSec <= 0 || task.totalBytes <= 0) return null;
     final remaining = task.totalBytes - task.downloadedBytes;
     if (remaining <= 0) return null;
     final seconds = remaining / task.speedBytesPerSec;
-    if (seconds < 1) return 'under a second left';
-    if (seconds < 60) return '${seconds.round()}s left';
-    if (seconds < 3600) return '${(seconds / 60).round()} min left';
-    return '${(seconds / 3600).toStringAsFixed(1)} h left';
+    if (seconds < 1) return l10n.etaUnderSecond;
+    if (seconds < 60) return l10n.etaSeconds('${seconds.round()}');
+    if (seconds < 3600) return l10n.etaMinutes('${(seconds / 60).round()}');
+    return l10n.etaHours((seconds / 3600).toStringAsFixed(1));
   }
 
-  String get _statusLine {
+  String _statusLine(AppLocalizations l10n) {
     switch (task.status) {
       case DownloadStatus.queued:
-        return 'Waiting in queue';
+        return l10n.statusWaitingInQueue;
       case DownloadStatus.waitingForWifi:
-        return 'Waiting for Wi-Fi';
+        return l10n.statusWaitingForWifi;
       case DownloadStatus.downloading:
         final parts = <String>[
           if (_percentLabel.isNotEmpty) _percentLabel,
           FormatUtils.formatSpeed(task.speedBytesPerSec),
-          ?_etaLabel,
+          ?_etaLabel(l10n),
         ];
         return isolateLtr(parts.join('  •  '));
       case DownloadStatus.paused:
-        return 'Paused';
+        return l10n.statusPaused;
       case DownloadStatus.extractingAudio:
-        return 'Converting to audio';
+        return l10n.statusConvertingAudio;
       case DownloadStatus.completed:
-        return isolateLtr(
-          'Saved  •  ${FormatUtils.formatBytes(task.totalBytes)}',
+        return l10n.savedWithSize(
+          isolateLtr(
+            FormatUtils.formatBytes(task.totalBytes, unknown: l10n.unknownSize),
+          ),
         );
       case DownloadStatus.failed:
-        return task.errorMessage?.trim().isNotEmpty == true
-            ? task.errorMessage!
-            : 'Download failed';
+        return failureMessage(
+          l10n,
+          task.failureCause ?? FailureCause.unknown,
+        );
     }
   }
 
@@ -128,17 +134,27 @@ class DownloadTaskCard extends StatelessWidget {
                   style: theme.textTheme.titleSmall,
                 ),
                 const SizedBox(height: 3),
-                Text(
-                  isolateLtr(
-                    [
-                      if (task.formatLabel.trim().isNotEmpty) task.formatLabel,
-                      if (!isDone && task.totalBytes > 0)
-                        FormatUtils.formatBytes(task.totalBytes),
-                    ].join('  •  '),
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall,
+                // The size is short and the label is not: let the label give
+                // way, so "59.0 MB" is never cut to "59.0 ...".
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        task.formatLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                    if (!isDone && task.totalBytes > 0) ...[
+                      Text('  •  ', style: theme.textTheme.bodySmall),
+                      Text(
+                        isolateLtr(FormatUtils.formatBytes(task.totalBytes)),
+                        maxLines: 1,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: AppTheme.space8),
                 if (isExtracting || task.totalBytes > 0 || isDone)
@@ -160,7 +176,7 @@ class DownloadTaskCard extends StatelessWidget {
                   ),
                 const SizedBox(height: 5),
                 Text(
-                  _statusLine,
+                  _statusLine(context.l10n),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelSmall?.copyWith(
@@ -177,7 +193,7 @@ class DownloadTaskCard extends StatelessWidget {
               children: [
                 if (isDone && onPlay != null)
                   IconButton(
-                    tooltip: 'Play',
+                    tooltip: context.l10n.play,
                     onPressed: onPlay,
                     icon: const Icon(Icons.play_arrow_rounded),
                     color: theme.colorScheme.primary,
@@ -190,12 +206,12 @@ class DownloadTaskCard extends StatelessWidget {
                     onTogglePause != null)
                   IconButton(
                     tooltip: switch (task.status) {
-                      DownloadStatus.downloading => 'Pause',
+                      DownloadStatus.downloading => context.l10n.pause,
                       DownloadStatus.queued ||
                       DownloadStatus.waitingForWifi =>
-                        'Pause',
-                      DownloadStatus.failed => 'Try again',
-                      _ => 'Resume',
+                        context.l10n.pause,
+                      DownloadStatus.failed => context.l10n.tryAgain,
+                      _ => context.l10n.resume,
                     },
                     onPressed: onTogglePause,
                     icon: Icon(
@@ -209,7 +225,7 @@ class DownloadTaskCard extends StatelessWidget {
                   ),
                 if (_isActive && onCancel != null)
                   IconButton(
-                    tooltip: 'Cancel download',
+                    tooltip: context.l10n.cancelDownload,
                     onPressed: onCancel,
                     icon: const Icon(Icons.close_rounded, size: 20),
                     color: theme.colorScheme.onSurfaceVariant,

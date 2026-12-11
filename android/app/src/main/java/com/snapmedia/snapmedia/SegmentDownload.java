@@ -158,17 +158,39 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
                     context.getString(R.string.download_error_stream_empty));
         }
         String text = fetchText(manifestUrl);
+        if (isDash(manifestUrl, text)) {
+            resolveDash(text, manifestUrl);
+            return;
+        }
         StreamPlaylist.Playlist playlist = StreamPlaylist.parse(text, manifestUrl);
+        StreamPlaylist.Variant chosenVariant = null;
         if (playlist.master) {
             StreamPlaylist.Variant variant = StreamPlaylist.pick(playlist, task.height);
+            chosenVariant = variant;
             if (variant == null) {
                 throw new StreamException(DownloadError.STREAM_EMPTY,
                         context.getString(R.string.download_error_stream_empty));
             }
-            task.mime = "application/vnd.apple.mpegurl";
-            task.manifestUrl = variant.uri;
-            text = fetchText(variant.uri);
-            playlist = StreamPlaylist.parse(text, variant.uri);
+            if (task.audioTrackOnly) {
+                // The audio side of a split stream: follow the variant's audio rendition.
+                String rendition = playlist.audioRenditionFor(variant);
+                if (rendition.isEmpty()) {
+                    // The variant carries its own audio; there is nothing extra to fetch.
+                    task.state = DownloadTask.STATE_DONE;
+                    task.savedPath = "";
+                    task.updatedAt = System.currentTimeMillis();
+                    listener.onState(task);
+                    return;
+                }
+                task.manifestUrl = rendition;
+                text = fetchText(rendition);
+                playlist = StreamPlaylist.parse(text, rendition);
+            } else {
+                task.mime = "application/vnd.apple.mpegurl";
+                task.manifestUrl = variant.uri;
+                text = fetchText(variant.uri);
+                playlist = StreamPlaylist.parse(text, variant.uri);
+            }
         }
         if (playlist.segments.isEmpty()) {
             throw new StreamException(DownloadError.STREAM_EMPTY,
@@ -183,32 +205,96 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
             throw new StreamException(DownloadError.STREAM_ENCRYPTED,
                     context.getString(R.string.download_error_stream_encrypted));
         }
-        if (playlist.byteRanges) {
-            // Several segments inside one object: appending whole objects would duplicate media.
-            throw new StreamException(DownloadError.STREAM_UNSUPPORTED,
-                    context.getString(R.string.download_error_stream_ranges));
-        }
-        if (!TextUtils.isEmpty(playlist.audioUri)) {
-            // The variant keeps its audio in a separate playlist; saving the video alone would be
-            // a silent download, which this app does not do.
+        if (!task.audioTrackOnly && !task.allowSplitAudio && playlist.splitAudio(chosenVariant)) {
+            // This variant's audio lives in its own playlist; saving the video alone would be a
+            // silent download, which this app does not do.
             throw new StreamException(DownloadError.STREAM_UNSUPPORTED,
                     context.getString(R.string.download_error_stream_split_audio));
         }
         task.initUrl = playlist.initUri;
         task.segmentUrls.clear();
         for (StreamPlaylist.Segment segment : playlist.segments) {
-            task.segmentUrls.add(segment.uri);
+            task.segmentUrls.add(segment.encode());
         }
         // fMP4 segments (with an init segment) are a plain MP4 once joined; TS segments are a
         // transport stream, which is what the file honestly is.
         boolean fmp4 = !TextUtils.isEmpty(playlist.initUri);
-        task.extension = fmp4 ? "mp4" : "ts";
-        task.mime = fmp4 ? "video/mp4" : "video/mp2t";
+        if (task.audioTrackOnly) {
+            task.extension = fmp4 ? "m4a" : "aac";
+            task.mime = fmp4 ? "audio/mp4" : "audio/aac";
+        } else {
+            task.extension = fmp4 ? "mp4" : "ts";
+            task.mime = fmp4 ? "video/mp4" : "video/mp2t";
+        }
         if (playlist.totalDuration() > 0 && task.totalBytes <= 0) {
             // Rough estimate from the bitrate so the progress bar has a scale; the real size is
             // whatever the segments add up to.
             long bits = (long) (playlist.totalDuration() * 2_000_000L);
             task.totalBytes = bits / 8L;
+        }
+        task.updatedAt = System.currentTimeMillis();
+        DownloadQueue.get(context).save();
+    }
+
+    private boolean isDash(String url, String body) {
+        if (url != null && url.toLowerCase(java.util.Locale.US).contains(".mpd")) {
+            return true;
+        }
+        String head = body == null ? "" : body.trim();
+        return head.startsWith("<?xml") || head.startsWith("<MPD") || head.contains("<MPD");
+    }
+
+    /** DASH: pick the video track and turn it into the same init + segment list HLS produces. */
+    private void resolveDash(String text, String manifestUrl) throws IOException {
+        DashManifest.Plan plan = DashManifest.parse(text, manifestUrl);
+        if (plan.dynamic) {
+            throw new StreamException(DownloadError.STREAM_LIVE,
+                    context.getString(R.string.download_error_stream_live));
+        }
+        if (plan.encrypted) {
+            throw new StreamException(DownloadError.STREAM_ENCRYPTED,
+                    context.getString(R.string.download_error_stream_encrypted));
+        }
+        if (plan.hasSeparateAudio() && !task.audioTrackOnly && !task.allowSplitAudio) {
+            // The audio lives in its own AdaptationSet; the video alone would be silent.
+            throw new StreamException(DownloadError.STREAM_UNSUPPORTED,
+                    context.getString(R.string.download_error_stream_split_audio));
+        }
+        DashManifest.Track track;
+        if (task.audioTrackOnly) {
+            if (!plan.hasSeparateAudio()) {
+                // The video set already carries audio; nothing extra to fetch.
+                task.state = DownloadTask.STATE_DONE;
+                task.savedPath = "";
+                task.updatedAt = System.currentTimeMillis();
+                listener.onState(task);
+                return;
+            }
+            track = plan.pickAudio();
+        } else {
+            track = plan.pickVideo(task.height);
+        }
+        if (track == null) {
+            throw new StreamException(DownloadError.STREAM_EMPTY,
+                    context.getString(R.string.download_error_stream_empty));
+        }
+        task.initUrl = track.initUrl;
+        task.segmentUrls.clear();
+        if (!track.singleFileUrl.isEmpty()) {
+            task.segmentUrls.add(track.singleFileUrl);
+        } else {
+            task.segmentUrls.addAll(track.segmentUrls);
+        }
+        if (task.segmentUrls.isEmpty()) {
+            throw new StreamException(DownloadError.STREAM_EMPTY,
+                    context.getString(R.string.download_error_stream_empty));
+        }
+        if (task.audioTrackOnly) {
+            task.extension = "m4a";
+            task.mime = "audio/mp4";
+        } else {
+            task.extension = "mp4";
+            task.mime = "video/mp4";
         }
         task.updatedAt = System.currentTimeMillis();
         DownloadQueue.get(context).save();
@@ -241,17 +327,30 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
     }
 
     /** Appends one URL to the part file, with retries and the shared speed limit. */
-    private void downloadOne(String url, boolean initSegment) throws IOException {
+    private void downloadOne(String encoded, boolean initSegment) throws IOException {
+        String url = StreamPlaylist.urlOf(encoded);
+        String range = StreamPlaylist.rangeOf(encoded);
         int failures = 0;
         while (true) {
             HttpURLConnection connection = null;
             long start = file.length();
             try {
-                connection = open(url, null);
+                connection = open(url, range);
                 int code = connection.getResponseCode();
+                if (code == 401 || code == 403) {
+                    // Refused, not missing: the site does not want this request. Retrying will not
+                    // change that, and calling it a dead link sends the user looking in the wrong
+                    // place.
+                    throw new StreamException(DownloadError.FORBIDDEN,
+                            context.getString(R.string.download_error_forbidden));
+                }
                 if (code == 404 || code == 410) {
                     throw new StreamException(DownloadError.SOURCE,
                             context.getString(R.string.download_error_source));
+                }
+                if (code == 416) {
+                    // Our range does not fit the object any more: start this segment again.
+                    throw new StreamException(DownloadError.RANGE_REJECTED, "");
                 }
                 if (code != HttpURLConnection.HTTP_OK && code != 206) {
                     throw new IOException("HTTP " + code);
@@ -270,6 +369,21 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
                     }
                 }
                 return;
+            } catch (StreamException e) {
+                if (DownloadError.RANGE_REJECTED.equals(e.code)) {
+                    // Trim back to the start of this segment and fetch it whole.
+                    try {
+                        file.setLength(start);
+                    } catch (IOException ignored) {
+                    }
+                    failures++;
+                    if (failures > MAX_RETRIES) {
+                        throw new StreamException(DownloadError.NETWORK,
+                                context.getString(R.string.download_error_cut_short));
+                    }
+                    continue;
+                }
+                throw e;
             } catch (IOException e) {
                 if (paused || canceled) {
                     return;
@@ -329,7 +443,7 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
         if (!TextUtils.isEmpty(task.pageUrl) && !task.headers.containsKey("Referer")) {
             connection.setRequestProperty("Referer", task.pageUrl);
         }
-        if (range != null) {
+        if (range != null && !HttpRange.hasFixedRange(url)) {
             connection.setRequestProperty("Range", range);
         }
         openConnection = connection;

@@ -4,6 +4,14 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// The release build is signed with the project's own test key, supplied by the
+// environment: GitHub Actions decodes it from repository secrets into a temp
+// file, and a local build can point at the same key with the same variables.
+// The key is deliberately not in the repository. When it is absent the build
+// falls back to the debug key, which is fine for a local APK but means that APK
+// will not install over one signed with the test key.
+val testKeystorePath: String? = System.getenv("SNAPMEDIA_KEYSTORE_PATH")?.takeIf { file(it).exists() }
+
 android {
     namespace = "com.snapmedia.snapmedia"
     compileSdk = flutter.compileSdkVersion
@@ -65,10 +73,27 @@ android {
         }
     }
 
+    signingConfigs {
+        create("snapmediaTest") {
+            if (testKeystorePath != null) {
+                storeFile = file(testKeystorePath)
+                storePassword = System.getenv("SNAPMEDIA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SNAPMEDIA_KEY_ALIAS")
+                keyPassword = System.getenv("SNAPMEDIA_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Signed with the debug key so a personal build installs over the previous one.
-            signingConfig = signingConfigs.getByName("debug")
+            // The same key on every machine and every run, so each build installs
+            // over the last one. Falls back to the debug key only when the
+            // properties file is missing.
+            signingConfig = if (testKeystorePath != null) {
+                signingConfigs.getByName("snapmediaTest")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

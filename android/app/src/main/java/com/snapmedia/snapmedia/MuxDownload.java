@@ -22,7 +22,7 @@ public final class MuxDownload implements Download, DownloadEngine.Listener {
     private final DownloadTask task;
     private final DownloadEngine.Listener listener;
 
-    private volatile DownloadEngine current;
+    private volatile Download current;
     private volatile boolean paused;
     private volatile boolean canceled;
     /** Per-stream completion, kept apart from the parent task's state. */
@@ -46,7 +46,7 @@ public final class MuxDownload implements Download, DownloadEngine.Listener {
     @Override
     public void pause() {
         paused = true;
-        DownloadEngine running = current;
+        Download running = current;
         if (running != null) {
             running.pause();
         }
@@ -55,7 +55,7 @@ public final class MuxDownload implements Download, DownloadEngine.Listener {
     @Override
     public void cancel() {
         canceled = true;
-        DownloadEngine running = current;
+        Download running = current;
         if (running != null) {
             running.cancel();
         }
@@ -103,11 +103,17 @@ public final class MuxDownload implements Download, DownloadEngine.Listener {
 
     /** Runs one stream to the end. @return true when it finished, false when it stopped. */
     private boolean runTrack(DownloadTask track, boolean isVideo) {
-        DownloadEngine engine = new DownloadEngine(context, track, this);
-        current = engine;
-        engine.start();
+        Download download = isSegmentTrack(track)
+                ? new SegmentDownload(context, track, this)
+                : new DownloadEngine(context, track, this);
+        current = download;
+        download.start();
         current = null;
         return isVideo ? videoFinished : audioFinished;
+    }
+
+    private boolean isSegmentTrack(DownloadTask track) {
+        return !android.text.TextUtils.isEmpty(track.manifestUrl) || !track.segmentUrls.isEmpty();
     }
 
     private void mux() {
@@ -115,6 +121,13 @@ public final class MuxDownload implements Download, DownloadEngine.Listener {
         DownloadTask audioTrack = task.audio;
         if (videoTrack == null || audioTrack == null) {
             fail(DownloadError.MUX_FAILED, context.getString(R.string.download_error_mux_missing_audio));
+            return;
+        }
+        File videoFile = new File(videoTrack.partPath);
+        File audioFile = new File(audioTrack.partPath);
+        if (!audioFile.exists() || audioFile.length() == 0) {
+            // The stream keeps its audio inside the video track after all: nothing to join.
+            publishSingle(videoTrack, videoFile);
             return;
         }
         int mode = MuxPolicy.modeFor(videoTrack.mime, videoTrack.extension,
@@ -128,8 +141,8 @@ public final class MuxDownload implements Download, DownloadEngine.Listener {
             return;
         }
 
-        File video = new File(videoTrack.partPath);
-        File audio = new File(audioTrack.partPath);
+        File video = videoFile;
+        File audio = audioFile;
         if (!video.exists() || !audio.exists()) {
             fail(DownloadError.MUX_FAILED, context.getString(R.string.download_error_mux_missing_file));
             return;
@@ -188,6 +201,38 @@ public final class MuxDownload implements Download, DownloadEngine.Listener {
             }
             fail(DownloadError.MUX_FAILED,
                     context.getString(R.string.download_error_mux_failed, describe(e)));
+        }
+    }
+
+    /** Publishes a single track's file, for a stream whose audio was already inside it. */
+    private void publishSingle(DownloadTask track, File file) {
+        if (!file.exists() || file.length() == 0) {
+            fail(DownloadError.STREAM_EMPTY, context.getString(R.string.download_error_stream_empty));
+            return;
+        }
+        task.extension = track.extension;
+        task.mime = track.mime;
+        task.state = DownloadTask.STATE_SAVING;
+        task.updatedAt = System.currentTimeMillis();
+        listener.onState(task);
+        try {
+            long written = file.length();
+            DownloadStorage.publish(context, task, file, (copied, total) -> {
+                task.doneBytes = copied;
+                listener.onProgress(task, 0L, -1L);
+            });
+            cleanupParts();
+            task.totalBytes = written;
+            task.doneBytes = written;
+            task.state = DownloadTask.STATE_DONE;
+            task.errorCode = "";
+            task.errorMessage = "";
+            task.bytesPerSecond = 0;
+            task.updatedAt = System.currentTimeMillis();
+            listener.onState(task);
+        } catch (IOException e) {
+            fail(DownloadError.PUBLISH,
+                    context.getString(R.string.download_error_publish, describe(e)));
         }
     }
 

@@ -10,6 +10,9 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any
   material_ui: ^1.1.0
   provider: ^6.1.2
   dio: ^5.7.0
@@ -20,6 +23,7 @@ dependencies:
   video_player: ^2.9.2
   webview_flutter: ^4.10.0
   cached_network_image: ^4.1.1
+  share_plus: ^13.3.1
 
 dev_dependencies:
   flutter_test:
@@ -27,4 +31,11 @@ dev_dependencies:
   flutter_lints: ^6.0.0
 
 flutter:
+  # Generates lib/l10n/app_localizations.dart from the ARB files in lib/l10n.
+  generate: true
   uses-material-design: true
+
+  # The help text is real content, not code: it ships as a document so it can be
+  # edited and reviewed as text, and lib/screens/help_screen.dart renders it.
+  assets:
+    - docs/help-en.md

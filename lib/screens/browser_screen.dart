@@ -4,10 +4,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import '../l10n/l10n.dart';
+import '../l10n/failure_messages.dart';
+import '../models/failure_cause.dart';
 import '../models/media_item.dart';
 import '../services/extractor_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/format_picker_sheet.dart';
+import '../widgets/text_isolation.dart';
 
 class BrowserCoordinator extends ChangeNotifier {
   String _currentUrl = 'https://duckduckgo.com/';
@@ -70,8 +74,12 @@ class _BrowserScreenState extends State<BrowserScreen> {
   int _progress = 0;
   bool _canGoBack = false;
   bool _canGoForward = false;
-  String _pageTitle = 'Open Media Browser';
+  String _pageTitle = '';
   List<MediaFormatOption> _detectedFormats = [];
+
+  /// The page's own title when it has one, otherwise the localized default.
+  String _displayTitle(AppLocalizations l10n) =>
+      _pageTitle.isEmpty ? l10n.openMediaBrowser : _pageTitle;
 
   /// Set while the page belongs to a site whose extractor has to read it, since
   /// those pages play through MSE and never expose an HTML5 source.
@@ -227,14 +235,19 @@ class _BrowserScreenState extends State<BrowserScreen> {
       }
       setState(() {
         _resolvingSite = false;
-        _siteError =
-            '${site.name} needs the extractor, which failed: ${error.message}';
+        _siteError = failureMessage(
+          context.l10n,
+          classifyExtractorFailure(error.code),
+        );
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _resolvingSite = false;
-        _siteError = '${site.name} needs the extractor, which failed: $error';
+        _siteError = failureMessage(
+          context.l10n,
+          classifyDownloadFailure(error),
+        );
       });
     }
   }
@@ -265,7 +278,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
     final item = result.toMediaItem(siteName: site.name, url: url);
     if (item == null) {
       setState(
-        () => _siteError = '${site.name} returned no downloadable formats.',
+        () => _siteError = context.l10n.noFormatsFrom(isolateLtr(site.name)),
       );
       return;
     }
@@ -300,7 +313,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
     if (_resolvingSite) {
       return Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 16, 8),
         child: Row(
           children: [
             const SizedBox(
@@ -311,7 +324,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
             const SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Reading ${site.name} formats with the extractor',
+                context.l10n.readingFormats(isolateLtr(site.name)),
                 style: theme.textTheme.bodySmall,
               ),
             ),
@@ -324,12 +337,12 @@ class _BrowserScreenState extends State<BrowserScreen> {
     if (error == null) return const SizedBox.shrink();
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 8, 8),
       child: Card(
         elevation: 0,
         color: theme.colorScheme.errorContainer,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+          padding: const EdgeInsetsDirectional.fromSTEB(12, 10, 8, 10),
           child: Row(
             children: [
               Icon(
@@ -348,7 +361,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
               ),
               TextButton(
                 onPressed: _retrySite,
-                child: const Text('Retry'),
+                child: Text(context.l10n.retry),
               ),
             ],
           ),
@@ -376,6 +389,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
   Future<void> _scanCurrentPageForMedia() async {
     final ctrl = _webController;
     if (ctrl == null) return;
+    final l10n = context.l10n;
 
     try {
       final rawResult =
@@ -416,8 +430,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
           MediaFormatOption(
             id: 'web_${i}_$container',
             label: isAudio
-                ? 'Detected ${container.toUpperCase()} Audio'
-                : 'Detected ${container.toUpperCase()} Video',
+                ? l10n.detectedAudio(isolateLtr(container.toUpperCase()))
+                : l10n.detectedVideo(isolateLtr(container.toUpperCase())),
             container: container,
             isAudio: isAudio,
             requiresAudioExtraction: false,
@@ -433,7 +447,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
           0,
           MediaFormatOption(
             id: 'web_extract_m4a',
-            label: 'Extract Audio (M4A)',
+            label: l10n.extractAudioM4a,
             container: 'm4a',
             isAudio: true,
             requiresAudioExtraction: true,
@@ -474,20 +488,19 @@ class _BrowserScreenState extends State<BrowserScreen> {
   void _openDetectedMediaSheet() {
     if (_detectedFormats.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'No downloadable HTML5 video/audio detected yet. Start playing a video on the page or tap Scan.',
-          ),
+        SnackBar(
+          content: Text(context.l10n.noDetectedMedia),
         ),
       );
       return;
     }
 
+    final l10n = context.l10n;
     final currentUrl = context.read<BrowserCoordinator>().currentUrl;
-    final host = Uri.tryParse(currentUrl)?.host ?? 'Web';
+    final host = Uri.tryParse(currentUrl)?.host ?? l10n.webFallback;
     final item = MediaItem(
       id: 'web_${currentUrl.hashCode}',
-      title: _pageTitle,
+      title: _displayTitle(l10n),
       author: host,
       thumbnailUrl: '',
       sourceName: host,
@@ -504,6 +517,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
   }
 
   Widget _buildDownloadButton(ThemeData theme) {
+    final l10n = context.l10n;
     final site = _site;
     if (site != null) {
       final result = _siteResult;
@@ -524,10 +538,10 @@ class _BrowserScreenState extends State<BrowserScreen> {
             : Icon(ready ? Icons.arrow_downward_rounded : Icons.refresh_rounded),
         label: Text(
           _resolvingSite
-              ? 'Reading ${site.name}'
+              ? l10n.readingSite(isolateLtr(site.name))
               : ready
-                  ? 'Download (${result.formats.length})'
-                  : 'Retry',
+                  ? l10n.downloadCount(result.formats.length)
+                  : l10n.retry,
         ),
       );
     }
@@ -543,8 +557,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
       icon: const Icon(Icons.arrow_downward_rounded),
       label: Text(
         _detectedFormats.isNotEmpty
-            ? 'Download (${_detectedFormats.length})'
-            : 'Scan Media',
+            ? l10n.downloadCount(_detectedFormats.length)
+            : l10n.scanMedia,
       ),
     );
   }
@@ -563,6 +577,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
   Widget build(BuildContext context) {
     final coord = context.watch<BrowserCoordinator>();
     final theme = Theme.of(context);
+    final l10n = context.l10n;
 
     if (coord.pendingUrl != null && coord.loadNonce != _lastHandledNonce) {
       _lastHandledNonce = coord.loadNonce;
@@ -579,17 +594,17 @@ class _BrowserScreenState extends State<BrowserScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(6, 6, 8, 6),
+              padding: const EdgeInsetsDirectional.fromSTEB(6, 6, 8, 6),
               child: Row(
                 children: [
                   IconButton(
-                    tooltip: 'Back',
+                    tooltip: l10n.backTooltip,
                     onPressed:
                         _canGoBack ? () => _webController?.goBack() : null,
                     icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 18),
                   ),
                   IconButton(
-                    tooltip: 'Forward',
+                    tooltip: l10n.forwardTooltip,
                     onPressed: _canGoForward
                         ? () => _webController?.goForward()
                         : null,
@@ -602,6 +617,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
                       keyboardType: TextInputType.url,
                       textInputAction: TextInputAction.go,
                       onSubmitted: _navigateToInput,
+                      // A typed address reads left-to-right even in Arabic.
+                      textDirection: TextDirection.ltr,
                       style: const TextStyle(fontSize: 13),
                       decoration: InputDecoration(
                         isDense: true,
@@ -609,7 +626,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                           horizontal: 12,
                           vertical: 9,
                         ),
-                        hintText: 'Enter a URL or search the web',
+                        hintText: l10n.urlHint,
                         filled: true,
                         fillColor: theme.cardColor,
                         border: OutlineInputBorder(
@@ -622,12 +639,12 @@ class _BrowserScreenState extends State<BrowserScreen> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Scan page for media',
+                    tooltip: l10n.scanPageTooltip,
                     onPressed: _onScanPressed,
                     icon: const Icon(Icons.radar_rounded, size: 20),
                   ),
                   IconButton(
-                    tooltip: 'Reload',
+                    tooltip: l10n.reloadTooltip,
                     onPressed: () => _webController?.reload(),
                     icon: const Icon(Icons.refresh_rounded, size: 20),
                   ),

@@ -1,3 +1,5 @@
+import 'failure_cause.dart';
+
 enum DownloadStatus {
   queued,
   waitingForWifi,
@@ -27,6 +29,7 @@ class DownloadTask {
     this.totalBytes = 0,
     this.speedBytesPerSec = 0,
     this.errorMessage,
+    this.failureCause,
     required this.createdAt,
   });
 
@@ -50,6 +53,10 @@ class DownloadTask {
   final int totalBytes;
   final int speedBytesPerSec;
   final String? errorMessage;
+
+  /// Why the download failed, when the app could tell. [errorMessage] keeps the
+  /// raw text for diagnostics; the UI shows the cause.
+  final FailureCause? failureCause;
   final DateTime createdAt;
 
   double get progress {
@@ -78,6 +85,7 @@ class DownloadTask {
     int? totalBytes,
     int? speedBytesPerSec,
     String? errorMessage,
+    FailureCause? failureCause,
     bool clearErrorMessage = false,
     DateTime? createdAt,
     Map<String, String>? headers,
@@ -102,6 +110,8 @@ class DownloadTask {
       speedBytesPerSec: speedBytesPerSec ?? this.speedBytesPerSec,
       errorMessage:
           clearErrorMessage ? null : (errorMessage ?? this.errorMessage),
+      failureCause:
+          clearErrorMessage ? null : (failureCause ?? this.failureCause),
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -125,6 +135,7 @@ class DownloadTask {
       'totalBytes': totalBytes,
       'speedBytesPerSec': speedBytesPerSec,
       'errorMessage': errorMessage,
+      'failureCause': failureCause?.name,
       'createdAt': createdAt.toIso8601String(),
     };
   }
@@ -156,6 +167,12 @@ class DownloadTask {
       totalBytes: (json['totalBytes'] as num?)?.toInt() ?? 0,
       speedBytesPerSec: (json['speedBytesPerSec'] as num?)?.toInt() ?? 0,
       errorMessage: json['errorMessage']?.toString(),
+      failureCause: json['failureCause'] == null
+          ? null
+          : FailureCause.values.firstWhere(
+              (c) => c.name == json['failureCause'].toString(),
+              orElse: () => FailureCause.unknown,
+            ),
       createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
           DateTime.now(),
     );
