@@ -10,6 +10,8 @@ class MediaFormatOption {
     this.sizeBytes,
     this.qualityBadge,
     this.headers = const {},
+    this.height = 0,
+    this.hasAudio = true,
   });
 
   final String id;
@@ -27,6 +29,12 @@ class MediaFormatOption {
   /// Request headers the site needs for the file itself (Referer, User-Agent).
   final Map<String, String> headers;
 
+  /// Pixel height for a video option, 0 when unknown. The picker groups by it.
+  final int height;
+
+  /// False for a video stream that carries no audio track.
+  final bool hasAudio;
+
   MediaFormatOption copyWith({
     String? id,
     String? label,
@@ -38,6 +46,8 @@ class MediaFormatOption {
     int? sizeBytes,
     String? qualityBadge,
     Map<String, String>? headers,
+    int? height,
+    bool? hasAudio,
   }) {
     return MediaFormatOption(
       id: id ?? this.id,
@@ -50,6 +60,8 @@ class MediaFormatOption {
       url: url ?? this.url,
       sizeBytes: sizeBytes ?? this.sizeBytes,
       qualityBadge: qualityBadge ?? this.qualityBadge,
+      height: height ?? this.height,
+      hasAudio: hasAudio ?? this.hasAudio,
       headers: headers ?? this.headers,
     );
   }
@@ -80,9 +92,6 @@ class MediaItem {
 
   bool get isAudioOnly =>
       formats.isNotEmpty && formats.every((f) => f.isAudio);
-
-  bool get isImageOnly =>
-      formats.isNotEmpty && formats.every((f) => f.isImage);
 
   MediaItem copyWith({
     String? id,
