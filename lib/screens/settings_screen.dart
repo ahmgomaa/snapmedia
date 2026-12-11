@@ -399,7 +399,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: const ListTile(
               leading: Icon(Icons.verified_user_outlined,
                   color: AppTheme.primaryRed),
-              title: Text('SnapMedia v1.0.0 — Open Media Edition'),
+              title: Text('SnapMedia v1.1.0 (Open Media Edition)'),
               subtitle: Text(
                 'Built for offline playback and permitted Creative Commons, Internet Archive, Wikimedia Commons, and direct non-DRM HTML5 media streams.',
               ),
