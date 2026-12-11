@@ -14,7 +14,6 @@ class NowPlayingItem {
     required this.isLocalFile,
     required this.isAudio,
     this.mediaItem,
-    this.downloadTask,
   });
 
   final String id;
@@ -25,7 +24,6 @@ class NowPlayingItem {
   final bool isLocalFile;
   final bool isAudio;
   final MediaItem? mediaItem;
-  final DownloadTask? downloadTask;
 }
 
 class PlayerControllerService extends ChangeNotifier {
@@ -42,10 +40,7 @@ class PlayerControllerService extends ChangeNotifier {
 
   VideoPlayerController? get controller => _controller;
   NowPlayingItem? get currentItem => _currentItem;
-  List<NowPlayingItem> get queue => List.unmodifiable(_queue);
-  int get currentIndex => _currentIndex;
 
-  bool get hasActiveMedia => _currentItem != null;
   bool get isMinimized => _isMinimized && _currentItem != null;
   bool get isLoading => _isLoading;
   bool get isLooping => _isLooping;
@@ -133,7 +128,6 @@ class PlayerControllerService extends ChangeNotifier {
           sourceUrlOrPath: t.savePath,
           isLocalFile: true,
           isAudio: t.isAudio,
-          downloadTask: t,
         );
 
     final queue = (playlist ?? [task]).map(toItem).toList();
