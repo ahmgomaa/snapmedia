@@ -4,6 +4,15 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// One committed test key for every build of this app. A fresh debug keystore
+// per machine and per CI run means a different signature each time, and Android
+// then refuses to install the new APK over the old one. This key is for
+// personal builds only; it is not a store key and must never be one.
+val keystoreProperties = java.util.Properties().apply {
+    val file = rootProject.file("app/keystore.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+
 android {
     namespace = "com.snapmedia.snapmedia"
     compileSdk = flutter.compileSdkVersion
@@ -65,10 +74,27 @@ android {
         }
     }
 
+    signingConfigs {
+        create("snapmediaTest") {
+            if (keystoreProperties.getProperty("storeFile") != null) {
+                storeFile = rootProject.file("app/" + keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Signed with the debug key so a personal build installs over the previous one.
-            signingConfig = signingConfigs.getByName("debug")
+            // The same key on every machine and every run, so each build installs
+            // over the last one. Falls back to the debug key only when the
+            // properties file is missing.
+            signingConfig = if (keystoreProperties.getProperty("storeFile") != null) {
+                signingConfigs.getByName("snapmediaTest")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
