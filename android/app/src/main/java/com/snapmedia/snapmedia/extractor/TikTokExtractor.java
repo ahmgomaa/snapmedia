@@ -208,6 +208,16 @@ public class TikTokExtractor implements SiteExtractor {
         }
     }
 
+    /**
+     * A photo post is a list of stills, not a video: every one of them is emitted as
+     * {@link SiteFormat#IMAGE} and its quality label says "image", so nothing downstream can
+     * mistake it for something that plays.
+     *
+     * The kind still has to survive the trip to Flutter. {@code ExtractorBridge} currently maps
+     * every format that is not audio to "video", and {@code ExtractorFormat.fromMap} only reads
+     * "audio", so an image reaches the picker as a video. The two lines that fix it are in files
+     * this branch does not own; they are written out in the pull request body.
+     */
     private void addPhotoFormats(VideoResult result, JSONObject imagePost) {
         if (imagePost == null) {
             return;
@@ -224,10 +234,12 @@ public class TikTokExtractor implements SiteExtractor {
             if (link.length() == 0 || !seen.add(link)) {
                 continue;
             }
+            int imageWidth = image.optInt("imageWidth", 0);
+            int imageHeight = image.optInt("imageHeight", 0);
             SiteFormat format = new SiteFormat(link, "jpg", "image/jpeg", SiteFormat.IMAGE,
-                    image.optInt("imageWidth", 0), image.optInt("imageHeight", 0), 0L, 0,
-                    image.optInt("imageWidth", 0) > 0
-                            ? image.optInt("imageWidth", 0) + "x" + image.optInt("imageHeight", 0)
+                    imageWidth, imageHeight, 0L, 0,
+                    imageWidth > 0 && imageHeight > 0
+                            ? "image " + imageWidth + "x" + imageHeight
                             : "image " + (i + 1));
             format.withHeader("User-Agent", Http.DESKTOP_UA).withHeader("Referer", REFERER);
             result.formats.add(format);
