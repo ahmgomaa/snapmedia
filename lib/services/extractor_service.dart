@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import '../models/media_item.dart';
 
 /// One downloadable choice reported by a site extractor.
 class ExtractorFormat {
@@ -111,7 +112,7 @@ class ExtractorService {
       }
       return parsed;
     } on PlatformException catch (error) {
-      throw ExtractorException(_friendly(error.message));
+      throw ExtractorException(_friendly(error.message), code: error.code);
     } on MissingPluginException {
       throw const ExtractorException(
         'The extractor is not available in this build.',
@@ -127,9 +128,99 @@ class ExtractorService {
 }
 
 class ExtractorException implements Exception {
-  const ExtractorException(this.message);
+  const ExtractorException(this.message, {this.code});
+
   final String message;
+
+  /// The native error code, for example `NO_EXTRACTOR` when the link is not a
+  /// single video the site extractor can read.
+  final String? code;
 
   @override
   String toString() => message;
+}
+
+/// One site the on-device extractors answer for.
+class ExtractorSite {
+  const ExtractorSite({required this.name, required this.hosts});
+
+  /// What to call the site in the UI, e.g. `YouTube`.
+  final String name;
+
+  /// Hosts the extractor claims. A subdomain of any of these matches too, so
+  /// `youtube.com` also covers `m.` and `music.`.
+  final List<String> hosts;
+}
+
+/// The sites whose pages cannot be read with an HTML5 scan, because they play
+/// through MSE and never expose a `video` element with a source.
+class ExtractorSites {
+  ExtractorSites._();
+
+  static const List<ExtractorSite> all = [
+    ExtractorSite(name: 'YouTube', hosts: ['youtube.com', 'youtu.be']),
+    ExtractorSite(name: 'TikTok', hosts: ['tiktok.com']),
+    ExtractorSite(name: 'X', hosts: ['x.com', 'twitter.com']),
+    ExtractorSite(
+      name: 'Facebook',
+      hosts: ['facebook.com', 'fb.watch', 'fb.me'],
+    ),
+  ];
+
+  /// The site whose extractor answers for [url], or null for an ordinary page.
+  static ExtractorSite? match(String url) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null) return null;
+    final host = uri.host.toLowerCase();
+    if (host.isEmpty) return null;
+    for (final site in all) {
+      for (final candidate in site.hosts) {
+        if (host == candidate || host.endsWith('.$candidate')) {
+          return site;
+        }
+      }
+    }
+    return null;
+  }
+}
+
+extension ExtractorResultMedia on ExtractorResult {
+  /// The item the format sheet takes, or null when the extractor returned no
+  /// usable format. [siteName] labels the site when the result does not.
+  MediaItem? toMediaItem({required String siteName, required String url}) {
+    final formats = <MediaFormatOption>[];
+    for (var i = 0; i < this.formats.length; i++) {
+      final format = this.formats[i];
+      if (format.url.isEmpty) continue;
+      formats.add(
+        MediaFormatOption(
+          id: 'site_${i}_${format.container}',
+          label: format.label.isEmpty
+              ? format.container.toUpperCase()
+              : format.label,
+          container: format.container.isEmpty ? 'mp4' : format.container,
+          isAudio: format.isAudio,
+          requiresAudioExtraction: false,
+          url: format.url,
+          sizeBytes: format.sizeBytes > 0 ? format.sizeBytes : null,
+          qualityBadge: format.quality.isEmpty ? null : format.quality,
+          headers: format.headers,
+        ),
+      );
+    }
+    if (formats.isEmpty) return null;
+
+    return MediaItem(
+      id: 'site_${url.hashCode}',
+      title: title.isEmpty ? siteName : title,
+      author: author.isEmpty ? siteName : author,
+      thumbnailUrl: thumbnailUrl,
+      durationSeconds: durationSeconds > 0 ? durationSeconds : null,
+      category: 'For You',
+      sourceName: site.isEmpty ? siteName : site,
+      pageUrl: url,
+      previewStreamUrl: formats.first.url,
+      formats: formats,
+    );
+  }
 }
