@@ -223,6 +223,56 @@ void main() {
       );
     });
 
+    test('pairs a resolution only with audio the muxer can take', () {
+      // Opus in a WebM box is the largest audio here but cannot be joined, so
+      // the pair must fall back to the AAC stream.
+      const opus = MediaFormatOption(
+        id: '251',
+        label: '160 kbps audio',
+        container: 'webm',
+        isAudio: true,
+        requiresAudioExtraction: false,
+        url: 'https://example.invalid/251.webm',
+        sizeBytes: 9999999,
+        qualityBadge: '160 kbps',
+      );
+      final choices = FormatChoices.from(
+        [..._youtubeFormats, opus],
+        canMux: true,
+      );
+      final row1080 = choices.video.firstWhere((c) => c.height == 1080);
+      expect(row1080.audioForPair?.id, '140');
+      expect(FormatChoices.canJoin(row1080.streamIn(null), opus), isFalse);
+    });
+
+    test('does not offer a resolution whose video the muxer cannot take', () {
+      const webmOnly = [
+        MediaFormatOption(
+          id: 'vp9',
+          label: '1080p WEBM',
+          container: 'webm',
+          isAudio: false,
+          requiresAudioExtraction: false,
+          url: 'https://example.invalid/vp9.webm',
+          height: 1080,
+          hasAudio: false,
+          sizeBytes: 5000,
+        ),
+        MediaFormatOption(
+          id: 'aac',
+          label: '128 kbps audio',
+          container: 'm4a',
+          isAudio: true,
+          requiresAudioExtraction: false,
+          url: 'https://example.invalid/aac.m4a',
+          sizeBytes: 100,
+        ),
+      ];
+      final choices = FormatChoices.from(webmOnly, canMux: true);
+      expect(choices.video, isEmpty);
+      expect(choices.audio, hasLength(1));
+    });
+
     test('recommends the best option at or below 1080p', () {
       // With muxing available the 1080p pair is the recommendation.
       expect(

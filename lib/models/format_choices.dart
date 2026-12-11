@@ -95,6 +95,17 @@ class FormatChoices {
 
   static const int _recommendedCeiling = 1080;
 
+  /// The engine copies samples with MediaMuxer, which handles H.264 video and
+  /// AAC audio only. A pair in any other codec would be refused at download
+  /// time, so the picker must not offer it as if it worked.
+  static const Set<String> _muxableVideoContainers = {'mp4', 'm4v'};
+  static const Set<String> _muxableAudioContainers = {'m4a', 'aac'};
+
+  static bool canJoin(MediaFormatOption video, MediaFormatOption audio) {
+    return _muxableVideoContainers.contains(video.container.toLowerCase()) &&
+        _muxableAudioContainers.contains(audio.container.toLowerCase());
+  }
+
   /// MP4 first, because it plays everywhere.
   static int _containerRank(String container) {
     switch (container.toLowerCase()) {
@@ -149,14 +160,25 @@ class FormatChoices {
     }
 
     audio.sort((a, b) => (b.sizeBytes ?? 0).compareTo(a.sizeBytes ?? 0));
-    final bestAudio = audio.isEmpty ? null : audio.first;
+    // The largest audio is not always joinable (Opus in a WebM box), so a pair
+    // uses the largest stream the muxer can actually take.
+    final joinableAudio = audio
+        .where((option) => _muxableAudioContainers
+            .contains(option.container.toLowerCase()))
+        .firstOrNull;
 
     final video = <FormatChoice>[];
     for (final choice in byHeight.values) {
       choice.muxed.sort((a, b) => _compareVariants(a, b));
       choice.videoOnly.sort((a, b) => _compareVariants(a, b));
-      final pair = choice.muxed.isEmpty && choice.videoOnly.isNotEmpty
-          ? bestAudio
+      final joinableVideo = choice.videoOnly
+          .where((option) => _muxableVideoContainers
+              .contains(option.container.toLowerCase()))
+          .firstOrNull;
+      final pair = choice.muxed.isEmpty &&
+              choice.videoOnly.isNotEmpty &&
+              joinableVideo != null
+          ? joinableAudio
           : null;
       final resolved = FormatChoice(
         height: choice.height,
