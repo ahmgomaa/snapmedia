@@ -1,6 +1,7 @@
 package com.snapmedia.snapmedia
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaCodec
 import android.media.MediaExtractor
@@ -23,6 +24,15 @@ class MainActivity : FlutterActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    /**
+     * The link this activity was launched with, held until Flutter asks for it. A cold start puts
+     * it here from the launch intent; a warm one replaces it when Flutter is not attached yet.
+     */
+    private var pendingLink: String? = null
+
+    /** Null until the engine is up; [onNewIntent] falls back to [pendingLink] before that. */
+    private var deepLinkChannel: MethodChannel? = null
+
     private val notificationPermissionRequest = 4801
     private var pendingPermissionResult: MethodChannel.Result? = null
 
@@ -41,6 +51,21 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler(extractor)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, ExtractorBridge.EVENTS)
             .setStreamHandler(extractor)
+        deepLinkChannel =
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, IntentLinks.CHANNEL).apply {
+                setMethodCallHandler { call, result ->
+                    if (call.method == IntentLinks.METHOD_INITIAL) {
+                        // Hand the launch link over once, then forget it: a later call must not
+                        // replay a link the user already saw.
+                        result.success(pendingLink)
+                        pendingLink = null
+                    } else {
+                        result.notImplemented()
+                    }
+                }
+            }
+        pendingLink = IntentLinks.from(this, intent)
+
         // The download engine's door: Flutter drives the queue through this,
         // it never runs a transfer of its own.
         val downloads = DownloadsBridge(applicationContext)
@@ -49,6 +74,7 @@ class MainActivity : FlutterActivity() {
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, DownloadsBridge.EVENTS)
             .setStreamHandler(downloads)
         setUpPlaybackChannel(flutterEngine)
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 if (call.method == "extractAudio") {
@@ -65,6 +91,25 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+    }
+
+    /**
+     * A link opened while the app is already running. `singleTop` in the manifest sends it here
+     * instead of starting a second copy of the app.
+     */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val link = IntentLinks.from(this, intent)
+        if (link.isEmpty()) {
+            return
+        }
+        val channel = deepLinkChannel
+        if (channel == null) {
+            pendingLink = link
+        } else {
+            channel.invokeMethod(IntentLinks.METHOD_ON_LINK, link)
+        }
     }
 
     /// Media notification for background audio. Dart owns the player and asks

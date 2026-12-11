@@ -40,6 +40,31 @@
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
+            <!-- Links from a browser or another app: a supported video host opens SnapMedia on
+                 the Link tab with the link already resolving. Hosts are listed exactly because
+                 Android matches them exactly, and a "*.host" wildcard does not cover the bare
+                 domain, so both forms are declared. Without a Digital Asset Links file on each
+                 site Android shows the app chooser instead of opening SnapMedia directly. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="http" />
+                <data android:scheme="https" />
+                <data android:host="youtube.com" />
+                <data android:host="*.youtube.com" />
+                <data android:host="youtu.be" />
+                <data android:host="tiktok.com" />
+                <data android:host="*.tiktok.com" />
+                <data android:host="x.com" />
+                <data android:host="*.x.com" />
+                <data android:host="twitter.com" />
+                <data android:host="*.twitter.com" />
+                <data android:host="facebook.com" />
+                <data android:host="*.facebook.com" />
+                <data android:host="fb.watch" />
+                <data android:host="fb.me" />
+            </intent-filter>
         </activity>
         <activity
             android:name=".ShareReceiverActivity"

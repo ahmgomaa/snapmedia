@@ -4,8 +4,9 @@ An Android app that saves video and audio from a link to the device and plays it
 Flutter for the interface, Java and Kotlin for the parts that touch the network, the filesystem
 and the media frameworks.
 
-There are four ways to get a link in: the Android share sheet, the paste field on **Home**, the
-**Link** tab, and the built-in **Browser**. There is one pipeline out: resolve the link to the
+There are six ways to get a link in: the Android share sheet, opening a supported link with the
+app from a browser or another app, the **Paste link?** offer when the clipboard holds one, the
+paste field on **Home**, the **Link** tab, and the built-in **Browser**. There is one pipeline out: resolve the link to the
 formats the site itself reports, show those formats with their real sizes, download the one you
 pick, then play it without a connection.
 
