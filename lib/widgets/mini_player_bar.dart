@@ -27,10 +27,6 @@ class MiniPlayerBar extends StatelessWidget {
 
     final theme = Theme.of(context);
     final l10n = context.l10n;
-    final durationMs = player.duration.inMilliseconds;
-    final positionMs = player.position.inMilliseconds;
-    final progress =
-        durationMs > 0 ? (positionMs / durationMs).clamp(0.0, 1.0) : 0.0;
 
     return Material(
       color: theme.cardColor,
@@ -43,11 +39,30 @@ class MiniPlayerBar extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              LinearProgressIndicator(
-                value: player.isLoading ? null : progress,
-                minHeight: 2.5,
-                backgroundColor: theme.colorScheme.surfaceContainerHighest,
-                valueColor: const AlwaysStoppedAnimation(AppTheme.primaryRed),
+              // The progress line is the only part that follows the position, so
+              // the rest of the strip does not rebuild while playing.
+              ValueListenableBuilder<Duration>(
+                valueListenable: player.positionListenable,
+                builder: (context, position, _) {
+                  return ValueListenableBuilder<Duration>(
+                    valueListenable: player.durationListenable,
+                    builder: (context, duration, _) {
+                      final durationMs = duration.inMilliseconds;
+                      final progress = durationMs > 0
+                          ? (position.inMilliseconds / durationMs)
+                              .clamp(0.0, 1.0)
+                          : 0.0;
+                      return LinearProgressIndicator(
+                        value: player.isLoading ? null : progress,
+                        minHeight: 2.5,
+                        backgroundColor:
+                            theme.colorScheme.surfaceContainerHighest,
+                        valueColor:
+                            const AlwaysStoppedAnimation(AppTheme.primaryRed),
+                      );
+                    },
+                  );
+                },
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(
@@ -86,15 +101,20 @@ class MiniPlayerBar extends StatelessWidget {
                         ],
                       ),
                     ),
-                    IconButton(
-                      tooltip: player.isPlaying ? l10n.pause : l10n.play,
-                      onPressed: player.togglePlayPause,
-                      icon: Icon(
-                        player.isPlaying
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                      ),
-                      color: AppTheme.primaryRed,
+                    ValueListenableBuilder<bool>(
+                      valueListenable: player.isPlayingListenable,
+                      builder: (context, isPlaying, _) {
+                        return IconButton(
+                          tooltip: isPlaying ? l10n.pause : l10n.play,
+                          onPressed: player.togglePlayPause,
+                          icon: Icon(
+                            isPlaying
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                          ),
+                          color: AppTheme.primaryRed,
+                        );
+                      },
                     ),
                     if (player.hasNext)
                       IconButton(

@@ -1192,6 +1192,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Removed {count} files from My Files. The ones in Downloads stay on your phone.'**
   String removedFromLibraryMany(num count);
+
+  /// No description provided for @playbackSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Playback speed'**
+  String get playbackSpeed;
+
+  /// No description provided for @speedNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal (1x)'**
+  String get speedNormal;
+
+  /// No description provided for @queueTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue'**
+  String get queueTitle;
+
+  /// No description provided for @queueCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} in queue'**
+  String queueCount(String count);
+
+  /// No description provided for @queueNowPlaying.
+  ///
+  /// In en, this message translates to:
+  /// **'Now playing'**
+  String get queueNowPlaying;
+
+  /// No description provided for @queueRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove from queue'**
+  String get queueRemove;
+
+  /// No description provided for @queueEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing queued yet.'**
+  String get queueEmpty;
+
+  /// No description provided for @upNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Up next: {title}'**
+  String upNext(String title);
+
+  /// No description provided for @stillDownloadingPercent.
+  ///
+  /// In en, this message translates to:
+  /// **'Still downloading ({percent}%). It plays when the download finishes.'**
+  String stillDownloadingPercent(String percent);
+
+  /// No description provided for @stillDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Still downloading. It plays when the download finishes.'**
+  String get stillDownloading;
+
+  /// No description provided for @fileMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The file is missing from this device. It may have been deleted or moved.'**
+  String get fileMissing;
+
+  /// No description provided for @noFileForDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'This download has no file on the device.'**
+  String get noFileForDownload;
+
+  /// No description provided for @fileUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'The file could not be opened.'**
+  String get fileUnreadable;
+
+  /// No description provided for @downloadIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'This download did not finish. Resume it from My Files to play it.'**
+  String get downloadIncomplete;
+
+  /// No description provided for @playbackFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'This file could not be played.'**
+  String get playbackFailed;
 }
 
 class _AppLocalizationsDelegate

@@ -16,6 +16,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.snapmedia.app/audio_extractor"
+    private val playbackChannelName = "com.snapmedia.app/playback"
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -30,6 +31,7 @@ class MainActivity : FlutterActivity() {
             .setMethodCallHandler(extractor)
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, ExtractorBridge.EVENTS)
             .setStreamHandler(extractor)
+        setUpPlaybackChannel(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 if (call.method == "extractAudio") {
@@ -48,7 +50,47 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    /// Media notification for background audio. Dart owns the player and asks
+    /// for the notification; presses on it come back the other way.
+    private fun setUpPlaybackChannel(flutterEngine: FlutterEngine) {
+        val channel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            playbackChannelName
+        )
+        PlaybackService.commandSink = { method, arguments ->
+            channel.invokeMethod(method, arguments)
+        }
+        channel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "show" -> {
+                    PlaybackService.show(
+                        context = this,
+                        title = call.argument<String>("title") ?: "",
+                        subtitle = call.argument<String>("subtitle") ?: "",
+                        isPlaying = call.argument<Boolean>("isPlaying") ?: false,
+                        positionMs = (call.argument<Number>("positionMs") ?: 0).toLong(),
+                        durationMs = (call.argument<Number>("durationMs") ?: 0).toLong(),
+                        canSkipNext = call.argument<Boolean>("canSkipNext") ?: false,
+                        canSkipPrevious = call.argument<Boolean>("canSkipPrevious") ?: false,
+                    )
+                    result.success(null)
+                }
+                "hide" -> {
+                    PlaybackService.hide(this)
+                    result.success(null)
+                }
+                else -> result.notImplemented()
+            }
+        }
+    }
+
     override fun onDestroy() {
+        // The engine is going away, so nothing is left to press the notification
+        // for. Drop the notification with it rather than leave it stranded.
+        PlaybackService.commandSink = null
+        if (isFinishing) {
+            PlaybackService.hide(applicationContext)
+        }
         // Let a running extraction finish writing, then retire the worker.
         executor.shutdown()
         super.onDestroy()

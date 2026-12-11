@@ -478,5 +478,41 @@
         "type": "num"
       }
     }
-  }
+  },
+  "playbackSpeed": "Playback speed",
+  "speedNormal": "Normal (1x)",
+  "queueTitle": "Queue",
+  "queueCount": "{count} in queue",
+  "@queueCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "queueNowPlaying": "Now playing",
+  "queueRemove": "Remove from queue",
+  "queueEmpty": "Nothing queued yet.",
+  "upNext": "Up next: {title}",
+  "@upNext": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "stillDownloadingPercent": "Still downloading ({percent}%). It plays when the download finishes.",
+  "@stillDownloadingPercent": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "stillDownloading": "Still downloading. It plays when the download finishes.",
+  "fileMissing": "The file is missing from this device. It may have been deleted or moved.",
+  "noFileForDownload": "This download has no file on the device.",
+  "fileUnreadable": "The file could not be opened.",
+  "downloadIncomplete": "This download did not finish. Resume it from My Files to play it.",
+  "playbackFailed": "This file could not be played."
 }
