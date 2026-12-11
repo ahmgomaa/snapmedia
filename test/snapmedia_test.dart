@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snapmedia/main.dart';
+import 'package:snapmedia/models/download_task.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
 import 'package:snapmedia/services/open_media_api_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
@@ -92,6 +95,73 @@ void main() {
       expect(items.first.sourceName, 'Wikimedia');
       expect(items.first.formats.first.container, 'webm');
       expect(items.first.formats.first.qualityBadge, 'HD');
+    });
+  });
+
+  group('DownloadManagerService', () {
+    test('restores the saved file list and parks interrupted downloads', () async {
+      SharedPreferences.setMockInitialValues({
+        'snapmedia_download_tasks': jsonEncode([
+          {
+            'id': 'dl_done',
+            'mediaTitle': 'Saved clip',
+            'thumbnailUrl': '',
+            'sourceName': 'Archive.org',
+            'formatLabel': '720p MP4',
+            'container': 'mp4',
+            'isAudio': false,
+            'requiresAudioExtraction': false,
+            'url': 'https://example.invalid/clip.mp4',
+            'savePath': '/tmp/snapmedia/clip.mp4',
+            // Written by an older build, when downloads could be private.
+            'isPrivate': true,
+            'status': 'completed',
+            'headers': {'Referer': 'https://example.invalid/'},
+            'downloadedBytes': 2048,
+            'totalBytes': 2048,
+            'speedBytesPerSec': 0,
+            'errorMessage': null,
+            'createdAt': '2026-12-01T10:00:00.000Z',
+          },
+          {
+            'id': 'dl_running',
+            'mediaTitle': 'Half done',
+            'thumbnailUrl': '',
+            'sourceName': 'Wikimedia',
+            'formatLabel': '720p WebM',
+            'container': 'webm',
+            'isAudio': false,
+            'requiresAudioExtraction': false,
+            'url': 'https://example.invalid/half.webm',
+            'savePath': '/tmp/snapmedia/half.webm',
+            'status': 'downloading',
+            'headers': <String, String>{},
+            'downloadedBytes': 1024,
+            'totalBytes': 4096,
+            'speedBytesPerSec': 512,
+            'errorMessage': null,
+            'createdAt': '2026-12-01T11:00:00.000Z',
+          },
+        ]),
+      });
+      final prefs = await SharedPreferences.getInstance();
+
+      final settings = SettingsService();
+      await settings.init(prefs);
+
+      final manager = DownloadManagerService(settingsService: settings);
+      await manager.init(prefs);
+
+      expect(manager.completedTasks, hasLength(1));
+      expect(manager.completedTasks.single.mediaTitle, 'Saved clip');
+      expect(manager.completedTasks.single.headers, {
+        'Referer': 'https://example.invalid/',
+      });
+
+      expect(manager.activeQueueTasks, hasLength(1));
+      expect(manager.activeQueueTasks.single.mediaTitle, 'Half done');
+      expect(manager.activeQueueTasks.single.status, DownloadStatus.paused);
+      expect(manager.activeQueueTasks.single.speedBytesPerSec, 0);
     });
   });
 
