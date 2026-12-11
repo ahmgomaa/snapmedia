@@ -620,7 +620,7 @@ void main() {
         MaterialApp(
           // The sheet reads its strings from the app's localizations.
           localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
+          supportedLocales: const <Locale>[Locale('en')],
           home: Builder(
             builder: (context) => Scaffold(
               body: Center(
