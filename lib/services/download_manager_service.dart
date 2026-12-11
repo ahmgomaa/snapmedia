@@ -161,6 +161,7 @@ class DownloadManagerService extends ChangeNotifier {
       status: DownloadStatus.queued,
       totalBytes: format.sizeBytes ?? 0,
       createdAt: DateTime.now(),
+      headers: format.headers,
     );
 
     _tasks.insert(0, task);

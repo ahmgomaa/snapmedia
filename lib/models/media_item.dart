@@ -8,6 +8,7 @@ class MediaFormatOption {
     required this.url,
     this.sizeBytes,
     this.qualityBadge,
+    this.headers = const {},
   });
 
   final String id;
@@ -19,6 +20,9 @@ class MediaFormatOption {
   final int? sizeBytes;
   final String? qualityBadge;
 
+  /// Request headers the site needs for the file itself (Referer, User-Agent).
+  final Map<String, String> headers;
+
   MediaFormatOption copyWith({
     String? id,
     String? label,
@@ -28,6 +32,7 @@ class MediaFormatOption {
     String? url,
     int? sizeBytes,
     String? qualityBadge,
+    Map<String, String>? headers,
   }) {
     return MediaFormatOption(
       id: id ?? this.id,
@@ -39,6 +44,7 @@ class MediaFormatOption {
       url: url ?? this.url,
       sizeBytes: sizeBytes ?? this.sizeBytes,
       qualityBadge: qualityBadge ?? this.qualityBadge,
+      headers: headers ?? this.headers,
     );
   }
 }
