@@ -394,10 +394,16 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
         while (true) {
             HttpURLConnection connection = null;
             long start = file.length();
+            lastStatus = 0;
             try {
                 connection = open(url, range);
                 int code = connection.getResponseCode();
                 lastStatus = code;
+                // A redirect can land on another host; the one that answered is the one to name.
+                try {
+                    lastHost = TransferDiagnostic.hostOf(connection.getURL().toString());
+                } catch (Exception ignored) {
+                }
                 if (code == 401 || code == 403) {
                     // Refused, not missing: the site does not want this request. Retrying will not
                     // change that, and calling it a dead link sends the user looking in the wrong
@@ -557,7 +563,11 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
             });
         } catch (IOException e) {
             // The transfer finished; this is the save that failed, and it is not a network error.
-            throw new StreamException(codeForIo(e), e.getMessage(),
+            String code = codeForIo(e);
+            if (DownloadError.NETWORK.equals(code)) {
+                code = DownloadError.PUBLISH;
+            }
+            throw new StreamException(code, e.getMessage(),
                     TransferDiagnostic.STAGE_SAVING, TransferDiagnostic.what(0, "", e));
         }
         if (part.exists() && !part.delete()) {
