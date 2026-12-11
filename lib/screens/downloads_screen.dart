@@ -35,11 +35,33 @@ class _DownloadsScreenState extends State<DownloadsScreen>
     super.dispose();
   }
 
+  /// Selects the ids, not the tasks: a progress tick changes no id, so this
+  /// screen rebuilds when the queue changes and not once per progress window.
+  static const String _idSeparator = '\u0001';
+
+  List<DownloadTask> _tasksFrom(BuildContext context, String key) {
+    if (key.isEmpty) return const [];
+    final manager = context.read<DownloadManagerService>();
+    return key
+        .split(_idSeparator)
+        .map(manager.taskById)
+        .whereType<DownloadTask>()
+        .toList();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final manager = context.watch<DownloadManagerService>();
-    final activeTasks = manager.activeQueueTasks;
-    final completedTasks = manager.completedTasks;
+    final manager = context.read<DownloadManagerService>();
+    final activeTasks = _tasksFrom(
+      context,
+      context.select<DownloadManagerService, String>((m) =>
+          m.activeQueueTasks.map((t) => t.id).join(_idSeparator)),
+    );
+    final completedTasks = _tasksFrom(
+      context,
+      context.select<DownloadManagerService, String>((m) =>
+          m.completedTasks.map((t) => t.id).join(_idSeparator)),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -127,8 +149,7 @@ class _DownloadsScreenState extends State<DownloadsScreen>
             padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: tasks.length,
             itemBuilder: (context, index) {
-              final task = tasks[index];
-              return _ActiveDownloadCard(task: task);
+              return _ActiveDownloadCard(taskId: tasks[index].id);
             },
           ),
         ),
@@ -230,7 +251,22 @@ class _DownloadsScreenState extends State<DownloadsScreen>
 }
 
 class _ActiveDownloadCard extends StatelessWidget {
-  const _ActiveDownloadCard({required this.task});
+  const _ActiveDownloadCard({required this.taskId});
+
+  final String taskId;
+
+  @override
+  Widget build(BuildContext context) {
+    final task = context.select<DownloadManagerService, DownloadTask?>(
+      (manager) => manager.taskById(taskId),
+    );
+    if (task == null) return const SizedBox.shrink();
+    return _ActiveDownloadCardBody(task: task);
+  }
+}
+
+class _ActiveDownloadCardBody extends StatelessWidget {
+  const _ActiveDownloadCardBody({required this.task});
 
   final DownloadTask task;
 

@@ -20,16 +20,15 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  static const int _browserTabIndex = 2;
+  static const int _settingsTabIndex = 4;
+
   int _selectedIndex = 0;
-  bool _hasOpenedBrowser = false;
   int _downloadsTabNonce = 0;
 
   void _openUrlInBrowser(String url) {
     context.read<BrowserCoordinator>().openUrl(url);
-    setState(() {
-      _hasOpenedBrowser = true;
-      _selectedIndex = 2;
-    });
+    setState(() => _selectedIndex = _browserTabIndex);
   }
 
   void _onDownloadQueued() {
@@ -74,8 +73,11 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    final activeDownloads =
-        context.watch<DownloadManagerService>().activeBadgeCount;
+    // select, not watch: the manager notifies while a transfer runs, and the
+    // whole IndexedStack must not rebuild for a number that rarely changes.
+    final activeDownloads = context.select<DownloadManagerService, int>(
+      (manager) => manager.activeBadgeCount,
+    );
     final browserDetected = context.watch<BrowserCoordinator>().detectedCount;
 
     return Scaffold(
@@ -87,14 +89,18 @@ class _AppShellState extends State<AppShell> {
             onDownloadQueued: _onDownloadQueued,
           ),
           LinkScreen(onOpenDownloads: () => _showDownloadsTab()),
-          _hasOpenedBrowser
+          // Built while the tab is on screen and dropped when it is not: a
+          // live WebView holds a Chromium instance and its page timers.
+          _selectedIndex == _browserTabIndex
               ? BrowserScreen(onDownloadQueued: _onDownloadQueued)
               : const SizedBox.shrink(),
           DownloadsScreen(
             key: ValueKey('downloads_tab_$_downloadsTabNonce'),
             onPlayTask: _playDownloadedTask,
           ),
-          const SettingsScreen(),
+          _selectedIndex == _settingsTabIndex
+              ? const SettingsScreen()
+              : const SizedBox.shrink(),
         ],
       ),
       bottomNavigationBar: Column(
@@ -105,9 +111,6 @@ class _AppShellState extends State<AppShell> {
             selectedIndex: _selectedIndex,
             onDestinationSelected: (index) {
               setState(() {
-                if (index == 2) {
-                  _hasOpenedBrowser = true;
-                }
                 _selectedIndex = index;
               });
             },
