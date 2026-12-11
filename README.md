@@ -8,6 +8,10 @@ Android only. There is no web target. Links come in three ways: the share sheet,
 field on **Home** or the **Link** tab, and a **Browser** tab that opens a page in a WebView and
 lists the HTML5 video and audio it finds there.
 
+On the four sites the extractors handle (YouTube, TikTok, X, Facebook) the Browser tab does not
+scan the page at all: those pages play through MSE and never expose an HTML5 source, so the tab
+matches the host and hands the URL to the same extractor the Link tab uses.
+
 ## Where files land
 
 - Downloads started in the app are written to the app's own private storage, not to the public
