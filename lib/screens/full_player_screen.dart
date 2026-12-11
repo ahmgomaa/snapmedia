@@ -232,7 +232,9 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                           tooltip: l10n.rewind10s,
                           onPressed: () =>
                               player.seekRelative(const Duration(seconds: -10)),
-                          icon: const DirectionalIcon(
+                          // Plain Icon on purpose: mirroring the glyph would
+                          // mirror the "10" inside it.
+                          icon: const Icon(
                             Icons.replay_10_rounded,
                             color: Colors.white,
                             size: 30,
@@ -258,7 +260,8 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                           tooltip: l10n.forward10s,
                           onPressed: () =>
                               player.seekRelative(const Duration(seconds: 10)),
-                          icon: const DirectionalIcon(
+                          // Plain Icon on purpose: see the rewind control.
+                          icon: const Icon(
                             Icons.forward_10_rounded,
                             color: Colors.white,
                             size: 30,

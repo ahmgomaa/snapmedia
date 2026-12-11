@@ -127,22 +127,33 @@ class _DownloadsScreenState extends State<DownloadsScreen>
       children: [
         Padding(
           padding: const EdgeInsetsDirectional.fromSTEB(16, 10, 16, 4),
-          child: Row(
+          // The Arabic count and the two bulk actions do not fit one line on a
+          // narrow phone, so the count takes what is left and the actions wrap
+          // under it instead of running off the edge.
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               Text(
                 l10n.itemsInQueue(tasks.length),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
-              const Spacer(),
-              TextButton.icon(
-                onPressed: manager.pauseAll,
-                icon: const Icon(Icons.pause_rounded, size: 18),
-                label: Text(l10n.pauseAll),
-              ),
-              TextButton.icon(
-                onPressed: manager.resumeAll,
-                icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                label: Text(l10n.resumeAll),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton.icon(
+                    onPressed: manager.pauseAll,
+                    icon: const Icon(Icons.pause_rounded, size: 18),
+                    label: Text(l10n.pauseAll),
+                  ),
+                  TextButton.icon(
+                    onPressed: manager.resumeAll,
+                    icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                    label: Text(l10n.resumeAll),
+                  ),
+                ],
               ),
             ],
           ),
