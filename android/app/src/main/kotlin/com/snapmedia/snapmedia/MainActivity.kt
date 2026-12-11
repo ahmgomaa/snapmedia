@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.net.Uri
 import android.media.MediaMuxer
 import android.os.Build
 import android.os.Handler
@@ -74,7 +75,7 @@ class MainActivity : FlutterActivity() {
         EventChannel(flutterEngine.dartExecutor.binaryMessenger, DownloadsBridge.EVENTS)
             .setStreamHandler(downloads)
         setUpPlaybackChannel(flutterEngine)
-
+        setUpFilesChannel(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 if (call.method == "extractAudio") {
@@ -110,6 +111,66 @@ class MainActivity : FlutterActivity() {
         } else {
             channel.invokeMethod(IntentLinks.METHOD_ON_LINK, link)
         }
+    }
+
+    /// The files the download engine published through MediaStore. From
+    /// Android 10 the only handle on one is a content:// entry: the player takes
+    /// that directly, but the photo preview needs bytes and the share sheet
+    /// needs a real path, and neither exists on the Dart side.
+    private fun setUpFilesChannel(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.snapmedia.app/files")
+            .setMethodCallHandler { call, result ->
+                val uri = call.argument<String>("uri")
+                if (uri.isNullOrBlank()) {
+                    result.error("INVALID_ARGS", "uri is required", null)
+                    return@setMethodCallHandler
+                }
+                when (call.method) {
+                    "readBytes" -> executor.execute {
+                        try {
+                            val bytes = contentResolver.openInputStream(Uri.parse(uri))
+                                ?.use { it.readBytes() }
+                            mainHandler.post {
+                                if (bytes == null) {
+                                    result.error(
+                                        "NOT_FOUND",
+                                        "That file is not on the device any more",
+                                        null
+                                    )
+                                } else {
+                                    result.success(bytes)
+                                }
+                            }
+                        } catch (e: Exception) {
+                            mainHandler.post {
+                                result.error("UNREADABLE", e.message ?: "Could not read that file", null)
+                            }
+                        }
+                    }
+                    "cachePath" -> executor.execute {
+                        try {
+                            val extension = call.argument<String>("extension")
+                                ?.takeIf { it.isNotBlank() } ?: "bin"
+                            val directory = File(cacheDir, "shared").apply { mkdirs() }
+                            val target = File(
+                                directory,
+                                "snapmedia-${System.currentTimeMillis()}.$extension"
+                            )
+                            val stream = contentResolver.openInputStream(Uri.parse(uri))
+                                ?: throw IllegalStateException("That file is not on the device any more")
+                            stream.use { input ->
+                                target.outputStream().use { output -> input.copyTo(output) }
+                            }
+                            mainHandler.post { result.success(target.absolutePath) }
+                        } catch (e: Exception) {
+                            mainHandler.post {
+                                result.error("UNREADABLE", e.message ?: "Could not read that file", null)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     /// Media notification for background audio. Dart owns the player and asks

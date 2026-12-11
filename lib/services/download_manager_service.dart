@@ -153,6 +153,7 @@ class DownloadManagerService extends ChangeNotifier {
       requiresAudioExtraction: false,
       url: task.url,
       savePath: task.savedPath,
+      savedUri: task.savedUri,
       status: _statusOf(task),
       totalBytes: task.totalBytes > 0 ? task.totalBytes : 0,
       downloadedBytes: task.doneBytes,

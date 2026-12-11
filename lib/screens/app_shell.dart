@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/download_task.dart';
@@ -8,6 +9,7 @@ import '../l10n/l10n.dart';
 import '../services/download_manager_service.dart';
 import '../services/link_intake_service.dart';
 import '../services/player_controller_service.dart';
+import '../services/saved_file_service.dart';
 import '../widgets/app_bottom_bar.dart';
 import '../widgets/clipboard_link_banner.dart';
 import '../widgets/mini_player_bar.dart';
@@ -149,14 +151,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
             children: [
               Flexible(
                 child: InteractiveViewer(
-                  child: Image.file(
-                    File(task.savePath),
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => const Padding(
-                      padding: EdgeInsets.all(24),
-                      child: Text('That photo could not be opened.'),
-                    ),
-                  ),
+                  child: _SavedPhoto(task: task),
                 ),
               ),
               Padding(
@@ -279,6 +274,45 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The downloaded photo itself.
+///
+/// A plain path opens with [Image.file]; a MediaStore entry has to be read as
+/// bytes first, which is what the platform channel is for.
+class _SavedPhoto extends StatelessWidget {
+  const _SavedPhoto({required this.task});
+
+  final DownloadTask task;
+
+  @override
+  Widget build(BuildContext context) {
+    const failed = Padding(
+      padding: EdgeInsets.all(24),
+      child: Text('That photo could not be opened.'),
+    );
+    if (!task.isContentUri) {
+      return Image.file(
+        File(task.savePath),
+        fit: BoxFit.contain,
+        errorBuilder: (_, _, _) => failed,
+      );
+    }
+    return FutureBuilder<Uint8List?>(
+      future: SavedFileService().readBytes(task),
+      builder: (context, snapshot) {
+        final bytes = snapshot.data;
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Padding(
+            padding: EdgeInsets.all(24),
+            child: CircularProgressIndicator(),
+          );
+        }
+        if (bytes == null) return failed;
+        return Image.memory(bytes, fit: BoxFit.contain, errorBuilder: (_, _, _) => failed);
+      },
     );
   }
 }
