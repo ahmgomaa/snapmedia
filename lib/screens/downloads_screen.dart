@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/download_task.dart';
@@ -9,6 +11,12 @@ import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import '../widgets/media_thumbnail.dart';
 import '../widgets/text_isolation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../widgets/empty_state.dart';
+import '../widgets/file_action_bar.dart';
+import '../widgets/file_list_item.dart';
+import '../widgets/file_share.dart';
+import '../widgets/file_sort.dart';
 
 class DownloadsScreen extends StatefulWidget {
   const DownloadsScreen({
@@ -24,74 +32,290 @@ class DownloadsScreen extends StatefulWidget {
 
 class _DownloadsScreenState extends State<DownloadsScreen>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
-  String _downloadedFilter = 'All';
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
+  static const int _libraryTab = 1;
 
   /// Selects the ids, not the tasks: a progress tick changes no id, so this
   /// screen rebuilds when the queue changes and not once per progress window.
   static const String _idSeparator = '\u0001';
 
-  List<DownloadTask> _tasksFrom(BuildContext context, String key) {
-    if (key.isEmpty) return const [];
-    final manager = context.read<DownloadManagerService>();
-    return key
-        .split(_idSeparator)
-        .map(manager.taskById)
-        .whereType<DownloadTask>()
-        .toList();
+  /// How long a delete can be taken back. Long enough to notice the row went,
+  /// short enough that the file does not linger.
+  static const Duration _undoWindow = Duration(seconds: 5);
+
+  late final TabController _tabController;
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
+
+  FileSortField _sort = FileSortField.date;
+  FileKind? _kindFilter;
+  String _query = '';
+  bool _searching = false;
+
+  /// Ids, so a rebuilt row does not need an identity to compare.
+  final Set<String> _selectedIds = <String>{};
+
+  /// Files the user deleted while the undo window is open. They are already
+  /// gone from the list; the files themselves go when the window closes.
+  final Set<String> _pendingDeleteIds = <String>{};
+
+  /// Held so [dispose] can finish a pending delete without a context.
+  DownloadManagerService? _manager;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(_onTabChanged);
+    unawaited(_restoreSort());
+  }
+
+  @override
+  void dispose() {
+    _tabController.removeListener(_onTabChanged);
+    _tabController.dispose();
+    _searchController.dispose();
+    _searchFocus.dispose();
+    // Leaving with an undo window open keeps the delete the user asked for.
+    unawaited(_commitPendingDelete());
+    super.dispose();
+  }
+
+  void _onTabChanged() {
+    if (_tabController.index == _libraryTab) return;
+    // Search and selection are about the library; carrying them to the queue
+    // tab would leave a bar at the bottom of a list it does not act on.
+    if (_searching || _selectedIds.isNotEmpty) {
+      setState(() {
+        _searching = false;
+        _query = '';
+        _searchController.clear();
+        _selectedIds.clear();
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final manager = context.read<DownloadManagerService>();
+    _manager = manager;
     final activeTasks = _tasksFrom(
-      context,
+      manager,
       context.select<DownloadManagerService, String>((m) =>
           m.activeQueueTasks.map((t) => t.id).join(_idSeparator)),
     );
-    final completedTasks = _tasksFrom(
-      context,
+    final completed = _tasksFrom(
+      manager,
       context.select<DownloadManagerService, String>((m) =>
           m.completedTasks.map((t) => t.id).join(_idSeparator)),
     );
-    final l10n = context.l10n;
+    final library = _visibleLibrary(completed);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          l10n.myFilesTitle,
-          style: const TextStyle(fontWeight: FontWeight.w900),
-        ),
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: Theme.of(context).colorScheme.primary,
-          labelColor: Theme.of(context).colorScheme.primary,
-          tabs: [
-            Tab(text: l10n.downloadingTab(activeTasks.length)),
-            Tab(text: l10n.downloadedTab(completedTasks.length)),
-          ],
-        ),
+      appBar: _buildAppBar(
+        context,
+        library,
+        activeCount: activeTasks.length,
+        completedCount: completed.length,
       ),
       body: TabBarView(
         controller: _tabController,
         children: [
           _buildDownloadingTab(context, manager, activeTasks),
-          _buildDownloadedTab(context, manager, completedTasks),
+          _buildLibraryTab(context, library),
+        ],
+      ),
+      bottomNavigationBar: _selectedIds.isEmpty
+          ? null
+          : FileActionBar(
+              selectedCount: _selectedIds.length,
+              onShare: _shareSelection,
+              onDelete: _deleteSelection,
+            ),
+    );
+  }
+
+  PreferredSizeWidget _buildAppBar(
+    BuildContext context,
+    List<DownloadTask> library, {
+    required int activeCount,
+    required int completedCount,
+  }) {
+    final l10n = context.l10n;
+    final selecting = _selectedIds.isNotEmpty;
+
+    return AppBar(
+      leading: selecting
+          ? IconButton(
+              tooltip: l10n.stopSelecting,
+              onPressed: () => setState(_selectedIds.clear),
+              icon: const Icon(Icons.close_rounded),
+            )
+          : _searching
+              ? IconButton(
+                  tooltip: l10n.closeSearch,
+                  onPressed: _closeSearch,
+                  icon: const Icon(Icons.arrow_back_rounded),
+                )
+              : null,
+      title: _searching
+          ? _buildSearchField(context)
+          : Text(
+              l10n.myFilesTitle,
+              style: const TextStyle(fontWeight: FontWeight.w900),
+            ),
+      actions: [
+        if (selecting)
+          IconButton(
+            tooltip: l10n.selectEveryFile,
+            onPressed: () =>
+                setState(() => _selectedIds.addAll(library.map((t) => t.id))),
+            icon: const Icon(Icons.select_all_rounded),
+          )
+        else if (!_searching) ...[
+          IconButton(
+            tooltip: l10n.searchDownloads,
+            onPressed: _openSearch,
+            icon: const Icon(Icons.search_rounded),
+          ),
+          IconButton(
+            tooltip: l10n.sortByField(_sort.label(l10n).toLowerCase()),
+            onPressed: _pickSort,
+            icon: const Icon(Icons.sort_rounded),
+          ),
+        ],
+      ],
+      bottom: TabBar(
+        controller: _tabController,
+        indicatorColor: AppTheme.primaryRed,
+        labelColor: AppTheme.primaryRed,
+        tabs: [
+          Tab(text: l10n.downloadingTab(activeCount)),
+          Tab(text: l10n.downloadedTab(completedCount)),
         ],
       ),
     );
+  }
+
+  Widget _buildSearchField(BuildContext context) {
+    final l10n = context.l10n;
+    return TextField(
+      controller: _searchController,
+      focusNode: _searchFocus,
+      autofocus: true,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        hintText: l10n.searchDownloads,
+        border: InputBorder.none,
+        suffixIcon: _query.isEmpty
+            ? null
+            : IconButton(
+                tooltip: l10n.clearSearch,
+                onPressed: () {
+                  _searchController.clear();
+                  _onQueryChanged('');
+                },
+                icon: const Icon(Icons.clear_rounded),
+              ),
+      ),
+      onChanged: _onQueryChanged,
+    );
+  }
+
+  void _openSearch() {
+    setState(() {
+      _searching = true;
+      // Search only ever narrows the library, so it opens where it acts.
+      _tabController.index = _libraryTab;
+    });
+  }
+
+  void _closeSearch() {
+    setState(() {
+      _searching = false;
+      _query = '';
+      _searchController.clear();
+    });
+    _searchFocus.unfocus();
+  }
+
+  void _onQueryChanged(String value) {
+    setState(() {
+      _query = value;
+      // A file the search hides is not something the bar should still act on.
+      _pruneSelectionToVisible();
+    });
+  }
+
+  void _pruneSelectionToVisible() {
+    final manager = _manager;
+    if (manager == null || _selectedIds.isEmpty) return;
+    final visible = _visibleLibrary(manager.completedTasks)
+        .map((task) => task.id)
+        .toSet();
+    _selectedIds.removeWhere((id) => !visible.contains(id));
+  }
+
+  Future<void> _restoreSort() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final restored = fileSortFromStorage(prefs.getString(fileSortPrefsKey));
+      if (!mounted || restored == _sort) return;
+      setState(() => _sort = restored);
+    } catch (_) {
+      // No stored order is not a failure: newest first is the default.
+    }
+  }
+
+  Future<void> _pickSort() async {
+    final picked = await FileSortSheet.show(context, current: _sort);
+    if (picked == null) return;
+    await _setSort(picked);
+  }
+
+  Future<void> _setSort(FileSortField field) async {
+    if (field == _sort) return;
+    setState(() => _sort = field);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(fileSortPrefsKey, field.name);
+    } catch (_) {
+      // The choice still holds for this session.
+    }
+  }
+
+  void _setKindFilter(FileKind? kind) {
+    setState(() {
+      _kindFilter = kind;
+      _pruneSelectionToVisible();
+    });
+  }
+
+  /// Every id in [key], in the order the manager gave them. Built from one map
+  /// so a long library does not look each id up in the whole list.
+  List<DownloadTask> _tasksFrom(DownloadManagerService manager, String key) {
+    if (key.isEmpty) return const [];
+    final byId = {for (final task in manager.allTasks) task.id: task};
+    return key
+        .split(_idSeparator)
+        .map((id) => byId[id])
+        .whereType<DownloadTask>()
+        .toList();
+  }
+
+  /// The library as the current search, filter and order leave it.
+  List<DownloadTask> _visibleLibrary(List<DownloadTask> all) {
+    final query = _query.trim().toLowerCase();
+    final filter = _kindFilter;
+    final visible = all.where((task) {
+      if (_pendingDeleteIds.contains(task.id)) return false;
+      if (filter != null && fileKindOf(task) != filter) return false;
+      if (query.isEmpty) return true;
+      return task.mediaTitle.toLowerCase().contains(query) ||
+          task.container.toLowerCase().contains(query) ||
+          task.sourceName.toLowerCase().contains(query);
+    }).toList();
+    visible.sort((a, b) => compareDownloadTasks(a, b, _sort));
+    return visible;
   }
 
   Widget _buildDownloadingTab(
@@ -174,107 +398,236 @@ class _DownloadsScreenState extends State<DownloadsScreen>
     );
   }
 
-  Widget _buildDownloadedTab(
-    BuildContext context,
-    DownloadManagerService manager,
-    List<DownloadTask> allCompleted,
-  ) {
-    // A photo is neither a video nor music: without this it showed up under
-    // Video, which is where the picker's image posts landed.
-    final filtered = allCompleted.where((t) {
-      if (_downloadedFilter == 'Video') return !t.isAudio && !t.isImage;
-      if (_downloadedFilter == 'Music') return t.isAudio && !t.isImage;
-      if (_downloadedFilter == 'Photos') return t.isImage;
-      return true;
-    }).toList();
-
+  Widget _buildLibraryTab(BuildContext context, List<DownloadTask> files) {
     final l10n = context.l10n;
+    final totalBytes = files.fold<int>(
+      0,
+      (sum, task) =>
+          sum + (task.totalBytes > 0 ? task.totalBytes : task.downloadedBytes),
+    );
+
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 14, 6),
-          child: Row(
-            children: [
-              ('All', l10n.filterAll),
-              ('Video', l10n.filterVideo),
-              ('Music', l10n.filterMusic),
-              ('Photos', l10n.filterPhotos),
-            ].map((entry) {
-              final (value, label) = entry;
-              final selected = _downloadedFilter == value;
-              return Padding(
-                padding: const EdgeInsetsDirectional.only(end: 8),
-                child: ChoiceChip(
-                  label: Text(label),
-                  selected: selected,
-                  labelStyle: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: selected ? Colors.white : null,
+        _buildFilterRow(context),
+        if (files.isNotEmpty)
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 0, 14, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    l10n.filesSummary(
+                      files.length,
+                      FormatUtils.formatBytes(totalBytes,
+                          unknown: l10n.unknownSize),
+                    ),
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
-                  onSelected: (_) => setState(() => _downloadedFilter = value),
                 ),
-              );
-            }).toList(),
+                if (_query.trim().isNotEmpty)
+                  TextButton(
+                    onPressed: _closeSearch,
+                    child: Text(l10n.clearSearch),
+                  ),
+              ],
+            ),
           ),
-        ),
         const Divider(height: 1),
         Expanded(
-          child: filtered.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Text(
-                      l10n.noOfflineFiles,
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                )
-              : ListView.builder(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  itemCount: filtered.length,
-                  itemBuilder: (context, index) {
-                    final task = filtered[index];
-                    return ListTile(
-                      leading: MediaThumbnail(
-                        thumbnailUrl: task.thumbnailUrl,
-                        isAudio: task.isAudio,
-                        width: 68,
-                        height: 44,
-                        borderRadius: 8,
-                      ),
-                      title: Text(
-                        task.mediaTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
-                      ),
-                      subtitle: Text(
-                        '${task.container.toUpperCase()} • ${FormatUtils.formatBytes(task.totalBytes)}',
-                      ),
-                      onTap: () => widget.onPlayTask(task, filtered),
-                      trailing: PopupMenuButton<String>(
-                        onSelected: (action) async {
-                          if (action == 'play') {
-                            widget.onPlayTask(task, filtered);
-                          } else if (action == 'delete') {
-                            await manager.cancelAndDeleteTask(task.id);
-                          }
-                        },
-                        itemBuilder: (_) => [
-                          PopupMenuItem(value: 'play', child: Text(l10n.play)),
-                          PopupMenuItem(
-                            value: 'delete',
-                            child: Text(l10n.deleteFile),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
+          child: files.isEmpty
+              ? _buildLibraryEmpty(context)
+              : _buildFileList(context, files),
         ),
       ],
     );
   }
+
+  Widget _buildFilterRow(BuildContext context) {
+    final l10n = context.l10n;
+    final options = <(String, FileKind?)>[
+      (l10n.filterAll, null),
+      for (final kind in FileKind.values) (kind.pluralLabel(l10n), kind),
+    ];
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 14, 8),
+      child: Row(
+        children: [
+          for (final option in options)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: ChoiceChip(
+                label: Text(option.$1),
+                selected: _kindFilter == option.$2,
+                labelStyle: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: _kindFilter == option.$2 ? Colors.white : null,
+                ),
+                onSelected: (_) => _setKindFilter(option.$2),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLibraryEmpty(BuildContext context) {
+    final l10n = context.l10n;
+    final query = _query.trim();
+    if (query.isNotEmpty) {
+      return EmptyState(
+        icon: Icons.search_off_rounded,
+        title: l10n.noSearchResults(query),
+        message: l10n.noSearchResultsBody,
+        actionLabel: l10n.clearSearch,
+        onAction: _closeSearch,
+      );
+    }
+
+    final kind = _kindFilter;
+    if (kind != null) {
+      return EmptyState(
+        icon: Icons.filter_alt_off_rounded,
+        title: l10n.noKindFiles(kind.pluralLabel(l10n)),
+        message: l10n.noKindFilesBody(kind.label(l10n)),
+        actionLabel: l10n.showEveryFile,
+        onAction: () => _setKindFilter(null),
+      );
+    }
+
+    return EmptyState(
+      icon: Icons.folder_open_rounded,
+      title: l10n.noFilesYet,
+      message: l10n.noFilesYetBody,
+    );
+  }
+
+  /// Lazy on purpose: a library of a thousand files builds the rows on screen
+  /// and nothing else.
+  Widget _buildFileList(BuildContext context, List<DownloadTask> files) {
+    return ListView.builder(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      itemCount: files.length,
+      itemBuilder: (context, index) {
+        final task = files[index];
+        final selecting = _selectedIds.isNotEmpty;
+        return FileListItem(
+          key: ValueKey('file_${task.id}'),
+          task: task,
+          selecting: selecting,
+          selected: _selectedIds.contains(task.id),
+          onTap: () => selecting
+              ? _toggleSelection(task.id)
+              : widget.onPlayTask(task, files),
+          onLongPress: () => _startSelection(task.id),
+          onPlay: () => widget.onPlayTask(task, files),
+          onShare: () => unawaited(FileShare.shareTasks(context, [task])),
+          onDelete: () => unawaited(_deleteTasks([task])),
+        );
+      },
+    );
+  }
+
+  // ------------------------------------------------------------- selection
+
+  void _toggleSelection(String id) {
+    setState(() {
+      if (!_selectedIds.add(id)) _selectedIds.remove(id);
+    });
+  }
+
+  void _startSelection(String id) {
+    setState(() => _selectedIds.add(id));
+  }
+
+  List<DownloadTask> _selectedTasks(DownloadManagerService manager) {
+    final byId = {for (final task in manager.allTasks) task.id: task};
+    return _selectedIds
+        .map((id) => byId[id])
+        .whereType<DownloadTask>()
+        .toList();
+  }
+
+  Future<void> _shareSelection() async {
+    final manager = _manager;
+    if (manager == null) return;
+    final tasks = _selectedTasks(manager);
+    if (tasks.isEmpty) return;
+    await FileShare.shareTasks(context, tasks);
+    if (!mounted) return;
+    setState(_selectedIds.clear);
+  }
+
+  Future<void> _deleteSelection() async {
+    final manager = _manager;
+    if (manager == null) return;
+    await _deleteTasks(_selectedTasks(manager));
+  }
+
+  /// Takes the files out of the list at once and out of the app when the undo
+  /// window closes. Undo restores the rows, and it can, because the files
+  /// themselves are still on disk until the window runs out.
+  Future<void> _deleteTasks(List<DownloadTask> tasks) async {
+    final manager = _manager;
+    if (manager == null || tasks.isEmpty) return;
+    final l10n = context.l10n;
+
+    // An earlier window closes now, so Undo always refers to what is on
+    // screen rather than to a batch the user has already forgotten.
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    if (!mounted) return;
+
+    final ids = [for (final task in tasks) task.id];
+    setState(() {
+      _pendingDeleteIds.addAll(ids);
+      _selectedIds.clear();
+    });
+
+    final label = tasks.length == 1
+        ? l10n.deletedFile(tasks.first.mediaTitle)
+        : l10n.deletedFiles(tasks.length);
+    final controller = messenger.showSnackBar(
+      SnackBar(
+        content: Text(label),
+        duration: _undoWindow,
+        // A SnackBar with an action persists by default; this one is a window
+        // that has to close, or the file would never leave the disk.
+        persist: false,
+        action: SnackBarAction(label: l10n.undoDelete, onPressed: _undoDelete),
+      ),
+    );
+    final reason = await controller.closed;
+    if (reason == SnackBarClosedReason.action) return;
+    await _commitDelete(ids);
+  }
+
+  void _undoDelete() {
+    if (!mounted) return;
+    setState(_pendingDeleteIds.clear);
+  }
+
+  /// Deletes one batch and only that batch, so a second delete arriving while
+  /// this one is still on screen cannot commit the wrong files.
+  Future<void> _commitDelete(List<String> ids) async {
+    for (final id in ids) {
+      _pendingDeleteIds.remove(id);
+    }
+    final manager = _manager;
+    if (manager == null) return;
+    for (final id in ids) {
+      await manager.cancelAndDeleteTask(id);
+    }
+  }
+
+  /// What [dispose] uses: everything still waiting on an undo window is a
+  /// delete the user already asked for.
+  Future<void> _commitPendingDelete() async {
+    if (_pendingDeleteIds.isEmpty) return;
+    await _commitDelete(_pendingDeleteIds.toList());
+  }
+
 }
 
 class _ActiveDownloadCard extends StatelessWidget {

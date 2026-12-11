@@ -159,9 +159,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filterVideo => 'Video';
 
   @override
-  String get filterMusic => 'Music';
-
-  @override
   String get noOfflineFiles => 'No offline files in this view yet.';
 
   @override
@@ -542,4 +539,155 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get failureUnknown => 'That download failed. Try again.';
+
+  @override
+  String get sortFilesTitle => 'Sort files';
+
+  @override
+  String sortByField(String field) {
+    return 'Sort by $field';
+  }
+
+  @override
+  String get sortByDate => 'Date added';
+
+  @override
+  String get sortBySize => 'File size';
+
+  @override
+  String get sortByName => 'Name';
+
+  @override
+  String get sortByType => 'Type';
+
+  @override
+  String get sortDateDetail => 'Newest first';
+
+  @override
+  String get sortSizeDetail => 'Largest first';
+
+  @override
+  String get sortNameDetail => 'A to Z';
+
+  @override
+  String get sortTypeDetail => 'Videos, then audio, then photos';
+
+  @override
+  String get searchDownloads => 'Search downloaded files';
+
+  @override
+  String get clearSearch => 'Clear search';
+
+  @override
+  String get selectEveryFile => 'Select every file in view';
+
+  @override
+  String get stopSelecting => 'Stop selecting';
+
+  @override
+  String selectedCount(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count selected',
+      one: '1 selected',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get shareSelection => 'Share';
+
+  @override
+  String get deleteSelection => 'Delete';
+
+  @override
+  String get undoDelete => 'Undo';
+
+  @override
+  String deletedFile(String title) {
+    return 'Deleted \"$title\"';
+  }
+
+  @override
+  String deletedFiles(num count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Deleted $count files',
+      one: 'Deleted 1 file',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String filesSummary(num count, String size) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count files • $size',
+      one: '1 file • $size',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get fileKindVideo => 'Video';
+
+  @override
+  String get fileKindAudio => 'Audio';
+
+  @override
+  String get fileKindPhoto => 'Photo';
+
+  @override
+  String fileActions(String title) {
+    return 'Actions for $title';
+  }
+
+  @override
+  String fileDate(DateTime date) {
+    final intl.DateFormat dateDateFormat = intl.DateFormat.yMd(localeName);
+    final String dateString = dateDateFormat.format(date);
+
+    return '$dateString';
+  }
+
+  @override
+  String get noFilesYet => 'No files yet';
+
+  @override
+  String get noFilesYetBody =>
+      'Finished downloads land here with their size and date. Pick something from Home, paste a link, or browse the web.';
+
+  @override
+  String noSearchResults(String query) {
+    return 'No files match \"$query\"';
+  }
+
+  @override
+  String get noSearchResultsBody =>
+      'Search looks at the title, the file type and where the file came from.';
+
+  @override
+  String noKindFiles(String kind) {
+    return 'No $kind yet';
+  }
+
+  @override
+  String noKindFilesBody(String kind) {
+    return 'Nothing in the library is a $kind right now.';
+  }
+
+  @override
+  String get showEveryFile => 'Show every file';
+
+  @override
+  String get shareSheetFailed => 'Could not open the share sheet';
+
+  @override
+  String get closeSearch => 'Close search';
+
+  @override
+  String get filterAudio => 'Audio';
 }
