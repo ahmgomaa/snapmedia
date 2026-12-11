@@ -66,7 +66,10 @@ class _LinkScreenState extends State<LinkScreen> {
     } catch (error) {
       if (!mounted) return;
       setState(() {
-        _error = failureMessage(context.l10n, FailureCause.unknown);
+        _error = failureMessage(
+          context.l10n,
+          classifyDownloadFailure(error),
+        );
         _busy = false;
       });
     }

@@ -244,7 +244,10 @@ class _BrowserScreenState extends State<BrowserScreen> {
       if (!mounted) return;
       setState(() {
         _resolvingSite = false;
-        _siteError = failureMessage(context.l10n, FailureCause.unknown);
+        _siteError = failureMessage(
+          context.l10n,
+          classifyDownloadFailure(error),
+        );
       });
     }
   }

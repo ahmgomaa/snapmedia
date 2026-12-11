@@ -685,6 +685,10 @@ class DownloadManagerService extends ChangeNotifier {
             status: DownloadStatus.failed,
             speedBytesPerSec: 0,
             errorMessage: _friendlyError(e),
+            // A 403/404/410 here is the media host refusing a dead link, and
+            // a connection error is the network; both are classified so the
+            // card says which one it was instead of falling back to unknown.
+            failureCause: classifyDownloadFailure(e),
           ),
         );
         await _saveTasks();
