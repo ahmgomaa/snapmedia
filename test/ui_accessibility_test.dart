@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snapmedia/models/download_task.dart';
+import 'package:snapmedia/screens/home_screen.dart';
+import 'package:snapmedia/widgets/audio_artwork_card.dart';
+import 'package:snapmedia/widgets/media_thumbnail.dart';
 import 'package:snapmedia/theme/app_theme.dart';
 import 'package:snapmedia/widgets/app_bottom_bar.dart';
 import 'package:snapmedia/widgets/download_task_card.dart';
@@ -297,6 +300,61 @@ void main() {
         findsOneWidget,
       );
       semantics.dispose();
+    });
+  });
+
+
+  group('audio artwork on a short screen', () {
+    testWidgets('the circle shrinks instead of overlapping the title', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 260);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 320,
+                height: 180,
+                child: AudioArtworkCard(
+                  thumbnailUrl: '',
+                  isPlaying: true,
+                  title: 'A track with a long enough name to wrap onto two lines',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final artwork = tester.getSize(find.byType(MediaThumbnail).first);
+      expect(artwork.width, lessThan(AudioArtworkCard.maxArtwork));
+      expect(artwork.width, greaterThanOrEqualTo(AudioArtworkCard.minArtwork));
+    });
+  });
+
+  group('a direct media file on a site host', () {
+    test('is still a direct file', () {
+      expect(
+        looksLikeDirectMediaFile('https://www.tiktok.com/oembed/clip.mp4'),
+        isTrue,
+      );
+      expect(
+        looksLikeDirectMediaFile('https://video.x.com/a/b/track.m4a?x=1'),
+        isTrue,
+      );
+      expect(looksLikeDirectMediaFile('https://x.com/a/status/1'), isFalse);
+      expect(
+        looksLikeDirectMediaFile('https://www.youtube.com/watch?v=abc'),
+        isFalse,
+      );
+      expect(looksLikeDirectMediaFile('https://example.com/page'), isFalse);
     });
   });
 

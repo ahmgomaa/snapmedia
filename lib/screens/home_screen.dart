@@ -12,6 +12,35 @@ import '../widgets/empty_state.dart';
 import '../widgets/format_picker_sheet.dart';
 import '../widgets/section_header.dart';
 
+const Set<String> _mediaExtensions = {
+  'mp4',
+  'm4v',
+  'webm',
+  'mkv',
+  'mov',
+  'm4a',
+  'mp3',
+  'aac',
+  'ogg',
+  'opus',
+  'wav',
+  'flac',
+};
+
+/// True when the link points straight at a media file, whatever host it is on.
+///
+/// A site can serve its own files from its own domain, and the direct-file
+/// inspector reads those by extension. Sending them to a site extractor, which
+/// wants a post id, would refuse a link that used to work.
+bool looksLikeDirectMediaFile(String url) {
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null) return false;
+  final path = uri.path.toLowerCase();
+  final dot = path.lastIndexOf('.');
+  if (dot < 0 || dot == path.length - 1) return false;
+  return _mediaExtensions.contains(path.substring(dot + 1));
+}
+
 bool _looksLikeHttpUrl(String input) {
   final trimmed = input.trim().toLowerCase();
   return trimmed.startsWith('http://') || trimmed.startsWith('https://');
