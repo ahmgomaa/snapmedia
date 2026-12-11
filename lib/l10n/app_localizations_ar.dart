@@ -297,7 +297,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get linkIntro =>
-      'الصق رابطًا من X أو TikTok أو Facebook. يقرأ SnapMedia الصيغ التي يعلنها الموقع نفسه، ثم ينزّل الصيغة التي تختارها. روابط YouTube لا تعمل بعد.';
+      'الصق رابطًا من YouTube أو X أو TikTok أو Facebook. يقرأ SnapMedia الصيغ التي يعلنها الموقع نفسه، ثم ينزّل الصيغة التي تختارها. بعض فيديوهات YouTube تطلب منك تسجيل الدخول قبل أن تعطي جودات الفيديو، وحينها يخبرك SnapMedia بذلك بدلًا من التنزيل.';
 
   @override
   String get pasteLinkFirst => 'الصق رابطًا أولًا.';

@@ -13,8 +13,13 @@ void main() {
   final document = File('docs/help-en.md').readAsStringSync();
 
   group('the help document matches the app', () {
-    test('says YouTube does not resolve, like the Link tab does', () {
-      expect(document.contains('YouTube does not resolve yet'), isTrue);
+    test('says YouTube resolves, and that some videos ask for a sign-in', () {
+      expect(
+        document.contains('YouTube, TikTok, X and Facebook links'),
+        isTrue,
+      );
+      expect(document.contains('ask you to sign in'), isTrue);
+      expect(document.contains('does not resolve'), isFalse);
     });
 
     test('says in-app downloads raise no notification, and shared ones do', () {
