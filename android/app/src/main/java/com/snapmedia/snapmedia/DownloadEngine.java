@@ -7,7 +7,6 @@ import android.util.Log;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.MalformedURLException;
 import java.net.SocketTimeoutException;
@@ -68,7 +67,7 @@ public final class DownloadEngine {
     private volatile boolean paused;
     private volatile boolean canceled;
     private volatile boolean restartFromZero;
-    private RandomAccessFile file;
+    private DownloadStorage.Sink sink;
     private String firstErrorCode = "";
     private String firstErrorDetail = "";
 
@@ -117,11 +116,10 @@ public final class DownloadEngine {
     private void run() throws IOException {
         // The speed limit may have changed since the last download ran.
         limiter = DownloadSettings.limiter(context);
-        File part = new File(task.partPath);
         if (TextUtils.isEmpty(task.partPath)) {
             task.partPath = DownloadStorage.partPath(context, task.displayName(), task.id);
-            part = new File(task.partPath);
         }
+        File part = new File(task.partPath);
         File parent = part.getParentFile();
         if (parent != null && !parent.exists() && !parent.mkdirs()) {
             throw new IOException(context.getString(R.string.download_error_no_folder));
@@ -141,6 +139,11 @@ public final class DownloadEngine {
         }
 
         int wanted = DownloadSettings.connections(context);
+        if (DownloadSettings.isMetered(context)) {
+            // Four connections on mobile data cost the user four times the handshake and burn
+            // battery for a gain most carriers cap anyway.
+            wanted = Math.min(wanted, DownloadSettings.METERED_CONNECTIONS);
+        }
         int allowed = task.supportsRange ? wanted : 1;
         task.connections = SegmentPlan.connectionsFor(task.totalBytes, allowed);
         if (task.segments.isEmpty()) {
@@ -155,14 +158,14 @@ public final class DownloadEngine {
             return;
         }
 
-        openFile(part);
-        SegmentPlan.sanitize(task.segments, file.length());
+        openSink();
+        SegmentPlan.sanitize(task.segments, sink.length());
         done.set(SegmentPlan.totalDone(task.segments));
         task.doneBytes = done.get();
 
         // Everything already on disk (a pause right before publishing, say): skip to the save.
         if (SegmentPlan.allComplete(task.segments) && lengthMatches()) {
-            publish(part);
+            publish();
             return;
         }
 
@@ -175,8 +178,7 @@ public final class DownloadEngine {
         }
 
         if (canceled) {
-            closeFile();
-            DownloadStorage.deletePart(task);
+            abortSink();
             task.state = DownloadTask.STATE_CANCELED;
             task.bytesPerSecond = 0;
             listener.onState(task);
@@ -189,8 +191,7 @@ public final class DownloadEngine {
         if (restartFromZero) {
             // A server that ignored our ranges answered with the whole file. Throw the partial
             // data away and pull it in one stream instead of stitching the wrong offsets together.
-            closeFile();
-            DownloadStorage.deletePart(task);
+            abortSink();
             task.supportsRange = false;
             task.connections = 1;
             task.segments = SegmentPlan.split(task.totalBytes, 1);
@@ -198,7 +199,7 @@ public final class DownloadEngine {
             // The segment workers start from zero, and the ticker reads this counter: without it
             // the progress bar keeps showing the bytes from before the restart.
             done.set(0);
-            openFile(part);
+            openSink();
             setState(DownloadTask.STATE_RUNNING);
             Thread second = startTicker();
             try {
@@ -208,8 +209,7 @@ public final class DownloadEngine {
             }
             if (canceled || paused) {
                 if (canceled) {
-                    closeFile();
-                    DownloadStorage.deletePart(task);
+                    abortSink();
                     task.state = DownloadTask.STATE_CANCELED;
                     listener.onState(task);
                 } else {
@@ -225,16 +225,15 @@ public final class DownloadEngine {
                             ? context.getString(R.string.download_error_stopped) : firstErrorDetail);
             return;
         }
-        if (task.totalBytes > 0 && file.length() != task.totalBytes) {
+        if (task.totalBytes > 0 && sink.length() != task.totalBytes) {
             try {
-                file.setLength(task.totalBytes);
+                sink.truncate(task.totalBytes);
             } catch (IOException e) {
                 fail(DownloadError.DISK, describe(e));
                 return;
             }
         }
-        closeFile();
-        publish(part);
+        publish();
     }
 
     // ---------------------------------------------------------------- probe
@@ -546,20 +545,24 @@ public final class DownloadEngine {
 
     // ---------------------------------------------------------------- publish
 
-    private void publish(File part) {
+    private void publish() {
         setState(DownloadTask.STATE_SAVING);
-        // Read the size before the part file is deleted, or a download with no Content-Length
+        // Read the size before the sink hands the file over, or a download with no Content-Length
         // reports 0 bytes after it lands.
-        long partLength = part.length();
+        long written = 0;
         try {
-            DownloadStorage.publish(context, task, part, (copied, total) -> {
+            written = sink.length();
+        } catch (IOException ignored) {
+        }
+        try {
+            sink.finish(context, task, (copied, total) -> {
                 task.doneBytes = copied;
                 task.totalBytes = total > 0 ? total : task.totalBytes;
                 listener.onProgress(task, 0L, -1L);
             });
-            DownloadStorage.deletePart(task);
+            sink = null;
             if (task.totalBytes <= 0) {
-                task.totalBytes = partLength;
+                task.totalBytes = written;
             }
             task.doneBytes = task.totalBytes;
             task.state = DownloadTask.STATE_DONE;
@@ -599,29 +602,28 @@ public final class DownloadEngine {
 
     // ---------------------------------------------------------------- plumbing
 
-    private void openFile(File part) throws IOException {
-        boolean fresh = !part.exists() || part.length() == 0;
-        file = new RandomAccessFile(part, "rw");
-        if (fresh && !task.segments.isEmpty()) {
-            // The part file went away (cache cleared, or the user freed space): the saved range
-            // progress is a lie now, so start every segment again.
+    private void openSink() throws IOException {
+        sink = DownloadStorage.open(context, task);
+        if (sink.length() == 0 && !task.segments.isEmpty()) {
+            // Nothing on disk (cache cleared, or the user freed space): the saved range progress
+            // is a lie now, so start every segment again.
             for (SegmentPlan.Segment segment : task.segments) {
                 segment.done = 0;
             }
         }
-        if (task.totalBytes > 0 && file.length() < task.totalBytes) {
+        if (task.totalBytes > 0 && sink.length() > task.totalBytes) {
             try {
-                // Reserve the space up front so a full disk fails here, not 200MB in.
-                file.setLength(task.totalBytes);
+                // A previous run may have written past the size the server reports now.
+                sink.truncate(task.totalBytes);
             } catch (IOException e) {
-                Log.w(TAG, "could not reserve space for the part file", e);
+                Log.w(TAG, "could not trim the file to its size", e);
             }
         }
     }
 
     private boolean lengthMatches() {
         try {
-            return file != null && task.totalBytes > 0 && file.length() == task.totalBytes;
+            return sink != null && task.totalBytes > 0 && sink.length() == task.totalBytes;
         } catch (IOException e) {
             return false;
         }
@@ -629,28 +631,39 @@ public final class DownloadEngine {
 
     private void writeAt(long position, byte[] buffer, int length) throws IOException {
         synchronized (writeLock) {
-            if (file == null) {
+            if (sink == null) {
                 throw new IOException("download closed");
             }
-            file.seek(position);
-            file.write(buffer, 0, length);
+            sink.write(position, buffer, length);
         }
     }
 
     private void closeFile() {
         synchronized (writeLock) {
-            if (file == null) {
-                return;
+            if (sink != null) {
+                try {
+                    sink.sync();
+                } catch (Exception ignored) {
+                }
+                try {
+                    sink.close();
+                } catch (Exception ignored) {
+                }
+                sink = null;
             }
-            try {
-                file.getFD().sync();
-            } catch (Exception ignored) {
+        }
+    }
+
+    /** Closes the handle and throws the partial data away. */
+    private void abortSink() {
+        synchronized (writeLock) {
+            if (sink != null) {
+                try {
+                    sink.abort(context, task);
+                } catch (Exception ignored) {
+                }
+                sink = null;
             }
-            try {
-                file.close();
-            } catch (Exception ignored) {
-            }
-            file = null;
         }
     }
 

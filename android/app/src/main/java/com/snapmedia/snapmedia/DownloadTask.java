@@ -39,6 +39,8 @@ public final class DownloadTask {
     public long doneBytes = 0L;
     /** Part file, in app storage, so a half-written file never sits in the public folder. */
     public String partPath = "";
+    /** The pending MediaStore entry the bytes are written into on API 29+, so no copy is needed. */
+    public String pendingUri = "";
     /** Where the finished file ended up: a file path on API < 29, a content URI on 29+. */
     public String savedPath = "";
     public String savedUri = "";
@@ -134,6 +136,7 @@ public final class DownloadTask {
         object.put("totalBytes", totalBytes);
         object.put("doneBytes", doneBytes);
         object.put("partPath", partPath);
+        object.put("pendingUri", pendingUri);
         object.put("savedPath", savedPath);
         object.put("savedUri", savedUri);
         object.put("probed", probed);
@@ -179,6 +182,7 @@ public final class DownloadTask {
         task.totalBytes = object.optLong("totalBytes", -1L);
         task.doneBytes = object.optLong("doneBytes", 0L);
         task.partPath = object.optString("partPath", "");
+        task.pendingUri = object.optString("pendingUri", "");
         task.savedPath = object.optString("savedPath", "");
         task.savedUri = object.optString("savedUri", "");
         task.probed = object.optBoolean("probed", false);

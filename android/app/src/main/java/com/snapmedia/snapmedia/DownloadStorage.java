@@ -13,12 +13,19 @@ import android.provider.MediaStore;
 import android.text.TextUtils;
 import android.util.Log;
 
+import android.os.ParcelFileDescriptor;
+
 import java.io.File;
+import java.io.FileDescriptor;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.RandomAccessFile;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -38,6 +45,31 @@ public final class DownloadStorage {
 
     public interface Progress {
         void onPublishedBytes(long copied, long total);
+    }
+
+    /**
+     * Where a running download writes its bytes. On Android 10+ that is the pending MediaStore
+     * entry itself, so a finished file is made visible with one flag instead of being copied a
+     * second time; below 10 it is a part file that gets renamed (or copied) at the end.
+     */
+    public interface Sink {
+        long length() throws IOException;
+
+        /** Writes bytes at an absolute offset. Segments call this from different threads. */
+        void write(long position, byte[] buffer, int length) throws IOException;
+
+        void truncate(long size) throws IOException;
+
+        void sync() throws IOException;
+
+        /** Closes the handle and keeps whatever was written, for a pause or a failure. */
+        void close() throws IOException;
+
+        /** Makes the finished file visible in Downloads. */
+        void finish(Context context, DownloadTask task, Progress progress) throws IOException;
+
+        /** Throws the partial file away. */
+        void abort(Context context, DownloadTask task);
     }
 
     private DownloadStorage() {
@@ -241,8 +273,271 @@ public final class DownloadStorage {
         }
     }
 
+    /** Opens the sink for a task, reusing the pending entry or part file a previous run left. */
+    public static Sink open(Context context, DownloadTask task) throws IOException {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                return openMediaStore(context, task);
+            } catch (IOException e) {
+                // A provider that refuses a writable pending entry still has the part-file route.
+                Log.w(TAG, "writing straight into Downloads failed, using a part file", e);
+                task.pendingUri = "";
+            }
+        }
+        return openPartFile(context, task);
+    }
+
+    private static Sink openMediaStore(Context context, DownloadTask task) throws IOException {
+        ContentResolver resolver = context.getContentResolver();
+        Uri uri = null;
+        ParcelFileDescriptor descriptor = null;
+        if (!TextUtils.isEmpty(task.pendingUri)) {
+            try {
+                uri = Uri.parse(task.pendingUri);
+                descriptor = resolver.openFileDescriptor(uri, "rw");
+            } catch (Exception e) {
+                descriptor = null;
+                uri = null;
+            }
+        }
+        if (descriptor == null) {
+            String name = NameAllocator.unique(task.fileName, existingNames(context));
+            task.fileName = name;
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH,
+                    Environment.DIRECTORY_DOWNLOADS + "/" + Downloader.FOLDER);
+            String mime = TextUtils.isEmpty(task.mime)
+                    ? MediaDetector.mimeFor(task.extension) : task.mime;
+            if (!TextUtils.isEmpty(mime)) {
+                values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+            }
+            values.put(MediaStore.MediaColumns.IS_PENDING, 1);
+            uri = resolver.insert(MediaStore.Downloads.getContentUri(
+                    MediaStore.VOLUME_EXTERNAL_PRIMARY), values);
+            if (uri == null) {
+                throw new IOException(context.getString(R.string.download_error_publish_no_entry));
+            }
+            descriptor = resolver.openFileDescriptor(uri, "rw");
+            if (descriptor == null) {
+                resolver.delete(uri, null, null);
+                throw new IOException(context.getString(R.string.download_error_publish_no_entry));
+            }
+            task.pendingUri = uri.toString();
+        }
+        return new MediaStoreSink(resolver, task, uri, descriptor);
+    }
+
+    private static Sink openPartFile(Context context, DownloadTask task) throws IOException {
+        if (TextUtils.isEmpty(task.partPath)) {
+            task.partPath = partPath(context, task.displayName(), task.id);
+        }
+        File part = new File(task.partPath);
+        File parent = part.getParentFile();
+        if (parent != null && !parent.exists() && !parent.mkdirs()) {
+            throw new IOException(context.getString(R.string.download_error_no_folder));
+        }
+        return new PartFileSink(context, task, part);
+    }
+
+    /** Writes straight into a pending Downloads entry: no second copy at the end. */
+    private static final class MediaStoreSink implements Sink {
+        private final ContentResolver resolver;
+        private final DownloadTask task;
+        private final Uri uri;
+        private ParcelFileDescriptor descriptor;
+        private FileOutputStream output;
+        private FileChannel channel;
+
+        MediaStoreSink(ContentResolver resolver, DownloadTask task, Uri uri,
+                       ParcelFileDescriptor descriptor) throws IOException {
+            this.resolver = resolver;
+            this.task = task;
+            this.uri = uri;
+            this.descriptor = descriptor;
+            FileDescriptor fd = descriptor.getFileDescriptor();
+            this.output = new FileOutputStream(fd);
+            this.channel = output.getChannel();
+        }
+
+        @Override
+        public long length() throws IOException {
+            return channel == null ? 0L : channel.size();
+        }
+
+        @Override
+        public void write(long position, byte[] buffer, int length) throws IOException {
+            if (channel == null) {
+                throw new IOException("download closed");
+            }
+            ByteBuffer bytes = ByteBuffer.wrap(buffer, 0, length);
+            long at = position;
+            while (bytes.hasRemaining()) {
+                at += channel.write(bytes, at);
+            }
+        }
+
+        @Override
+        public void truncate(long size) throws IOException {
+            if (channel != null && channel.size() > size) {
+                channel.truncate(size);
+            }
+        }
+
+        @Override
+        public void sync() throws IOException {
+            if (channel != null) {
+                channel.force(false);
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            closeQuietly();
+        }
+
+        @Override
+        public void finish(Context context, DownloadTask task, Progress progress)
+                throws IOException {
+            closeQuietly();
+            ContentValues done = new ContentValues();
+            done.put(MediaStore.MediaColumns.IS_PENDING, 0);
+            resolver.update(uri, done, null, null);
+            task.savedUri = uri.toString();
+            task.savedPath = task.fileName;
+            task.pendingUri = "";
+        }
+
+        @Override
+        public void abort(Context context, DownloadTask task) {
+            closeQuietly();
+            try {
+                resolver.delete(uri, null, null);
+            } catch (Exception e) {
+                Log.w(TAG, "could not delete the pending entry", e);
+            }
+            task.pendingUri = "";
+        }
+
+        private void closeQuietly() {
+            if (channel != null) {
+                try {
+                    channel.close();
+                } catch (Exception ignored) {
+                }
+                channel = null;
+            }
+            if (output != null) {
+                try {
+                    output.close();
+                } catch (Exception ignored) {
+                }
+                output = null;
+            }
+            if (descriptor != null) {
+                try {
+                    descriptor.close();
+                } catch (Exception ignored) {
+                }
+                descriptor = null;
+            }
+        }
+    }
+
+    /** Writes into an app-storage part file, then moves it into Downloads at the end. */
+    private static final class PartFileSink implements Sink {
+        private final Context context;
+        private final DownloadTask task;
+        private final File part;
+        private RandomAccessFile file;
+
+        PartFileSink(Context context, DownloadTask task, File part) throws IOException {
+            this.context = context;
+            this.task = task;
+            this.part = part;
+            this.file = new RandomAccessFile(part, "rw");
+        }
+
+        @Override
+        public long length() throws IOException {
+            return file == null ? (part.exists() ? part.length() : 0L) : file.length();
+        }
+
+        @Override
+        public void write(long position, byte[] buffer, int length) throws IOException {
+            if (file == null) {
+                throw new IOException("download closed");
+            }
+            file.seek(position);
+            file.write(buffer, 0, length);
+        }
+
+        @Override
+        public void truncate(long size) throws IOException {
+            if (file != null && file.length() > size) {
+                file.setLength(size);
+            }
+        }
+
+        @Override
+        public void sync() throws IOException {
+            if (file != null) {
+                file.getFD().sync();
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            if (file != null) {
+                file.close();
+                file = null;
+            }
+        }
+
+        @Override
+        public void finish(Context context, DownloadTask task, Progress progress)
+                throws IOException {
+            close();
+            publish(context, task, part, progress);
+            if (part.exists() && !part.delete()) {
+                Log.w(TAG, "could not remove the part file after publishing");
+            }
+        }
+
+        @Override
+        public void abort(Context context, DownloadTask task) {
+            try {
+                close();
+            } catch (Exception ignored) {
+            }
+            deletePart(task);
+        }
+    }
+
     public static void deletePart(DownloadTask task) {
-        if (task == null || TextUtils.isEmpty(task.partPath)) {
+        if (task == null) {
+            return;
+        }
+        if (!TextUtils.isEmpty(task.partPath)) {
+            deletePartFile(task);
+        }
+    }
+
+    /** Removes the pending MediaStore entry of a task that was cancelled mid-download. */
+    public static void deletePendingEntry(Context context, DownloadTask task) {
+        if (task == null || TextUtils.isEmpty(task.pendingUri)) {
+            return;
+        }
+        try {
+            context.getContentResolver().delete(Uri.parse(task.pendingUri), null, null);
+        } catch (Exception e) {
+            Log.w(TAG, "could not delete the pending entry", e);
+        }
+        task.pendingUri = "";
+    }
+
+    private static void deletePartFile(DownloadTask task) {
+        if (TextUtils.isEmpty(task.partPath)) {
             return;
         }
         File part = new File(task.partPath);

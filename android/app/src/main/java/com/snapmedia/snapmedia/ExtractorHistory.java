@@ -127,7 +127,9 @@ public final class ExtractorHistory {
                     entry.put("updatedAt", System.currentTimeMillis());
                 } catch (JSONException ignored) {
                 }
-                scheduleWriteLocked();
+                // Progress is display state: the list is read from memory while the app runs, so
+                // serialising 200 entries every couple of seconds would buy nothing. The write
+                // happens on add(), finish() and the periodic flush in the service.
                 return;
             }
         }

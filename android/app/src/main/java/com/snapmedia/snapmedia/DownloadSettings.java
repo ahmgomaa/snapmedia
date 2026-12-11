@@ -24,6 +24,8 @@ public final class DownloadSettings {
     public static final String KEY_SPEED_LIMIT = "snapmedia_speed_limit_kbps";
 
     public static final int DEFAULT_CONNECTIONS = 4;
+    /** On mobile data two connections is plenty; four is for an unmetered network. */
+    public static final int METERED_CONNECTIONS = 2;
     public static final int MAX_CONNECTIONS = 6;
     public static final int DEFAULT_MAX_CONCURRENT = 2;
     public static final int MAX_CONCURRENT = 4;
@@ -95,6 +97,29 @@ public final class DownloadSettings {
     public static int connections(Context context) {
         long value = readLong(prefs(context), KEY_CONNECTIONS, DEFAULT_CONNECTIONS);
         return (int) Math.max(1, Math.min(MAX_CONNECTIONS, value));
+    }
+
+    /** True when the active connection is mobile data (or the user marked it metered). */
+    public static boolean isMetered(Context context) {
+        try {
+            android.net.ConnectivityManager manager =
+                    (android.net.ConnectivityManager) context.getApplicationContext()
+                            .getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (manager == null) {
+                return false;
+            }
+            android.net.Network network = manager.getActiveNetwork();
+            if (network == null) {
+                return false;
+            }
+            android.net.NetworkCapabilities capabilities =
+                    manager.getNetworkCapabilities(network);
+            return capabilities != null
+                    && !capabilities.hasCapability(
+                    android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     public static void setConnections(Context context, int value) {

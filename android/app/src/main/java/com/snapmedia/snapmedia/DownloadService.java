@@ -46,9 +46,13 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     private static final String TAG = "SnapMediaService";
     private static final String CHANNEL_ID = "snapmedia_downloads";
     private static final int NOTIFICATION_ID = 4101;
-    private static final long NOTIFICATION_INTERVAL_MS = 900L;
-    private static final long QUEUE_SAVE_INTERVAL_MS = 3000L;
+    private static final long NOTIFICATION_INTERVAL_MS = 1500L;
+    /** Safety net only: the queue is written on state changes, not on every progress tick. */
+    private static final long QUEUE_SAVE_INTERVAL_MS = 30000L;
     private static final long HISTORY_INTERVAL_MS = 2000L;
+    /** A wake lock that never expires keeps the CPU up through a stalled transfer. */
+    private static final long WAKE_LOCK_TIMEOUT_MS = 10L * 60L * 1000L;
+    private static final long WAKE_LOCK_REFRESH_MS = 5L * 60L * 1000L;
 
     private final ExecutorService control =
             Executors.newSingleThreadExecutor(runnable -> {
@@ -66,7 +70,15 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     /** Set once onDestroy ran, so a late callback cannot post work to a dead executor. */
     private volatile boolean destroyed;
     private PowerManager.WakeLock wakeLock;
+    private long wakeLockTakenAt;
     private ConnectivityManager.NetworkCallback networkCallback;
+
+    /** Built once per task instead of once per notification tick. */
+    private String intentsTaskId;
+    private PendingIntent pauseIntent;
+    private PendingIntent resumeIntent;
+    private PendingIntent cancelIntent;
+    private PendingIntent openIntent;
 
     /** Queued-but-not-started count, kept here so the notification never reads the queue file on
      *  the main thread. */
@@ -212,6 +224,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         DownloadTask task = queue.find(id);
         if (task != null) {
             DownloadStorage.deletePart(task);
+            DownloadStorage.deletePendingEntry(this, task);
             if (task.state == DownloadTask.STATE_DONE) {
                 DownloadStorage.deletePublished(this, task);
             }
@@ -354,6 +367,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
 
     @Override
     public void onProgress(DownloadTask task, long bytesPerSecond, long secondsLeft) {
+        refreshWakeLock();
         long now = SystemClock.elapsedRealtime();
         if (now - lastNotificationAt >= NOTIFICATION_INTERVAL_MS) {
             lastNotificationAt = now;
@@ -498,21 +512,22 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
             builder.setProgress(0, 0, true);
         }
 
+        ensureActionIntents(task.id);
         if (task.state == DownloadTask.STATE_PAUSED) {
             builder.addAction(new Notification.Action.Builder(
                     android.R.drawable.ic_media_play,
                     getString(R.string.dl_notif_action_resume),
-                    serviceIntent(ACTION_RESUME, task.id, 2)).build());
+                    resumeIntent).build());
         } else {
             builder.addAction(new Notification.Action.Builder(
                     android.R.drawable.ic_media_pause,
                     getString(R.string.dl_notif_action_pause),
-                    serviceIntent(ACTION_PAUSE, task.id, 1)).build());
+                    pauseIntent).build());
         }
         builder.addAction(new Notification.Action.Builder(
                 android.R.drawable.ic_menu_close_clear_cancel,
                 getString(R.string.dl_notif_action_cancel),
-                serviceIntent(ACTION_CANCEL, task.id, 3)).build());
+                cancelIntent).build());
         return builder.build();
     }
 
@@ -524,25 +539,40 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     }
 
     private PendingIntent openAppIntent() {
+        if (openIntent != null) {
+            return openIntent;
+        }
         Intent intent = getPackageManager().getLaunchIntentForPackage(getPackageName());
         if (intent == null) {
             intent = new Intent();
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            flags |= PendingIntent.FLAG_IMMUTABLE;
+        openIntent = PendingIntent.getActivity(this, 0, intent, pendingFlags());
+        return openIntent;
+    }
+
+    /** Builds the action intents for a task once and reuses them for every notification update. */
+    private void ensureActionIntents(String taskId) {
+        if (taskId == null || taskId.equals(intentsTaskId)) {
+            return;
         }
-        return PendingIntent.getActivity(this, 0, intent, flags);
+        intentsTaskId = taskId;
+        pauseIntent = serviceIntent(ACTION_PAUSE, taskId, 1);
+        resumeIntent = serviceIntent(ACTION_RESUME, taskId, 2);
+        cancelIntent = serviceIntent(ACTION_CANCEL, taskId, 3);
     }
 
     private PendingIntent serviceIntent(String action, String id, int requestCode) {
         Intent intent = Downloads.serviceIntent(this, action, id);
+        return PendingIntent.getService(this, requestCode, intent, pendingFlags());
+    }
+
+    private int pendingFlags() {
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             flags |= PendingIntent.FLAG_IMMUTABLE;
         }
-        return PendingIntent.getService(this, requestCode, intent, flags);
+        return flags;
     }
 
     private void updateNotification() {
@@ -596,9 +626,33 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         wakeLock = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "snapmedia:download");
         wakeLock.setReferenceCounted(false);
         try {
-            wakeLock.acquire();
+            wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS);
+            wakeLockTakenAt = SystemClock.elapsedRealtime();
         } catch (Exception e) {
             Log.w(TAG, "could not take a wake lock", e);
+        }
+    }
+
+    /**
+     * Takes the lock again while bytes are moving, so a download that runs longer than the timeout
+     * stays awake and one that stalls lets the device sleep.
+     */
+    private void refreshWakeLock() {
+        if (wakeLock == null) {
+            return;
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (now - wakeLockTakenAt < WAKE_LOCK_REFRESH_MS) {
+            return;
+        }
+        try {
+            if (wakeLock.isHeld()) {
+                wakeLock.release();
+            }
+            wakeLock.acquire(WAKE_LOCK_TIMEOUT_MS);
+            wakeLockTakenAt = now;
+        } catch (Exception e) {
+            Log.w(TAG, "could not refresh the wake lock", e);
         }
     }
 
