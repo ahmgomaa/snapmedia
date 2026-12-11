@@ -238,6 +238,9 @@ public final class DownloadLogicTest {
         equal("cdn.example.com",
                 TransferDiagnostic.hostOf("http://user:pw@cdn.example.com/x"),
                 "credentials are dropped from the host");
+        equal("example.com",
+                TransferDiagnostic.hostOf("https://example.com/v?email=a@b.example"),
+                "an '@' inside the query is not credentials, and the query is never kept");
         equal("", TransferDiagnostic.hostOf(""), "an empty URL has no host");
         equal("", TransferDiagnostic.hostOf(null), "a null URL has no host");
 

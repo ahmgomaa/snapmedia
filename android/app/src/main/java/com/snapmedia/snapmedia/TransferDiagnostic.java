@@ -38,8 +38,10 @@ public final class TransferDiagnostic {
         if (scheme >= 0) {
             value = value.substring(scheme + 3);
         }
+        // Credentials sit before the host; an '@' inside the path or the query is not one.
         int at = value.indexOf('@');
-        if (at >= 0) {
+        int firstSlash = value.indexOf('/');
+        if (at >= 0 && (firstSlash < 0 || at < firstSlash)) {
             value = value.substring(at + 1);
         }
         int stop = value.length();
