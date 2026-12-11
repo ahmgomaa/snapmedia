@@ -139,9 +139,9 @@ public final class DownloadEngine {
         }
 
         int wanted = DownloadSettings.connections(context);
-        if (DownloadSettings.isMetered(context)) {
-            // Four connections on mobile data cost the user four times the handshake and burn
-            // battery for a gain most carriers cap anyway.
+        if (DownloadSettings.isMetered(context) && !DownloadSettings.hasCustomConnections(context)) {
+            // The default of four is for an unmetered network. On mobile data the default drops to
+            // two, but a number the user picked themselves is left alone.
             wanted = Math.min(wanted, DownloadSettings.METERED_CONNECTIONS);
         }
         int allowed = task.supportsRange ? wanted : 1;

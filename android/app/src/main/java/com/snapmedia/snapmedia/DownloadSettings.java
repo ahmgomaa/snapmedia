@@ -122,6 +122,11 @@ public final class DownloadSettings {
         }
     }
 
+    /** True when the user picked a connection count instead of living with the default. */
+    public static boolean hasCustomConnections(Context context) {
+        return prefs(context).contains(KEY_CONNECTIONS);
+    }
+
     public static void setConnections(Context context, int value) {
         prefs(context).edit().putInt(KEY_CONNECTIONS,
                 Math.max(1, Math.min(MAX_CONNECTIONS, value))).apply();

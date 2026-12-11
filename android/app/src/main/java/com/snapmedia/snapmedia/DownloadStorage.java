@@ -325,7 +325,16 @@ public final class DownloadStorage {
             }
             task.pendingUri = uri.toString();
         }
-        return new MediaStoreSink(resolver, task, uri, descriptor);
+        Sink sink = new MediaStoreSink(resolver, task, uri, descriptor);
+        try {
+            // A provider that hands back something unseekable cannot take range writes. Probe it
+            // here so open() can fall back to the part file instead of failing mid-transfer.
+            sink.length();
+        } catch (IOException e) {
+            sink.abort(context, task);
+            throw e;
+        }
+        return sink;
     }
 
     private static Sink openPartFile(Context context, DownloadTask task) throws IOException {
