@@ -40,10 +40,8 @@ class DownloadManagerService extends ChangeNotifier {
   final Map<String, CancelToken> _activeCancelTokens = {};
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
 
-  List<DownloadTask> get activeQueueTasks => _tasks
-      .where((t) => t.status != DownloadStatus.completed &&
-          t.status != DownloadStatus.canceled)
-      .toList();
+  List<DownloadTask> get activeQueueTasks =>
+      _tasks.where((t) => t.status != DownloadStatus.completed).toList();
 
   List<DownloadTask> get completedTasks => _tasks
       .where((t) => t.status == DownloadStatus.completed)
@@ -75,9 +73,7 @@ class DownloadManagerService extends ChangeNotifier {
                 speedBytesPerSec: 0,
               );
             }
-            if (task.status != DownloadStatus.canceled) {
-              _tasks.add(task);
-            }
+            _tasks.add(task);
           }
         }
       } catch (_) {

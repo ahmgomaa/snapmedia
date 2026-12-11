@@ -250,8 +250,6 @@ class _ActiveDownloadCard extends StatelessWidget {
         return 'Completed';
       case DownloadStatus.failed:
         return task.errorMessage ?? 'Download failed';
-      case DownloadStatus.canceled:
-        return 'Canceled';
     }
   }
 
