@@ -5,6 +5,7 @@ class MediaFormatOption {
     required this.container,
     required this.isAudio,
     required this.requiresAudioExtraction,
+    this.isImage = false,
     required this.url,
     this.sizeBytes,
     this.qualityBadge,
@@ -16,6 +17,9 @@ class MediaFormatOption {
   final String container;
   final bool isAudio;
   final bool requiresAudioExtraction;
+
+  /// A photo post, not a stream: it saves as an image and opens as a preview.
+  final bool isImage;
   final String url;
   final int? sizeBytes;
   final String? qualityBadge;
@@ -29,6 +33,7 @@ class MediaFormatOption {
     String? container,
     bool? isAudio,
     bool? requiresAudioExtraction,
+    bool? isImage,
     String? url,
     int? sizeBytes,
     String? qualityBadge,
@@ -41,6 +46,7 @@ class MediaFormatOption {
       isAudio: isAudio ?? this.isAudio,
       requiresAudioExtraction:
           requiresAudioExtraction ?? this.requiresAudioExtraction,
+      isImage: isImage ?? this.isImage,
       url: url ?? this.url,
       sizeBytes: sizeBytes ?? this.sizeBytes,
       qualityBadge: qualityBadge ?? this.qualityBadge,
@@ -74,6 +80,9 @@ class MediaItem {
 
   bool get isAudioOnly =>
       formats.isNotEmpty && formats.every((f) => f.isAudio);
+
+  bool get isImageOnly =>
+      formats.isNotEmpty && formats.every((f) => f.isImage);
 
   MediaItem copyWith({
     String? id,

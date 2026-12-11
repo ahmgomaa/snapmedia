@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/download_task.dart';
@@ -55,6 +56,43 @@ class _AppShellState extends State<AppShell> {
     DownloadTask task,
     List<DownloadTask> playlist,
   ) async {
+    // A downloaded photo opens as a preview: handing it to the video player
+    // only ever produced a playback error.
+    if (task.isImage) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog(
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: InteractiveViewer(
+                  child: Image.file(
+                    File(task.savePath),
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text('That photo could not be opened.'),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(
+                  task.mediaTitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      return;
+    }
     final player = context.read<PlayerControllerService>();
     await player.playDownloadedTask(
       task,

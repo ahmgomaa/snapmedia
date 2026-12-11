@@ -182,7 +182,7 @@ class DownloadManagerService extends ChangeNotifier {
 
     final baseName = FormatUtils.sanitizeFileName(item.title);
     final suffix = DateTime.now().millisecondsSinceEpoch % 100000;
-    final ext = format.container.toLowerCase();
+    final ext = _extensionFor(format.container, isImage: format.isImage);
     final fileName = '${baseName}_$suffix.$ext';
     final savePath = p.join(targetDir.path, fileName);
 
@@ -194,6 +194,7 @@ class DownloadManagerService extends ChangeNotifier {
       formatLabel: format.label,
       container: ext,
       isAudio: format.isAudio,
+      isImage: format.isImage,
       requiresAudioExtraction: format.requiresAudioExtraction,
       url: format.url,
       savePath: savePath,
@@ -216,6 +217,7 @@ class DownloadManagerService extends ChangeNotifier {
     required String url,
     required String container,
     required bool isAudio,
+    bool isImage = false,
     required int sizeBytes,
     required String sourceName,
     required Map<String, String> headers,
@@ -224,16 +226,17 @@ class DownloadManagerService extends ChangeNotifier {
     final targetDir = await _downloadsDirectory();
     final baseName = FormatUtils.sanitizeFileName(title);
     final suffix = DateTime.now().millisecondsSinceEpoch % 100000;
-    final ext = container.isEmpty ? 'mp4' : container.toLowerCase();
+    final ext = _extensionFor(container, isImage: isImage);
     final savePath = p.join(targetDir.path, '${baseName}_$suffix.$ext');
     final task = DownloadTask(
       id: 'dl_${DateTime.now().microsecondsSinceEpoch}',
       mediaTitle: title,
       thumbnailUrl: thumbnailUrl,
       sourceName: sourceName,
-      formatLabel: isAudio ? 'audio' : 'video',
+      formatLabel: isImage ? 'photo' : (isAudio ? 'audio' : 'video'),
       container: ext,
       isAudio: isAudio,
+      isImage: isImage,
       requiresAudioExtraction: false,
       url: url,
       savePath: savePath,
@@ -247,6 +250,17 @@ class DownloadManagerService extends ChangeNotifier {
     notifyListeners();
     unawaited(_pumpQueue());
     return task;
+  }
+
+  /// An image post has to land as an image file whatever the site called its
+  /// container, or the download saves a file nothing can open as a photo.
+  static String _extensionFor(String container, {required bool isImage}) {
+    final ext = container.trim().toLowerCase();
+    if (!isImage) return ext.isEmpty ? 'mp4' : ext;
+    if (const {'jpg', 'jpeg', 'png', 'webp', 'gif', 'heic'}.contains(ext)) {
+      return ext;
+    }
+    return 'jpg';
   }
 
   Future<void> pauseTask(String taskId) async {
