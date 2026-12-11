@@ -93,6 +93,14 @@ public final class Downloads {
             if (TextUtils.isEmpty(audioMime)) {
                 audioMime = MediaDetector.mimeFor(audioExtension);
             }
+            // A pair is only worth starting when both requests carry what the source needs. A
+            // video request with headers beside an audio request with none is how a 1080p pair
+            // went out bare and came back 403.
+            boolean videoHasHeaders = item.headers != null && !item.headers.isEmpty();
+            boolean audioHasHeaders = item.audioHeaders != null && !item.audioHeaders.isEmpty();
+            if (videoHasHeaders && !audioHasHeaders) {
+                return new Result("", app.getString(R.string.download_error_audio_headers), null);
+            }
             int mode = MuxPolicy.modeFor(mime, extension, audioMime, audioExtension);
             if (mode != MuxPolicy.MP4_MUXER) {
                 // Never hand back a task that would end up silent.
