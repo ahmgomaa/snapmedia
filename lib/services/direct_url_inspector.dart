@@ -2,8 +2,8 @@ import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
 import '../models/media_item.dart';
 
-class OpenMediaApiService {
-  OpenMediaApiService({Dio? dio})
+class DirectUrlInspector {
+  DirectUrlInspector({Dio? dio})
       : _dio = dio ??
             Dio(
               BaseOptions(

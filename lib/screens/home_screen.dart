@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import '../services/open_media_api_service.dart';
+import '../services/direct_url_inspector.dart';
 import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/format_picker_sheet.dart';
@@ -59,7 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _inspectingUrl = true);
     try {
-      final api = context.read<OpenMediaApiService>();
+      final api = context.read<DirectUrlInspector>();
       final item = await api.inspectDirectUrl(url);
       if (!mounted) return;
       await FormatPickerSheet.show(

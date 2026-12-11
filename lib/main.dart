@@ -4,7 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/app_shell.dart';
 import 'screens/browser_screen.dart';
 import 'services/download_manager_service.dart';
-import 'services/open_media_api_service.dart';
+import 'services/direct_url_inspector.dart';
 import 'services/player_controller_service.dart';
 import 'services/settings_service.dart';
 import 'theme/app_theme.dart';
@@ -53,8 +53,8 @@ class SnapMediaApp extends StatelessWidget {
         ChangeNotifierProvider<BrowserCoordinator>(
           create: (_) => BrowserCoordinator(),
         ),
-        Provider<OpenMediaApiService>(
-          create: (_) => OpenMediaApiService(),
+        Provider<DirectUrlInspector>(
+          create: (_) => DirectUrlInspector(),
         ),
       ],
       child: Consumer<SettingsService>(
