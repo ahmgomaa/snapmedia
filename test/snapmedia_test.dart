@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snapmedia/main.dart';
 import 'package:snapmedia/models/download_task.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
+import 'package:snapmedia/services/extractor_service.dart';
 import 'package:snapmedia/services/open_media_api_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
 
@@ -95,6 +96,155 @@ void main() {
       expect(items.first.sourceName, 'Wikimedia');
       expect(items.first.formats.first.container, 'webm');
       expect(items.first.formats.first.qualityBadge, 'HD');
+    });
+  });
+
+  group('ExtractorSites', () {
+    test('routes the sites whose pages never expose HTML5 media', () {
+      expect(
+        ExtractorSites.match('https://m.youtube.com/watch?v=dQw4w9WgXcQ')?.name,
+        'YouTube',
+      );
+      expect(
+        ExtractorSites.match('https://music.youtube.com/watch?v=x')?.name,
+        'YouTube',
+      );
+      expect(
+        ExtractorSites.match('https://www.youtube.com/shorts/x')?.name,
+        'YouTube',
+      );
+      expect(ExtractorSites.match('https://youtu.be/x')?.name, 'YouTube');
+      expect(
+        ExtractorSites.match('https://www.tiktok.com/@a/video/1')?.name,
+        'TikTok',
+      );
+      expect(ExtractorSites.match('https://vm.tiktok.com/x/')?.name, 'TikTok');
+      expect(ExtractorSites.match('https://x.com/a/status/1')?.name, 'X');
+      expect(
+        ExtractorSites.match('https://mobile.twitter.com/a/status/1')?.name,
+        'X',
+      );
+      expect(
+        ExtractorSites.match('https://web.facebook.com/watch/?v=1')?.name,
+        'Facebook',
+      );
+      expect(ExtractorSites.match('https://fb.watch/x/')?.name, 'Facebook');
+    });
+
+    test('leaves ordinary pages to the HTML5 scan', () {
+      expect(ExtractorSites.match('https://archive.org/details/movies'), isNull);
+      expect(
+        ExtractorSites.match('https://commons.wikimedia.org/wiki/File:X.webm'),
+        isNull,
+      );
+      expect(ExtractorSites.match('https://example.com/clip.mp4'), isNull);
+      expect(ExtractorSites.match('not a url'), isNull);
+      expect(ExtractorSites.match(''), isNull);
+    });
+
+    test('does not match hosts that only look like a supported site', () {
+      expect(ExtractorSites.match('https://notyoutube.com/watch?v=1'), isNull);
+      expect(
+        ExtractorSites.match('https://youtube.com.evil.example/watch?v=1'),
+        isNull,
+      );
+      expect(
+        ExtractorSites.match('https://x.com.evil.example/a/status/1'),
+        isNull,
+      );
+      expect(ExtractorSites.match('https://fakex.com/a/status/1'), isNull);
+    });
+  });
+
+  group('ExtractorResultMedia', () {
+    ExtractorResult result(Map<String, dynamic> overrides) =>
+        ExtractorResult.fromMap({
+          'title': 'A clip',
+          'author': 'someone',
+          'thumbnailUrl': 'https://example.invalid/t.jpg',
+          'site': 'TikTok',
+          'logLine': 'tiktok: 2 formats from page JSON',
+          'durationSeconds': 42,
+          'formats': [
+            {
+              'label': '720p MP4',
+              'url': 'https://example.invalid/v.mp4',
+              'container': 'mp4',
+              'mime': 'video/mp4',
+              'kind': 'video',
+              'quality': '720p',
+              'sizeBytes': 1024,
+              'headers': {'Referer': 'https://www.tiktok.com/', 'User-Agent': 'x'},
+            },
+            {
+              'label': '',
+              'url': 'https://example.invalid/a.m4a',
+              'container': 'm4a',
+              'mime': 'audio/mp4',
+              'kind': 'audio',
+              'quality': '',
+              'sizeBytes': 0,
+            },
+            {'label': 'broken', 'url': '', 'container': 'mp4', 'kind': 'video'},
+          ],
+          ...overrides,
+        });
+
+    test('maps formats and keeps the headers the site needs', () {
+      final item = result({}).toMediaItem(
+        siteName: 'TikTok',
+        url: 'https://www.tiktok.com/@a/video/1',
+      );
+
+      expect(item, isNotNull);
+      expect(item!.title, 'A clip');
+      expect(item.author, 'someone');
+      expect(item.sourceName, 'TikTok');
+      expect(item.durationSeconds, 42);
+      expect(item.pageUrl, 'https://www.tiktok.com/@a/video/1');
+      // The empty-url entry is dropped.
+      expect(item.formats, hasLength(2));
+
+      expect(item.formats.first.container, 'mp4');
+      expect(item.formats.first.qualityBadge, '720p');
+      expect(item.formats.first.sizeBytes, 1024);
+      expect(item.formats.first.headers, {
+        'Referer': 'https://www.tiktok.com/',
+        'User-Agent': 'x',
+      });
+      expect(item.formats.first.requiresAudioExtraction, isFalse);
+      expect(item.previewStreamUrl, 'https://example.invalid/v.mp4');
+
+      // Missing label falls back to the container, 0 size becomes unknown.
+      expect(item.formats[1].isAudio, isTrue);
+      expect(item.formats[1].label, 'M4A');
+      expect(item.formats[1].sizeBytes, isNull);
+      expect(item.formats[1].headers, isEmpty);
+    });
+
+    test('falls back to the site name when the extractor sends none', () {
+      final item = result({
+        'title': '',
+        'author': '',
+        'site': '',
+        'durationSeconds': 0,
+      }).toMediaItem(siteName: 'YouTube', url: 'https://youtu.be/x');
+
+      expect(item, isNotNull);
+      expect(item!.title, 'YouTube');
+      expect(item.author, 'YouTube');
+      expect(item.sourceName, 'YouTube');
+      expect(item.durationSeconds, isNull);
+    });
+
+    test('returns null when nothing is downloadable', () {
+      final item = result({
+        'formats': [
+          {'label': 'broken', 'url': '', 'container': 'mp4', 'kind': 'video'},
+        ],
+      }).toMediaItem(siteName: 'YouTube', url: 'https://youtu.be/x');
+
+      expect(item, isNull);
     });
   });
 
