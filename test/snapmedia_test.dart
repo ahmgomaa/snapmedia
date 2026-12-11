@@ -5,10 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snapmedia/main.dart';
 import 'package:snapmedia/models/download_task.dart';
+import 'package:snapmedia/models/media_item.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
 import 'package:snapmedia/services/extractor_service.dart';
 import 'package:snapmedia/services/open_media_api_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
+import 'package:snapmedia/widgets/format_picker_sheet.dart';
 
 void main() {
   group('OpenMediaApiService parsers', () {
@@ -315,9 +317,66 @@ void main() {
     });
   });
 
+  group('FormatPickerSheet', () {
+    testWidgets('lists the audio and video formats of an item', (tester) async {
+      const item = MediaItem(
+        id: 'BigBuckBunny_124',
+        title: 'Big Buck Bunny (Blender Open Movie)',
+        author: 'Blender Foundation',
+        thumbnailUrl: 'https://example.test/thumb.jpg',
+        sourceName: 'example.test',
+        formats: [
+          MediaFormatOption(
+            id: 'bbb_extract_m4a',
+            label: 'Extract Audio (M4A)',
+            container: 'm4a',
+            isAudio: true,
+            requiresAudioExtraction: true,
+            url: 'https://example.test/bbb.mp4',
+            sizeBytes: 8663000,
+            qualityBadge: 'M4A',
+          ),
+          MediaFormatOption(
+            id: 'bbb_mp4_hd',
+            label: '720p Surround MP4',
+            container: 'mp4',
+            isAudio: false,
+            requiresAudioExtraction: false,
+            url: 'https://example.test/bbb.mp4',
+            sizeBytes: 61878609,
+            qualityBadge: 'HD',
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () =>
+                      FormatPickerSheet.show(context, item: item),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Music & Audio'), findsOneWidget);
+      expect(find.text('Video Resolution'), findsOneWidget);
+      expect(find.text('Extract Audio (M4A)'), findsOneWidget);
+      expect(find.text('720p Surround MP4'), findsOneWidget);
+    });
+  });
+
   group('SnapMediaApp widget tests', () {
     testWidgets(
-      'renders tabs, curated cards, format picker sheet, and theme toggle',
+      'renders tabs, an empty home, and the theme toggle',
       (tester) async {
         tester.view.physicalSize = const Size(412, 915);
         tester.view.devicePixelRatio = 1.0;
@@ -348,28 +407,8 @@ void main() {
         expect(find.text('My Files'), findsOneWidget);
         expect(find.text('Me'), findsOneWidget);
 
-        // Verify curated feed item renders on Home.
-        expect(find.text('Big Buck Bunny (Blender Open Movie)'), findsOneWidget);
-
-        // Open FormatPickerSheet from download button on first card.
-        final dlBtn = find.byKey(const Key('download_btn_BigBuckBunny_124'));
-        await tester.scrollUntilVisible(
-          dlBtn,
-          150,
-          scrollable: find.byType(Scrollable).first,
-        );
-        await tester.pumpAndSettle();
-        await tester.tap(dlBtn);
-        await tester.pumpAndSettle();
-
-        expect(find.text('Music & Audio'), findsOneWidget);
-        expect(find.text('Video Resolution'), findsOneWidget);
-        expect(find.text('Extract Audio (M4A)'), findsOneWidget);
-        expect(find.text('720p Surround MP4'), findsOneWidget);
-
-        // Dismiss FormatPickerSheet.
-        Navigator.of(tester.element(find.text('Video Resolution'))).pop();
-        await tester.pumpAndSettle();
+        // Home no longer shows a curated feed; with nothing searched it is empty.
+        expect(find.text('Big Buck Bunny (Blender Open Movie)'), findsNothing);
 
         // My Files keeps its two tabs, and the private folder is gone.
         await tester.tap(find.text('My Files'));

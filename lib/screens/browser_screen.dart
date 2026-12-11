@@ -490,7 +490,6 @@ class _BrowserScreenState extends State<BrowserScreen> {
       title: _pageTitle,
       author: host,
       thumbnailUrl: '',
-      category: 'For You',
       sourceName: host,
       pageUrl: currentUrl,
       previewStreamUrl: _detectedFormats.first.url,

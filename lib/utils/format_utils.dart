@@ -43,17 +43,6 @@ class FormatUtils {
     return formatDuration(total);
   }
 
-  static String formatCount(int? count) {
-    if (count == null || count <= 0) return '';
-    if (count >= 1000000) {
-      return '${(count / 1000000).toStringAsFixed(1)}M views';
-    }
-    if (count >= 1000) {
-      return '${(count / 1000).toStringAsFixed(1)}K views';
-    }
-    return '$count views';
-  }
-
   static String sanitizeFileName(String name) {
     final cleaned = name
         .replaceAll(RegExp(r'[\\/:*?"<>|]'), '_')
