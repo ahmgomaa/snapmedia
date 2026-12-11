@@ -14,10 +14,8 @@ lists the HTML5 video and audio it finds there.
   `Download` folder, and they are removed with the app.
 - Downloads started from the share sheet go through Android's `DownloadManager` and land in
   `Download/SnapMedia`, where other apps can see them.
-- Files marked private are moved to a `.private_vault` folder that holds a `.nomedia` file, so
-  the gallery skips it. The 4-digit PIN gates the app's own view of that folder. The files are
-  not encrypted, and the PIN is a hash in shared preferences, so this is app-level privacy, not
-  disk encryption.
+- Every download goes to the same folder, with no lock and no hidden area. The file list in
+  **My Files** is the only index of what has been downloaded.
 
 ## What works today
 
