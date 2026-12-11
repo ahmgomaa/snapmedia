@@ -1,0 +1,223 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snapmedia/models/download_task.dart';
+import 'package:snapmedia/models/media_item.dart';
+import 'package:snapmedia/services/download_manager_service.dart';
+import 'package:snapmedia/services/settings_service.dart';
+import 'package:snapmedia/widgets/format_picker_sheet.dart';
+
+/// Records the download the sheet asks for without touching the file system.
+class RecordingDownloadManager extends DownloadManagerService {
+  RecordingDownloadManager({required super.settingsService});
+
+  final List<({MediaItem item, MediaFormatOption format})> enqueued = [];
+
+  @override
+  Future<DownloadTask> enqueueDownload({
+    required MediaItem item,
+    required MediaFormatOption format,
+  }) async {
+    enqueued.add((item: item, format: format));
+    return DownloadTask(
+      id: 'dl_${enqueued.length}',
+      mediaTitle: item.title,
+      thumbnailUrl: item.thumbnailUrl,
+      sourceName: item.sourceName,
+      formatLabel: format.label,
+      container: format.container,
+      isAudio: format.isAudio,
+      requiresAudioExtraction: format.requiresAudioExtraction,
+      url: format.url,
+      savePath: '/tmp/${format.id}',
+      status: DownloadStatus.queued,
+      createdAt: DateTime.now(),
+    );
+  }
+}
+
+MediaFormatOption option({
+  required String id,
+  required String label,
+  required bool isAudio,
+  int? sizeBytes,
+  String container = 'mp4',
+  String? qualityBadge,
+}) {
+  return MediaFormatOption(
+    id: id,
+    label: label,
+    container: container,
+    isAudio: isAudio,
+    requiresAudioExtraction: false,
+    url: 'https://example.invalid/$id',
+    sizeBytes: sizeBytes,
+    qualityBadge: qualityBadge,
+  );
+}
+
+MediaItem itemWith(List<MediaFormatOption> formats) => MediaItem(
+      id: 'item_1',
+      title: 'A clip',
+      author: 'Somebody',
+      thumbnailUrl: '',
+      sourceName: 'Archive.org',
+      pageUrl: 'https://archive.org/details/item_1',
+      formats: formats,
+    );
+
+void main() {
+  late SettingsService settings;
+  late RecordingDownloadManager manager;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    settings = SettingsService();
+    await settings.init(prefs);
+    manager = RecordingDownloadManager(settingsService: settings);
+  });
+
+  Future<void> openSheet(
+    WidgetTester tester,
+    MediaItem item, {
+    VoidCallback? onDownloadStarted,
+  }) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider<SettingsService>.value(value: settings),
+          ChangeNotifierProvider<DownloadManagerService>.value(value: manager),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: ElevatedButton(
+                  onPressed: () => FormatPickerSheet.show(
+                    context,
+                    item: item,
+                    onDownloadStarted: onDownloadStarted,
+                  ),
+                  child: const Text('open sheet'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open sheet'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('starts on the first format and splits audio from video',
+      (tester) async {
+    final item = itemWith([
+      option(
+        id: 'v720',
+        label: '720p MP4',
+        isAudio: false,
+        sizeBytes: 10485760,
+        qualityBadge: '720p',
+      ),
+      option(
+        id: 'v360',
+        label: '360p MP4',
+        isAudio: false,
+        sizeBytes: 5242880,
+        qualityBadge: '360p',
+      ),
+      option(id: 'a128', label: 'M4A Audio', isAudio: true, container: 'm4a'),
+    ]);
+
+    await openSheet(tester, item);
+
+    expect(find.text('Music & Audio'), findsOneWidget);
+    expect(find.text('Video Resolution'), findsOneWidget);
+    expect(find.text('720p MP4'), findsOneWidget);
+    expect(find.text('360p MP4'), findsOneWidget);
+    expect(find.text('M4A Audio'), findsOneWidget);
+
+    // One check mark, on the first format.
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+    expect(find.text('Download 720p MP4 (10.0 MB)'), findsOneWidget);
+
+    await tester.tap(find.text('360p MP4'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Download 360p MP4 (5.0 MB)'), findsOneWidget);
+    expect(find.byIcon(Icons.check_circle_rounded), findsOneWidget);
+
+  });
+
+  testWidgets('shows only the section that has formats', (tester) async {
+    await openSheet(
+      tester,
+      itemWith([option(id: 'a1', label: 'MP3 Audio', isAudio: true)]),
+    );
+
+    expect(find.text('Music & Audio'), findsOneWidget);
+    expect(find.text('Video Resolution'), findsNothing);
+    expect(find.text('Download MP3 Audio'), findsOneWidget);
+  });
+
+  testWidgets('hides the audio section when the item has only video',
+      (tester) async {
+    await openSheet(
+      tester,
+      itemWith([option(id: 'v1', label: '1080p MP4', isAudio: false)]),
+    );
+
+    expect(find.text('Music & Audio'), findsNothing);
+    expect(find.text('Video Resolution'), findsOneWidget);
+    expect(find.text('Download 1080p MP4'), findsOneWidget);
+  });
+
+  testWidgets('explains an item with nothing downloadable', (tester) async {
+
+    await openSheet(tester, itemWith(const []));
+
+    expect(
+      find.text(
+        'No directly downloadable MP4/MP3/WebM streams were found for this item.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Select a Format'), findsOneWidget);
+    final button = tester.widget<FilledButton>(find.byType(FilledButton));
+    expect(button.onPressed, isNull);
+  });
+
+  testWidgets('downloads the selected format and closes the sheet',
+      (tester) async {
+    var started = 0;
+    await openSheet(
+      tester,
+      itemWith([
+        option(id: 'v720', label: '720p MP4', isAudio: false, sizeBytes: 1024),
+        option(id: 'a1', label: 'M4A Audio', isAudio: true, container: 'm4a'),
+      ]),
+      onDownloadStarted: () => started++,
+    );
+
+    await tester.tap(find.text('M4A Audio'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Download M4A Audio'));
+    await tester.pumpAndSettle();
+
+    expect(manager.enqueued, hasLength(1));
+    expect(manager.enqueued.single.format.id, 'a1');
+    expect(manager.enqueued.single.item.title, 'A clip');
+    expect(started, 1);
+    expect(find.text('Music & Audio'), findsNothing,
+        reason: 'the sheet closes once the download is queued');
+  });
+}
