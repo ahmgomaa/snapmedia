@@ -78,13 +78,15 @@ class FileShare {
     // The share sheet only takes real files, so a MediaStore entry is copied
     // into the app's cache first.
     final saved = SavedFileService();
-    final paths = <String>[];
+    // Kept together: a task whose file cannot be read is dropped, and the
+    // remaining files must still be described by their own task's type.
+    final shareable = <({DownloadTask task, String path})>[];
     for (final task in tasks) {
       final path = await saved.shareablePath(task);
       if (path == null) continue;
-      paths.add(path);
+      shareable.add((task: task, path: path));
     }
-    if (paths.isEmpty) {
+    if (shareable.isEmpty) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(context.l10n.shareSheetFailed)),
@@ -93,8 +95,8 @@ class FileShare {
       return false;
     }
     final files = [
-      for (var i = 0; i < paths.length; i++)
-        XFile(paths[i], mimeType: mimeTypeFor(tasks[i])),
+      for (final item in shareable)
+        XFile(item.path, mimeType: mimeTypeFor(item.task)),
     ];
     try {
       await SharePlus.instance.share(
