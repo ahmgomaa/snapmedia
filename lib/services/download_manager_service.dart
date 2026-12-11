@@ -40,8 +40,6 @@ class DownloadManagerService extends ChangeNotifier {
   final Map<String, CancelToken> _activeCancelTokens = {};
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
 
-  List<DownloadTask> get allTasks => List.unmodifiable(_tasks);
-
   List<DownloadTask> get activeQueueTasks => _tasks
       .where((t) => t.status != DownloadStatus.completed &&
           t.status != DownloadStatus.canceled)
