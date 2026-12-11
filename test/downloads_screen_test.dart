@@ -15,6 +15,8 @@ import 'package:snapmedia/theme/app_theme.dart';
 import 'package:snapmedia/widgets/file_share.dart';
 import 'package:snapmedia/widgets/file_sort.dart';
 
+import 'support/fake_native_downloads.dart';
+
 /// One finished download as it is stored on disk, so the screen sees exactly
 /// what a restart would give it.
 Map<String, Object?> storedTask({
@@ -112,9 +114,18 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
 
+    // The engine owns the queue now, so a seeded library is seeded into it,
+    // and the display-only half goes into the sidecar the manager reads.
+    final seeds = tasks.map(fromStoredTask).toList();
+    final fakeEngine = FakeNativeDownloads(
+      tasks: seeds.map((seed) => seed.task).toList(),
+    );
     SharedPreferences.setMockInitialValues({
       ...prefs,
-      if (tasks.isNotEmpty) 'snapmedia_download_tasks': jsonEncode(tasks),
+      if (seeds.isNotEmpty)
+        'snapmedia_task_meta': jsonEncode({
+          for (final seed in seeds) seed.task.id: seed.meta,
+        }),
     });
     late final SettingsService settings;
     // runAsync: a long saved list is decoded on a real isolate, and a real
@@ -123,7 +134,10 @@ void main() {
       final shared = await SharedPreferences.getInstance();
       settings = SettingsService();
       await settings.init(shared);
-      manager = DownloadManagerService(settingsService: settings);
+      manager = DownloadManagerService(
+        settingsService: settings,
+        native: fakeEngine,
+      );
       await manager.init(shared);
     });
 

@@ -108,6 +108,13 @@ class FormatChoices {
     }
   }
 
+  /// Containers the engine can join with an audio stream. MediaMuxer copies
+  /// samples, so MP4 (H.264) is the only one that works.
+  static bool _muxableContainer(String container) {
+    final ext = container.toLowerCase();
+    return ext == 'mp4' || ext == 'm4v';
+  }
+
   static String _heightLabel(int height, String fallback) {
     if (height > 0) return '${height}p';
     return fallback.isEmpty ? 'Video' : fallback;
@@ -130,7 +137,11 @@ class FormatChoices {
         continue;
       }
       if (option.isAudio) {
-        audio.add(option);
+        // The engine fetches streams, it does not transcode: a "take the audio
+        // out of this video" option would arrive as the video file with an
+        // audio extension on it. A row that produces a wrong file is worse
+        // than a row that is not there, so it is not offered.
+        if (!option.requiresAudioExtraction) audio.add(option);
         continue;
       }
       // A page scan can find several unrelated clips with no height at all.
@@ -189,12 +200,23 @@ class FormatChoices {
               url: pairedVideo.audioUrl,
             );
       }
+      // MediaMuxer copies samples instead of re-encoding, so only H.264 in an
+      // MP4 can be joined with AAC. A WebM stream at the same height cannot,
+      // and offering it would queue nothing when the engine refuses it.
+      var videoOnly = choice.videoOnly;
+      var pairForRow = pair;
+      if (pairForRow != null) {
+        videoOnly = videoOnly
+            .where((option) => _muxableContainer(option.container))
+            .toList();
+        if (videoOnly.isEmpty) pairForRow = null;
+      }
       final resolved = FormatChoice(
         height: choice.height,
         label: choice.label,
         muxed: choice.muxed,
-        videoOnly: choice.videoOnly,
-        audioForPair: pair,
+        videoOnly: videoOnly,
+        audioForPair: pairForRow,
       );
       if (resolved.hasSound || (canMux && resolved.isPair)) {
         video.add(resolved);

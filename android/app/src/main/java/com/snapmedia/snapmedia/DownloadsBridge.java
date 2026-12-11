@@ -159,6 +159,15 @@ public final class DownloadsBridge
                 emptyToNull(map.get("formatSelector")),
                 boolOf(map.get("extractor")));
         item.headers.putAll(stringMap(map.get("headers")));
+        // A video-only stream plus the audio stream to join onto it: the engine
+        // fetches both and muxes them into one file with sound.
+        final String audioUrl = str(map.get("audioUrl"));
+        if (!TextUtils.isEmpty(audioUrl)) {
+            item.audioUrl = audioUrl;
+            item.audioMime = str(map.get("audioMime"));
+            item.audioExtension = str(map.get("audioExtension"));
+            item.audioHeaders.putAll(stringMap(map.get("audioHeaders")));
+        }
         return item;
     }
 

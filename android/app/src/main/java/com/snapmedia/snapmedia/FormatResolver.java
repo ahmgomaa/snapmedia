@@ -50,6 +50,15 @@ public final class FormatResolver {
                                                 ? MediaItem.KIND_AUDIO : MediaItem.KIND_VIDEO,
                                         format.width, format.height, format.sizeBytes, site.name());
                                 item.headers.putAll(format.headers);
+                                // The audio stream the extractor paired with this video-only
+                                // format travels with it, so the picker can offer the joined
+                                // file and the engine has what it needs to fetch both halves.
+                                if (!TextUtils.isEmpty(format.audioUrl)) {
+                                    item.audioUrl = format.audioUrl;
+                                    item.audioMime = format.audioMime;
+                                    item.audioExtension = format.audioExtension;
+                                    item.audioHeaders.putAll(format.audioHeaders);
+                                }
                                 items.add(item);
                             }
                         }

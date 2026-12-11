@@ -289,6 +289,86 @@ void main() {
       expect(choices.audio, hasLength(1));
     });
 
+    test('a pair row offers only the containers the engine can join', () {
+      // The extractor paired the H.264 stream, but the same height also came
+      // as WebM, which MediaMuxer cannot join with AAC. Offering it would queue
+      // nothing when the engine refuses the pair.
+      const mixed = [
+        MediaFormatOption(
+          id: 'h264',
+          label: '720p MP4',
+          container: 'mp4',
+          isAudio: false,
+          requiresAudioExtraction: false,
+          url: 'https://example.invalid/h264.mp4',
+          height: 720,
+          hasAudio: false,
+          sizeBytes: 4000,
+          audioUrl: 'https://example.invalid/aac.m4a',
+          audioMime: 'audio/mp4',
+          audioExtension: 'm4a',
+        ),
+        MediaFormatOption(
+          id: 'vp9',
+          label: '720p WEBM',
+          container: 'webm',
+          isAudio: false,
+          requiresAudioExtraction: false,
+          url: 'https://example.invalid/vp9.webm',
+          height: 720,
+          hasAudio: false,
+          sizeBytes: 3800,
+        ),
+        MediaFormatOption(
+          id: 'aac',
+          label: '128 kbps audio',
+          container: 'm4a',
+          isAudio: true,
+          requiresAudioExtraction: false,
+          url: 'https://example.invalid/aac.m4a',
+          sizeBytes: 100,
+        ),
+      ];
+
+      final choices = FormatChoices.from(mixed, canMux: true);
+
+      expect(choices.video, hasLength(1));
+      expect(choices.video.single.isPair, isTrue);
+      expect(
+        choices.video.single.streams.map((stream) => stream.container),
+        ['mp4'],
+      );
+    });
+
+    test('does not offer to pull the audio out of a video', () {
+      // The engine fetches streams; it has no extract-audio mode. Offering
+      // that row would save the video under an .m4a name.
+      const extractRow = [
+        MediaFormatOption(
+          id: 'extract',
+          label: 'Extract Audio (M4A)',
+          container: 'm4a',
+          isAudio: true,
+          requiresAudioExtraction: true,
+          url: 'https://example.invalid/clip.mp4',
+          sizeBytes: 9000,
+        ),
+        MediaFormatOption(
+          id: 'native',
+          label: '128 kbps audio',
+          container: 'm4a',
+          isAudio: true,
+          requiresAudioExtraction: false,
+          url: 'https://example.invalid/140.m4a',
+          sizeBytes: 3000,
+        ),
+      ];
+
+      final choices = FormatChoices.from(extractRow);
+
+      expect(choices.audio.map((option) => option.id), ['native']);
+    });
+
     test('site formats keep their height and audio flag on the way in', () {
       // The extractor reports these; dropping them collapsed every YouTube
       // resolution into one row and made silent streams look playable.

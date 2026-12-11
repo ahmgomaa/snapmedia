@@ -24,14 +24,16 @@ Finder textIgnoringIsolates(String value) => find.byWidgetPredicate(
 class RecordingDownloadManager extends DownloadManagerService {
   RecordingDownloadManager({required super.settingsService});
 
-  final List<({MediaItem item, MediaFormatOption format})> enqueued = [];
+  final List<({MediaItem item, MediaFormatOption format, MediaFormatOption? audio})>
+      enqueued = [];
 
   @override
   Future<DownloadTask> enqueueDownload({
     required MediaItem item,
     required MediaFormatOption format,
+    MediaFormatOption? audio,
   }) async {
-    enqueued.add((item: item, format: format));
+    enqueued.add((item: item, format: format, audio: audio));
     return DownloadTask(
       id: 'dl_${enqueued.length}',
       mediaTitle: item.title,
