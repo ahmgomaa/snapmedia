@@ -35,6 +35,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() => _stats = result);
   }
 
+  Future<void> _setWifiOnly(SettingsService settings, bool value) async {
+    final manager = context.read<DownloadManagerService>();
+    await settings.setWifiOnly(value);
+    if (!value) {
+      // Turning the restriction off has to unpark what it parked.
+      manager.resumeWaitingForWifiTasks();
+    }
+  }
+
   Future<void> _showSpeedLimitDialog(SettingsService settings) async {
     const options = <int, String>{
       0: 'Unlimited',
@@ -299,10 +308,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   secondary: const Icon(Icons.wifi_rounded),
                   title: const Text('Wi-Fi Only Downloads'),
                   subtitle: const Text(
-                    'Pause downloads automatically on mobile data',
+                    'Hold new downloads until Wi-Fi is available',
                   ),
                   value: settings.wifiOnly,
-                  onChanged: settings.setWifiOnly,
+                  onChanged: (value) => _setWifiOnly(settings, value),
                 ),
                 const Divider(height: 1),
                 ListTile(
