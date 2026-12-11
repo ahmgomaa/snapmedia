@@ -179,7 +179,12 @@ class DownloadTaskCard extends StatelessWidget {
                     icon: const Icon(Icons.play_arrow_rounded),
                     color: theme.colorScheme.primary,
                   ),
-                if (_isActive && onTogglePause != null)
+                // Converting audio is not pausable or resumable: the
+                // manager's resumeTask returns straight away for it, so an
+                // enabled Resume here would be a control that does nothing.
+                if (_isActive &&
+                    task.status != DownloadStatus.extractingAudio &&
+                    onTogglePause != null)
                   IconButton(
                     tooltip: switch (task.status) {
                       DownloadStatus.downloading => 'Pause',

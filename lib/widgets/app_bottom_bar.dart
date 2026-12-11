@@ -126,6 +126,9 @@ class _AppBottomBarDestination extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
+      // excludeSemantics drops the InkWell's own tap action, so the label
+      // alone would leave a screen reader unable to activate the tab.
+      onTap: onTap,
       label: item.badgeCount > 0
           ? '${item.label}, ${item.badgeLabel ?? '${item.badgeCount} active'}'
           : item.label,
