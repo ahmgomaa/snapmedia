@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/download_task.dart';
+import '../models/failure_cause.dart';
 import '../models/media_item.dart';
 import 'native_downloads.dart';
 import 'settings_service.dart';

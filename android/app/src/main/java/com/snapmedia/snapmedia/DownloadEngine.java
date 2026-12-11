@@ -112,7 +112,7 @@ public final class DownloadEngine implements Download {
             TransferLog.append(context, task, "failed - "
                     + TransferDiagnostic.describe(TransferDiagnostic.STAGE_FILE, 0, 0,
                     e.status, TransferDiagnostic.hostOf(task.url), e));
-            fail(code, DownloadError.transfer(context, code,
+            failWithMessage(code, DownloadError.transfer(context, code,
                     TransferDiagnostic.where(TransferDiagnostic.STAGE_FILE, 0, 0),
                     TransferDiagnostic.what(e.status, TransferDiagnostic.hostOf(task.url), e)));
         } catch (IOException e) {
@@ -120,7 +120,7 @@ public final class DownloadEngine implements Download {
             TransferLog.append(context, task, "failed - "
                     + TransferDiagnostic.describe(TransferDiagnostic.STAGE_FILE, 0, 0,
                     lastStatus, TransferDiagnostic.hostOf(task.url), e));
-            fail(code, DownloadError.transfer(context, code,
+            failWithMessage(code, DownloadError.transfer(context, code,
                     TransferDiagnostic.where(TransferDiagnostic.STAGE_FILE, 0, 0),
                     TransferDiagnostic.what(lastStatus, TransferDiagnostic.hostOf(task.url), e)));
         } catch (Throwable t) {
@@ -128,7 +128,8 @@ public final class DownloadEngine implements Download {
             TransferLog.append(context, task, "failed - "
                     + TransferDiagnostic.describe(TransferDiagnostic.STAGE_FILE, 0, 0, 0,
                     TransferDiagnostic.hostOf(task.url), t));
-            fail(DownloadError.UNKNOWN, DownloadError.transfer(context, DownloadError.UNKNOWN,
+            failWithMessage(DownloadError.UNKNOWN, DownloadError.transfer(
+                    context, DownloadError.UNKNOWN,
                     TransferDiagnostic.where(TransferDiagnostic.STAGE_FILE, 0, 0),
                     TransferDiagnostic.what(0, TransferDiagnostic.hostOf(task.url), t)));
         } finally {
@@ -639,7 +640,7 @@ public final class DownloadEngine implements Download {
             }
             TransferLog.append(context, task, "failed - "
                     + TransferDiagnostic.describe(TransferDiagnostic.STAGE_SAVING, 0, 0, 0, "", e));
-            fail(code, DownloadError.transfer(context, code,
+            failWithMessage(code, DownloadError.transfer(context, code,
                     TransferDiagnostic.where(TransferDiagnostic.STAGE_SAVING, 0, 0),
                     TransferDiagnostic.what(0, "", e)));
         }
@@ -658,6 +659,18 @@ public final class DownloadEngine implements Download {
         closeFile();
         task.doneBytes = done.get();
         task.fail(code, DownloadError.message(context, code, detail));
+        listener.onState(task);
+    }
+
+    /**
+     * Fails the task with a message that is already the sentence to show. The transfer sentences
+     * name the stage, the status and the host; running them through the code mapping again would
+     * replace them with the generic line and lose exactly the facts they were built from.
+     */
+    private void failWithMessage(String code, String message) {
+        closeFile();
+        task.doneBytes = done.get();
+        task.fail(code, message == null ? "" : message);
         listener.onState(task);
     }
 
