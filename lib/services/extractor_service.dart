@@ -9,7 +9,6 @@ class ExtractorFormat {
     required this.isAudio,
     required this.quality,
     required this.sizeBytes,
-    required this.bitrateKbps,
     required this.headers,
   });
 
@@ -19,7 +18,6 @@ class ExtractorFormat {
   final bool isAudio;
   final String quality;
   final int sizeBytes;
-  final int bitrateKbps;
   final Map<String, String> headers;
 
   factory ExtractorFormat.fromMap(Map<dynamic, dynamic> map) {
@@ -37,7 +35,6 @@ class ExtractorFormat {
       isAudio: '${map['kind'] ?? ''}' == 'audio',
       quality: '${map['quality'] ?? ''}',
       sizeBytes: (map['sizeBytes'] as num?)?.toInt() ?? 0,
-      bitrateKbps: (map['bitrateKbps'] as num?)?.toInt() ?? 0,
       headers: headers,
     );
   }
