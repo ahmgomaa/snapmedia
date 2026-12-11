@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/download_task.dart';
 import '../services/download_manager_service.dart';
 import '../services/player_controller_service.dart';
-import '../theme/app_theme.dart';
+import '../widgets/app_bottom_bar.dart';
 import '../widgets/mini_player_bar.dart';
 import 'browser_screen.dart';
 import 'downloads_screen.dart';
@@ -27,6 +27,12 @@ class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
   int _downloadsTabNonce = 0;
 
+  void _selectTab(int index) {
+    setState(() {
+      _selectedIndex = index;
+    });
+  }
+
   void _openUrlInBrowser(String url) {
     context.read<BrowserCoordinator>().openUrl(url);
     setState(() => _selectedIndex = _browserTabIndex);
@@ -35,11 +41,10 @@ class _AppShellState extends State<AppShell> {
   void _onDownloadQueued() {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Text('Added to download queue'),
+        content: const Text('Added to the download queue'),
         action: SnackBarAction(
           label: 'View',
-          textColor: AppTheme.accentGold,
-          onPressed: () => _showDownloadsTab(),
+          onPressed: _showDownloadsTab,
         ),
       ),
     );
@@ -125,8 +130,9 @@ class _AppShellState extends State<AppShell> {
           HomeScreen(
             onOpenUrlInBrowser: _openUrlInBrowser,
             onDownloadQueued: _onDownloadQueued,
+            onOpenDownloads: _showDownloadsTab,
           ),
-          LinkScreen(onOpenDownloads: () => _showDownloadsTab()),
+          LinkScreen(onOpenDownloads: _showDownloadsTab),
           // Built while the tab is on screen and dropped when it is not: a
           // live WebView holds a Chromium instance and its page timers.
           _selectedIndex == _browserTabIndex
@@ -145,61 +151,37 @@ class _AppShellState extends State<AppShell> {
         mainAxisSize: MainAxisSize.min,
         children: [
           MiniPlayerBar(onExpand: _expandMiniPlayer),
-          NavigationBar(
+          AppBottomBar(
             selectedIndex: _selectedIndex,
-            onDestinationSelected: (index) {
-              setState(() {
-                _selectedIndex = index;
-              });
-            },
-            destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.home_outlined),
-                selectedIcon:
-                    Icon(Icons.home_rounded, color: AppTheme.primaryRed),
+            onSelected: _selectTab,
+            items: [
+              const AppBottomBarItem(
+                icon: Icons.home_outlined,
+                selectedIcon: Icons.home_rounded,
                 label: 'Home',
               ),
-              const NavigationDestination(
-                icon: Icon(Icons.link_rounded),
-                selectedIcon: Icon(Icons.link_rounded, color: AppTheme.primaryRed),
+              const AppBottomBarItem(
+                icon: Icons.link_rounded,
+                selectedIcon: Icons.link_rounded,
                 label: 'Link',
               ),
-              NavigationDestination(
-                icon: Badge(
-                  isLabelVisible: browserDetected > 0,
-                  label: Text('$browserDetected'),
-                  child: const Icon(Icons.language_outlined),
-                ),
-                selectedIcon: Badge(
-                  isLabelVisible: browserDetected > 0,
-                  label: Text('$browserDetected'),
-                  child: const Icon(
-                    Icons.language_rounded,
-                    color: AppTheme.primaryRed,
-                  ),
-                ),
+              AppBottomBarItem(
+                icon: Icons.language_outlined,
+                selectedIcon: Icons.language_rounded,
                 label: 'Browser',
+                badgeCount: browserDetected,
+                badgeLabel: '$browserDetected found on the page',
               ),
-              NavigationDestination(
-                icon: Badge(
-                  isLabelVisible: activeDownloads > 0,
-                  label: Text('$activeDownloads'),
-                  child: const Icon(Icons.download_for_offline_outlined),
-                ),
-                selectedIcon: Badge(
-                  isLabelVisible: activeDownloads > 0,
-                  label: Text('$activeDownloads'),
-                  child: const Icon(
-                    Icons.download_for_offline_rounded,
-                    color: AppTheme.primaryRed,
-                  ),
-                ),
+              AppBottomBarItem(
+                icon: Icons.folder_outlined,
+                selectedIcon: Icons.folder_rounded,
                 label: 'My Files',
+                badgeCount: activeDownloads,
+                badgeLabel: '$activeDownloads downloading',
               ),
-              const NavigationDestination(
-                icon: Icon(Icons.person_outline_rounded),
-                selectedIcon:
-                    Icon(Icons.person_rounded, color: AppTheme.primaryRed),
+              const AppBottomBarItem(
+                icon: Icons.person_outline_rounded,
+                selectedIcon: Icons.person_rounded,
                 label: 'Me',
               ),
             ],
