@@ -336,9 +336,16 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         if (task == null) {
             return;
         }
-        if (task.state == DownloadTask.STATE_RUNNING || task.state == DownloadTask.STATE_SAVING
-                || task.state == DownloadTask.STATE_DONE) {
+        if (task.state == DownloadTask.STATE_DONE) {
             return;
+        }
+        if (task.state == DownloadTask.STATE_RUNNING || task.state == DownloadTask.STATE_SAVING) {
+            // The row says it is running, but nothing is transferring it: the pause raced the
+            // worker and left the state behind. Resume it rather than dropping the request.
+            if (engines.containsKey(task.id)) {
+                return;
+            }
+            TransferLog.append(this, task, "resume - state was running with no worker");
         }
         task.requeue();
         queue.save();
@@ -359,6 +366,34 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     private void pump() {
         refreshPendingCount();
         DownloadQueue queue = DownloadQueue.get(this);
+        // A worker that stopped without saying so would hold its slot forever, and every resume
+        // behind it would look like a download that never starts.
+        for (java.util.Iterator<Map.Entry<String, Download>> it = engines.entrySet().iterator();
+                it.hasNext(); ) {
+            Map.Entry<String, Download> entry = it.next();
+            DownloadTask tracked = queue.find(entry.getKey());
+            int state = tracked == null ? DownloadTask.STATE_CANCELED : tracked.state;
+            if (state != DownloadTask.STATE_RUNNING && state != DownloadTask.STATE_SAVING) {
+                it.remove();
+            }
+        }
+        // A task that claims to be running with no worker behind it did not survive the process.
+        // Left as it is, it would never start again and every resume would look like a stall.
+        boolean repaired = false;
+        for (DownloadTask tracked : queue.snapshot()) {
+            if ((tracked.state == DownloadTask.STATE_RUNNING
+                    || tracked.state == DownloadTask.STATE_SAVING)
+                    && !engines.containsKey(tracked.id)) {
+                TransferLog.append(this, tracked, "requeued - was left running with no worker");
+                tracked.state = DownloadTask.STATE_QUEUED;
+                tracked.bytesPerSecond = 0;
+                tracked.updatedAt = System.currentTimeMillis();
+                repaired = true;
+            }
+        }
+        if (repaired) {
+            queue.save();
+        }
         int limit = DownloadSettings.maxConcurrent(this);
         while (engines.size() < limit) {
             DownloadTask next = queue.nextQueued();
