@@ -21,6 +21,10 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // The share sheet asks for this before it queues; the in-app path
+        // never did, so a download started from the app had no notification
+        // and its foreground service was killed for it.
+        DownloadNotifications.requestIfNeeded(this)
         val extractor = ExtractorBridge(applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ExtractorBridge.CHANNEL)
             .setMethodCallHandler(extractor)
@@ -144,5 +148,14 @@ class MainActivity : FlutterActivity() {
             } catch (_: Exception) {
             }
         }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        DownloadNotifications.explainIfDenied(this, requestCode, grantResults)
     }
 }
