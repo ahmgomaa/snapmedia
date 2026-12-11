@@ -557,6 +557,32 @@ void main() {
     });
   });
 
+
+  group('Range handling', () {
+    test('a URL that names its own range is never resumed', () {
+      // A YouTube video-only URL serves exactly the range in its query; a
+      // Range header on top of that earns a 403 from googlevideo.
+      expect(
+        DownloadManagerService.hasFixedRangeForTesting(
+          'https://rr3.googlevideo.com/videoplayback?expire=1&range=0-913841&mime=video%2Fmp4',
+        ),
+        isTrue,
+      );
+      expect(
+        DownloadManagerService.hasFixedRangeForTesting(
+          'https://example.invalid/clip.mp4?token=abc',
+        ),
+        isFalse,
+      );
+      expect(
+        DownloadManagerService.hasFixedRangeForTesting(
+          'https://example.invalid/clip.mp4',
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('FormatPickerSheet', () {
     testWidgets('lists the audio and video formats of an item', (tester) async {
       const item = MediaItem(
