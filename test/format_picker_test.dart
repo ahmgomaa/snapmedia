@@ -188,35 +188,52 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('FormatChoices', () {
-    test('collapses eleven formats into resolutions plus one audio row', () {
+    test('lists only resolutions that will produce a file with sound', () {
       final choices = FormatChoices.from(_youtubeFormats);
+
+      // 1080p, 480p, 240p and 144p exist only as silent video streams, and the
+      // engine cannot join a stream with audio yet, so they are not offered.
+      expect(choices.video.map((c) => c.height), [720, 360]);
+      expect(choices.audio, hasLength(1));
+      expect(choices.video.every((c) => c.hasSound), isTrue);
+    });
+
+    test('collapses the containers of one resolution onto one row', () {
+      final choices = FormatChoices.from(_youtubeFormats);
+      final row360 = choices.video.firstWhere((c) => c.height == 360);
+      expect(row360.containers, ['mp4']);
+      expect(row360.streamIn('mp4').id, '18');
+    });
+
+    test('offers a resolution as one row when the engine can join streams', () {
+      final choices = FormatChoices.from(_youtubeFormats, canMux: true);
 
       expect(
         choices.video.map((c) => c.height),
         [1080, 720, 480, 360, 240, 144],
       );
-      expect(choices.audio, hasLength(1));
-      // Every silent DASH stream is folded into its resolution, not listed.
-      expect(choices.video.every((c) => c.hasSilent), isTrue);
-      // 360p keeps both containers on one row, MP4 first, and only the MP4
-      // variant carries sound.
-      final row360 = choices.video.firstWhere((c) => c.height == 360);
-      expect(row360.containers, ['mp4', 'webm']);
-      expect(row360.withSoundIn('mp4')?.id, '18');
-      expect(row360.withSoundIn('webm')?.id, '18');
-      expect(row360.silentIn('webm')?.id, '134w');
-      expect(row360.preferred.id, '18');
-      // 480p only exists silent, so its row says so without a checkbox.
-      final row480 = choices.video.firstWhere((c) => c.height == 480);
-      expect(row480.hasSound, isFalse);
-      expect(row480.containers, ['mp4', 'webm']);
+      // 1080p is a pair: its own video stream plus the best audio stream.
+      final row1080 = choices.video.firstWhere((c) => c.height == 1080);
+      expect(row1080.isPair, isTrue);
+      expect(row1080.audioForPair?.id, '140');
+      // The size is what the finished file will weigh, both streams together.
+      expect(
+        row1080.sizeOf(row1080.streamIn(null)),
+        (row1080.streamIn(null).sizeBytes ?? 0) + 3145728,
+      );
     });
 
-    test('recommends the best muxed option at or below 1080p', () {
-      final choices = FormatChoices.from(_youtubeFormats);
-
-      // 1080p exists but is silent, so the 720p muxed stream wins.
-      expect(choices.recommended?.id, '22');
+    test('recommends the best option at or below 1080p', () {
+      // With muxing available the 1080p pair is the recommendation.
+      expect(
+        FormatChoices.from(_youtubeFormats, canMux: true)
+            .recommended
+            ?.stream
+            .id,
+        '137',
+      );
+      // Without it, the best muxed stream wins.
+      expect(FormatChoices.from(_youtubeFormats).recommended?.stream.id, '22');
     });
 
     test('prefers a muxed stream even when only a high resolution exists', () {
@@ -246,7 +263,7 @@ void main() {
       ];
       final choices = FormatChoices.from(only4k);
       expect(choices.video, hasLength(1));
-      expect(choices.recommended?.id, '4k-muxed');
+      expect(choices.recommended?.stream.id, '4k-muxed');
     });
   });
 
@@ -267,7 +284,12 @@ void main() {
       await manager.init(prefs);
     });
 
-    Future<void> pumpSheet(WidgetTester tester, MediaItem item) async {
+    Future<void> pumpSheet(
+      WidgetTester tester,
+      MediaItem item, {
+      Future<void> Function(MediaFormatOption, MediaFormatOption)?
+          onMuxedDownload,
+    }) async {
       await tester.pumpWidget(
         ChangeNotifierProvider<DownloadManagerService>.value(
           value: manager,
@@ -277,8 +299,11 @@ void main() {
               builder: (context) => Scaffold(
                 body: Center(
                   child: ElevatedButton(
-                    onPressed: () =>
-                        FormatPickerSheet.show(context, item: item),
+                    onPressed: () => FormatPickerSheet.show(
+                      context,
+                      item: item,
+                      onMuxedDownload: onMuxedDownload,
+                    ),
                     child: const Text('open'),
                   ),
                 ),
@@ -291,7 +316,7 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('shows one row per resolution and one download button',
+    testWidgets('shows one row per sound-capable resolution and one button',
         (tester) async {
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
@@ -299,12 +324,14 @@ void main() {
 
       await pumpSheet(tester, _item(_youtubeFormats));
 
-      expect(find.byKey(const Key('format_row_1080')), findsOneWidget);
       expect(find.byKey(const Key('format_row_720')), findsOneWidget);
-      expect(find.byKey(const Key('format_row_480')), findsOneWidget);
       expect(find.byKey(const Key('format_row_360')), findsOneWidget);
-      expect(find.byKey(const Key('format_row_240')), findsOneWidget);
-      expect(find.byKey(const Key('format_row_144')), findsOneWidget);
+      // Nothing that would produce a silent file is offered at all.
+      expect(find.byKey(const Key('format_row_1080')), findsNothing);
+      expect(find.byKey(const Key('format_row_480')), findsNothing);
+      expect(find.byKey(const Key('format_row_240')), findsNothing);
+      expect(find.byKey(const Key('format_row_144')), findsNothing);
+      expect(find.textContaining('no sound'), findsNothing);
       expect(find.byKey(const Key('format_picker_download')), findsOneWidget);
       expect(find.text('Recommended'), findsOneWidget);
       expect(find.textContaining('Download 720p MP4'), findsOneWidget);
@@ -322,22 +349,29 @@ void main() {
       expect(find.textContaining('Download 360p MP4'), findsOneWidget);
     });
 
-    testWidgets('the silent variant is a secondary control on its row',
+    testWidgets(
+        'a resolution that needs joining is one plain row with the combined size',
         (tester) async {
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
-      await pumpSheet(tester, _item(_youtubeFormats));
-      expect(find.text('video only, no sound'), findsNWidgets(6));
+      await pumpSheet(
+        tester,
+        _item(_youtubeFormats),
+        onMuxedDownload: (video, audio) async {},
+      );
 
-      await tester.tap(find.byKey(const Key('format_silent_1080')));
-      await tester.pumpAndSettle();
+      // 1080p exists only as two streams; it is still one plain row.
+      expect(find.byKey(const Key('format_row_1080')), findsOneWidget);
+      expect(find.textContaining('no sound'), findsNothing);
+      expect(find.textContaining('video only'), findsNothing);
+      // 44.0 MB of video plus 3.0 MB of audio, shown as one figure.
+      expect(find.text('47.0 MB'), findsOneWidget);
       expect(find.textContaining('Download 1080p MP4'), findsOneWidget);
     });
 
-    testWidgets('golden: the redesigned sheet with a real eleven-format result',
-        (tester) async {
+    testWidgets('golden: the sheet today, sound-only rows', (tester) async {
       await _loadRealFonts();
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
@@ -347,6 +381,24 @@ void main() {
       await expectLater(
         find.byType(FormatPickerSheet),
         matchesGoldenFile('goldens/format_picker_redesigned.png'),
+      );
+    });
+
+    testWidgets('golden: the sheet once the engine can join streams',
+        (tester) async {
+      await _loadRealFonts();
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await pumpSheet(
+        tester,
+        _item(_youtubeFormats),
+        onMuxedDownload: (video, audio) async {},
+      );
+      await expectLater(
+        find.byType(FormatPickerSheet),
+        matchesGoldenFile('goldens/format_picker_muxed.png'),
       );
     });
   });

@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-
 import '../models/format_choices.dart';
 import '../models/media_item.dart';
 import '../services/download_manager_service.dart';
@@ -10,24 +9,37 @@ import 'media_thumbnail.dart';
 
 /// Pick what to download: one row per resolution, one button at the bottom.
 ///
-/// A site reports the same resolution several times (per container, and once
-/// per silent DASH stream). Those collapse into a single row that carries the
-/// container toggle and hides the silent variant behind a secondary control,
-/// so the list reads as choices rather than as raw formats.
+/// Only resolutions that will produce a file with sound are listed. A site
+/// reports the same height several times (per container, and once per stream);
+/// those collapse into one row that carries the container toggle, so the list
+/// reads as choices rather than as raw formats.
 class FormatPickerSheet extends StatefulWidget {
   const FormatPickerSheet({
     super.key,
     required this.item,
     this.onDownloadStarted,
+    this.onMuxedDownload,
   });
 
   final MediaItem item;
   final VoidCallback? onDownloadStarted;
 
+  /// Downloads a video stream and an audio stream as one file. Supplied only
+  /// when the engine can join them; until then a resolution that exists as two
+  /// streams is not offered at all.
+  final Future<void> Function(
+    MediaFormatOption video,
+    MediaFormatOption audio,
+  )? onMuxedDownload;
+
   static Future<void> show(
     BuildContext context, {
     required MediaItem item,
     VoidCallback? onDownloadStarted,
+    Future<void> Function(
+      MediaFormatOption video,
+      MediaFormatOption audio,
+    )? onMuxedDownload,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -37,8 +49,11 @@ class FormatPickerSheet extends StatefulWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (_) =>
-          FormatPickerSheet(item: item, onDownloadStarted: onDownloadStarted),
+      builder: (_) => FormatPickerSheet(
+        item: item,
+        onDownloadStarted: onDownloadStarted,
+        onMuxedDownload: onMuxedDownload,
+      ),
     );
   }
 
@@ -50,93 +65,66 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
   late MediaItem _resolvedItem;
   late FormatChoices _choices;
 
-  /// The option the bottom button will download.
-  MediaFormatOption? _selected;
+  /// What the bottom button will download.
+  FormatPick? _selected;
 
   /// Container chosen per resolution, so a row keeps its toggle when another
   /// row is selected.
   final Map<int, String> _containerByHeight = {};
 
-  /// Resolutions where the user asked for the silent variant.
-  final Set<int> _silentSelected = {};
-
   @override
   void initState() {
     super.initState();
     _resolvedItem = widget.item;
-    _choices = FormatChoices.from(_resolvedItem.formats);
+    _choices = FormatChoices.from(
+      _resolvedItem.formats,
+      canMux: widget.onMuxedDownload != null,
+    );
     _selected = _choices.recommended;
-    final chosen = _selected;
-    if (chosen != null && chosen.height > 0) {
-      _containerByHeight[chosen.height] = chosen.container;
+    final choice = _selected?.choice;
+    if (choice != null) {
+      _containerByHeight[choice.height] = _selected!.stream.container;
     }
   }
 
-  FormatChoice? _choiceOf(MediaFormatOption? option) {
-    if (option == null) return null;
-    for (final choice in _choices.video) {
-      if (choice.height == option.height) return choice;
+  FormatPick _pickFor(FormatChoice choice) =>
+      FormatPick(choice, choice.streamIn(_containerByHeight[choice.height]));
+
+  bool _isSelected(FormatPick? pick) {
+    if (pick == null || _selected == null) return false;
+    if (pick.choice == null || _selected!.choice == null) {
+      return pick.stream.id == _selected!.stream.id;
     }
-    return null;
+    return pick.choice!.height == _selected!.choice!.height;
   }
 
-  /// The option a resolution row would download right now.
-  MediaFormatOption _optionFor(FormatChoice choice) {
-    final container = _containerByHeight[choice.height];
-    final wantsSilent = _silentSelected.contains(choice.height);
-    if (!choice.hasSound) {
-      return choice.silentIn(container) ?? choice.silent.first;
-    }
-    if (wantsSilent) {
-      return choice.silentIn(container) ??
-          choice.withSoundIn(container) ??
-          choice.preferred;
-    }
-    return choice.withSoundIn(container) ?? choice.preferred;
+  void _selectChoice(FormatChoice choice) {
+    setState(() => _selected = _pickFor(choice));
   }
 
-  /// A row is silent when the user asked for it, or when the height simply has
-  /// no muxed stream at all.
-  bool _isSilent(FormatChoice choice) =>
-      !choice.hasSound || _silentSelected.contains(choice.height);
-
-  void _selectVideo(FormatChoice choice, {bool silent = false}) {
-    setState(() {
-      if (silent && choice.hasSound) {
-        _silentSelected.add(choice.height);
-      } else {
-        _silentSelected.remove(choice.height);
-      }
-      final option = _optionFor(choice);
-      _selected = option;
-      _containerByHeight[choice.height] = option.container;
-    });
+  void _selectStream(MediaFormatOption option) {
+    setState(() => _selected = FormatPick(null, option));
   }
 
   void _chooseContainer(FormatChoice choice, String container) {
     setState(() {
       _containerByHeight[choice.height] = container;
-      // Picking a container that only exists without sound switches the row to
-      // it; picking one with sound switches back.
-      if (choice.withSoundIn(container)?.container == container) {
-        _silentSelected.remove(choice.height);
-      } else {
-        _silentSelected.add(choice.height);
-      }
-      _selected = _optionFor(choice);
+      _selected = _pickFor(choice);
     });
   }
 
-  void _selectOption(MediaFormatOption option) {
-    setState(() => _selected = option);
-  }
-
-  bool _isSelected(MediaFormatOption? option) =>
-      option != null && _selected?.id == option.id;
-
-  Future<void> _startDownload(MediaFormatOption option) async {
-    final manager = context.read<DownloadManagerService>();
-    await manager.enqueueDownload(item: _resolvedItem, format: option);
+  Future<void> _startDownload(FormatPick pick) async {
+    final choice = pick.choice;
+    final muxed = widget.onMuxedDownload;
+    if (choice != null && choice.isPair && muxed != null) {
+      await muxed(pick.stream, choice.audioForPair!);
+    } else {
+      final manager = context.read<DownloadManagerService>();
+      await manager.enqueueDownload(
+        item: _resolvedItem,
+        format: pick.stream,
+      );
+    }
     if (!mounted) return;
     Navigator.of(context).pop();
     widget.onDownloadStarted?.call();
@@ -196,27 +184,12 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                               ),
                               child: _VideoRow(
                                 choice: choice,
-                                selected: _isSelected(_optionFor(choice)),
-                                recommended:
-                                    !_silentSelected.contains(choice.height) &&
-                                    _choiceOf(_choices.recommended)?.height ==
-                                        choice.height,
-                                chosenContainer: _optionFor(choice).container,
-                                silentSelected: _isSilent(choice),
-                                // Only offered where there is a silent variant
-                                // to switch to.
-                                canToggleSound:
-                                    choice.hasSound && choice.hasSilent,
-                                onSelect: () => _selectVideo(choice),
-                                onSelectSilent:
-                                    choice.hasSound && choice.hasSilent
-                                    ? () => _selectVideo(
-                                        choice,
-                                        silent: !_silentSelected.contains(
-                                          choice.height,
-                                        ),
-                                      )
-                                    : null,
+                                pick: _pickFor(choice),
+                                selected: _isSelected(_pickFor(choice)),
+                                recommended: _choices.recommended?.choice
+                                        ?.height ==
+                                    choice.height,
+                                onSelect: () => _selectChoice(choice),
                                 onContainer: (name) =>
                                     _chooseContainer(choice, name),
                               ),
@@ -235,10 +208,10 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                               padding: const EdgeInsets.only(
                                 bottom: AppTheme.space8,
                               ),
-                              child: _AudioRow(
+                              child: _OptionRow(
                                 option: option,
-                                selected: _isSelected(option),
-                                onSelect: () => _selectOption(option),
+                                selected: _isSelected(FormatPick(null, option)),
+                                onSelect: () => _selectStream(option),
                               ),
                             ),
                           const SizedBox(height: AppTheme.space8),
@@ -251,10 +224,10 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                               padding: const EdgeInsets.only(
                                 bottom: AppTheme.space8,
                               ),
-                              child: _AudioRow(
+                              child: _OptionRow(
                                 option: option,
-                                selected: _isSelected(option),
-                                onSelect: () => _selectOption(option),
+                                selected: _isSelected(FormatPick(null, option)),
+                                onSelect: () => _selectStream(option),
                                 icon: Icons.photo_rounded,
                               ),
                             ),
@@ -283,9 +256,8 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
                       ),
                     ),
-                    onPressed: selected == null
-                        ? null
-                        : () => _startDownload(selected),
+                    onPressed:
+                        selected == null ? null : () => _startDownload(selected),
                     icon: const Icon(Icons.download_rounded),
                     label: Text(
                       selected == null
@@ -305,21 +277,21 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
   }
 
   /// "720p MP4 · 24.1 MB" for the bottom button.
-  String _describe(MediaFormatOption option) {
+  String _describe(FormatPick pick) {
+    final option = pick.stream;
     final String head;
     if (option.height > 0) {
       head = '${option.height}p ${option.container.toUpperCase()}';
     } else if (option.isAudio) {
       final quality = option.qualityBadge;
-      head =
-          '${quality != null && quality.isNotEmpty ? quality : 'audio'} '
+      head = '${quality != null && quality.isNotEmpty ? quality : 'audio'} '
           '${option.container.toUpperCase()}';
     } else if (option.isImage) {
       head = 'photo ${option.container.toUpperCase()}';
     } else {
       head = option.container.toUpperCase();
     }
-    final size = option.sizeBytes;
+    final size = pick.sizeBytes;
     if (size != null && size > 0) {
       return '$head · ${FormatUtils.formatBytes(size)}';
     }
@@ -390,49 +362,33 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
   }
 }
 
-/// One resolution: label, size, container toggle, and the silent variant.
+/// One resolution: label, size of the finished file, container toggle.
 class _VideoRow extends StatelessWidget {
   const _VideoRow({
     required this.choice,
+    required this.pick,
     required this.selected,
     required this.recommended,
-    required this.chosenContainer,
-    required this.silentSelected,
-    required this.canToggleSound,
     required this.onSelect,
-    required this.onSelectSilent,
     required this.onContainer,
   });
 
   final FormatChoice choice;
+  final FormatPick pick;
   final bool selected;
   final bool recommended;
-  final String chosenContainer;
-  final bool silentSelected;
-
-  /// False when the height has no muxed stream at all, so the note is a fact
-  /// about the row rather than something the user can switch off.
-  final bool canToggleSound;
   final VoidCallback onSelect;
-  final VoidCallback? onSelectSilent;
   final ValueChanged<String> onContainer;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final option =
-        (silentSelected
-            ? choice.silentIn(chosenContainer)
-            : choice.withSoundIn(chosenContainer)) ??
-        choice.preferred;
+    final size = pick.sizeBytes;
 
     return Semantics(
       button: true,
       selected: selected,
-      label:
-          '${choice.label} '
-                  '${silentSelected ? 'video only, no sound' : ''}'
-              .trim(),
+      label: choice.label,
       child: InkWell(
         key: Key('format_row_${choice.height}'),
         onTap: onSelect,
@@ -470,8 +426,8 @@ class _VideoRow extends StatelessWidget {
                   ],
                   const Spacer(),
                   Text(
-                    option.sizeBytes != null && option.sizeBytes! > 0
-                        ? FormatUtils.formatBytes(option.sizeBytes)
+                    size != null && size > 0
+                        ? FormatUtils.formatBytes(size)
                         : '',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
@@ -491,47 +447,11 @@ class _VideoRow extends StatelessWidget {
                             'format_container_${choice.height}_$container',
                           ),
                           text: container.toUpperCase(),
-                          selected: container == option.container,
+                          selected: container == pick.stream.container,
                           onTap: () => onContainer(container),
                         ),
                       ),
                   ],
-                ),
-              ],
-              if (canToggleSound || silentSelected) ...[
-                const SizedBox(height: AppTheme.space8),
-                InkWell(
-                  key: Key('format_silent_${choice.height}'),
-                  onTap: canToggleSound ? onSelectSilent : null,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 2),
-                    child: Row(
-                      children: [
-                        Icon(
-                          !canToggleSound
-                              ? Icons.info_outline_rounded
-                              : silentSelected
-                              ? Icons.check_box_rounded
-                              : Icons.check_box_outline_blank_rounded,
-                          size: 16,
-                          color: silentSelected
-                              ? AppTheme.primaryRed
-                              : theme.colorScheme.onSurface.withValues(
-                                  alpha: 0.5,
-                                ),
-                        ),
-                        const SizedBox(width: AppTheme.space8),
-                        Text(
-                          'video only, no sound',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.onSurface.withValues(
-                              alpha: 0.7,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
                 ),
               ],
             ],
@@ -543,8 +463,8 @@ class _VideoRow extends StatelessWidget {
 }
 
 /// An audio or photo choice: one line, no container toggle.
-class _AudioRow extends StatelessWidget {
-  const _AudioRow({
+class _OptionRow extends StatelessWidget {
+  const _OptionRow({
     required this.option,
     required this.selected,
     required this.onSelect,

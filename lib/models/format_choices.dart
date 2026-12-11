@@ -3,36 +3,50 @@ import 'media_item.dart';
 /// One resolution the site offers, with the containers it came in.
 ///
 /// A site reports the same height several times: once per container, and once
-/// per stream that carries no audio. This collapses those into one row so the
-/// picker shows resolutions, not raw formats.
+/// per stream. This collapses those into one row so the picker shows
+/// resolutions, not raw formats.
+///
+/// A resolution that only exists as a separate video stream is a pair: the
+/// row stands for that video joined with the best audio stream. The user sees
+/// one row with the combined size and is never told there were two files.
 class FormatChoice {
   FormatChoice({
     required this.height,
     required this.label,
-    required this.withAudio,
-    required this.silent,
+    required this.muxed,
+    required this.videoOnly,
+    this.audioForPair,
   });
 
   final int height;
   final String label;
 
-  /// Variants that carry sound, keyed by container in preference order.
-  final List<MediaFormatOption> withAudio;
+  /// Variants that already carry sound, best container first.
+  final List<MediaFormatOption> muxed;
 
-  /// Variants of the same height that carry no audio track.
-  final List<MediaFormatOption> silent;
+  /// Video-only variants at this height, best container first.
+  final List<MediaFormatOption> videoOnly;
 
-  bool get hasSound => withAudio.isNotEmpty;
-  bool get hasSilent => silent.isNotEmpty;
+  /// The audio stream that would be joined onto [videoOnly] to make this row
+  /// a file with sound. Null when the site offered no audio at all.
+  final MediaFormatOption? audioForPair;
 
-  /// Every variant at this height, sound or not.
-  List<MediaFormatOption> get all => [...withAudio, ...silent];
+  bool get hasSound => muxed.isNotEmpty;
 
-  /// Containers this height arrives in, MP4 first. A container may only exist
-  /// as a silent stream, which is why this spans both lists.
+  /// True when this row only exists by joining two streams.
+  bool get isPair => muxed.isEmpty && videoOnly.isNotEmpty && audioForPair != null;
+
+  /// True when the row can produce a file with sound, one way or the other.
+  bool get playable => hasSound || isPair;
+
+  /// Every stream this row could download, before joining.
+  List<MediaFormatOption> get streams =>
+      muxed.isNotEmpty ? muxed : videoOnly;
+
+  /// Containers this height arrives in, MP4 first.
   List<String> get containers {
     final seen = <String>[];
-    for (final option in all) {
+    for (final option in streams) {
       if (!seen.contains(option.container)) seen.add(option.container);
     }
     return seen;
@@ -40,28 +54,20 @@ class FormatChoice {
 
   bool get hasContainers => containers.length > 1;
 
-  /// The variant in [container] that carries sound, if there is one.
-  MediaFormatOption? withSoundIn(String? container) {
-    if (withAudio.isEmpty) return null;
-    for (final option in withAudio) {
+  /// The stream to download for [container], falling back to the best one.
+  MediaFormatOption streamIn(String? container) {
+    for (final option in streams) {
       if (option.container == container) return option;
     }
-    return withAudio.first;
+    return streams.first;
   }
 
-  /// The silent variant in [container], if there is one.
-  MediaFormatOption? silentIn(String? container) {
-    if (silent.isEmpty) return null;
-    for (final option in silent) {
-      if (option.container == container) return option;
-    }
-    return silent.first;
+  /// What the finished file will weigh: for a pair, both streams together.
+  int sizeOf(MediaFormatOption stream) {
+    final videoSize = stream.sizeBytes ?? 0;
+    final audioSize = isPair ? (audioForPair?.sizeBytes ?? 0) : 0;
+    return videoSize + audioSize;
   }
-
-  /// The variant to download when the row is selected with [container] and the
-  /// silent variant is not asked for.
-  MediaFormatOption get preferred =>
-      withAudio.isNotEmpty ? withAudio.first : silent.first;
 }
 
 /// Everything the picker needs to render one item, worked out once.
@@ -73,23 +79,23 @@ class FormatChoices {
     required this.recommended,
   });
 
-  /// Muxed video resolutions, highest first.
+  /// Resolutions that will produce a file with sound, highest first.
   final List<FormatChoice> video;
 
-  /// Audio-only options, best bitrate first.
+  /// Audio-only options, biggest first.
   final List<MediaFormatOption> audio;
 
   /// Photo posts.
   final List<MediaFormatOption> photos;
 
-  /// The option to download if the user touches nothing.
-  final MediaFormatOption? recommended;
+  /// The row selected when the sheet opens, as a (choice, stream) pair.
+  final FormatPick? recommended;
 
   bool get isEmpty => video.isEmpty && audio.isEmpty && photos.isEmpty;
 
   static const int _recommendedCeiling = 1080;
 
-  /// Container preference: MP4 first, because it plays everywhere.
+  /// MP4 first, because it plays everywhere.
   static int _containerRank(String container) {
     switch (container.toLowerCase()) {
       case 'mp4':
@@ -106,8 +112,14 @@ class FormatChoices {
     return fallback.isEmpty ? 'Video' : fallback;
   }
 
-  factory FormatChoices.from(List<MediaFormatOption> formats) {
-    final videoByHeight = <int, FormatChoice>{};
+  /// [canMux] is false until the download engine can join a video stream with
+  /// an audio stream. While it is false a resolution that only exists as two
+  /// streams is left out entirely, rather than offered as a silent file.
+  factory FormatChoices.from(
+    List<MediaFormatOption> formats, {
+    bool canMux = false,
+  }) {
+    final byHeight = <int, FormatChoice>{};
     final audio = <MediaFormatOption>[];
     final photos = <MediaFormatOption>[];
 
@@ -121,37 +133,43 @@ class FormatChoices {
         continue;
       }
       final key = option.height > 0 ? option.height : -1;
-      final existing = videoByHeight[key];
-      final choice =
-          existing ??
+      final choice = byHeight[key] ??
           FormatChoice(
             height: key,
             label: _heightLabel(key, option.qualityBadge ?? option.label),
-            withAudio: <MediaFormatOption>[],
-            silent: <MediaFormatOption>[],
+            muxed: <MediaFormatOption>[],
+            videoOnly: <MediaFormatOption>[],
           );
       if (option.hasAudio) {
-        choice.withAudio.add(option);
+        choice.muxed.add(option);
       } else {
-        choice.silent.add(option);
+        choice.videoOnly.add(option);
       }
-      videoByHeight[key] = choice;
+      byHeight[key] = choice;
     }
 
-    final video = videoByHeight.values.toList()
-      ..sort((a, b) => b.height.compareTo(a.height));
-    for (final choice in video) {
-      choice.withAudio.sort((a, b) {
-        final rank = _containerRank(a.container)
-            .compareTo(_containerRank(b.container));
-        if (rank != 0) return rank;
-        return (b.sizeBytes ?? 0).compareTo(a.sizeBytes ?? 0);
-      });
-      choice.silent.sort(
-        (a, b) => (b.sizeBytes ?? 0).compareTo(a.sizeBytes ?? 0),
-      );
-    }
     audio.sort((a, b) => (b.sizeBytes ?? 0).compareTo(a.sizeBytes ?? 0));
+    final bestAudio = audio.isEmpty ? null : audio.first;
+
+    final video = <FormatChoice>[];
+    for (final choice in byHeight.values) {
+      choice.muxed.sort((a, b) => _compareVariants(a, b));
+      choice.videoOnly.sort((a, b) => _compareVariants(a, b));
+      final pair = choice.muxed.isEmpty && choice.videoOnly.isNotEmpty
+          ? bestAudio
+          : null;
+      final resolved = FormatChoice(
+        height: choice.height,
+        label: choice.label,
+        muxed: choice.muxed,
+        videoOnly: choice.videoOnly,
+        audioForPair: pair,
+      );
+      if (resolved.hasSound || (canMux && resolved.isPair)) {
+        video.add(resolved);
+      }
+    }
+    video.sort((a, b) => b.height.compareTo(a.height));
 
     return FormatChoices(
       video: video,
@@ -161,28 +179,46 @@ class FormatChoices {
     );
   }
 
-  /// The best muxed option at or below 1080p, else the smallest muxed one,
-  /// else the best audio, else the first photo.
-  static MediaFormatOption? _pickRecommended(
+  static int _compareVariants(MediaFormatOption a, MediaFormatOption b) {
+    final rank =
+        _containerRank(a.container).compareTo(_containerRank(b.container));
+    if (rank != 0) return rank;
+    return (b.sizeBytes ?? 0).compareTo(a.sizeBytes ?? 0);
+  }
+
+  /// The best option at or below 1080p, else the smallest one on offer.
+  static FormatPick? _pickRecommended(
     List<FormatChoice> video,
     List<MediaFormatOption> audio,
     List<MediaFormatOption> photos,
   ) {
-    MediaFormatOption? best;
     for (final choice in video) {
-      if (!choice.hasSound) continue;
-      final option = choice.withAudio.first;
-      if (option.height <= 0 || option.height <= _recommendedCeiling) {
-        best = option;
-        break;
+      if (choice.height <= 0 || choice.height <= _recommendedCeiling) {
+        return FormatPick(choice, choice.streamIn(null));
       }
     }
-    if (best != null) return best;
-    for (final choice in video) {
-      if (choice.hasSound) return choice.withAudio.first;
+    if (video.isNotEmpty) {
+      return FormatPick(video.first, video.first.streamIn(null));
     }
-    if (audio.isNotEmpty) return audio.first;
-    if (photos.isNotEmpty) return photos.first;
+    if (audio.isNotEmpty) return FormatPick(null, audio.first);
+    if (photos.isNotEmpty) return FormatPick(null, photos.first);
     return null;
+  }
+}
+
+/// A chosen row and the stream it will download.
+class FormatPick {
+  const FormatPick(this.choice, this.stream);
+
+  /// Null for an audio-only or photo choice, which has no resolution row.
+  final FormatChoice? choice;
+  final MediaFormatOption stream;
+
+  bool get isPair => choice?.isPair ?? false;
+
+  int? get sizeBytes {
+    final choice = this.choice;
+    if (choice == null) return stream.sizeBytes;
+    return choice.sizeOf(stream);
   }
 }
