@@ -10,6 +10,31 @@ import 'package:snapmedia/services/download_manager_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
 import 'package:snapmedia/widgets/format_picker_sheet.dart';
 
+Map<String, dynamic> _taskJson({
+  required String id,
+  required String status,
+  String createdAt = '2026-12-01T10:00:00.000Z',
+}) =>
+    {
+      'id': id,
+      'mediaTitle': id,
+      'thumbnailUrl': '',
+      'sourceName': 'example.test',
+      'formatLabel': '720p MP4',
+      'container': 'mp4',
+      'isAudio': false,
+      'requiresAudioExtraction': false,
+      'url': 'https://example.invalid/$id.mp4',
+      'savePath': '/tmp/snapmedia/$id.mp4',
+      'status': status,
+      'headers': <String, String>{},
+      'downloadedBytes': 0,
+      'totalBytes': 0,
+      'speedBytesPerSec': 0,
+      'errorMessage': null,
+      'createdAt': createdAt,
+    };
+
 void main() {
   group('DownloadManagerService', () {
     test('restores the saved file list and parks interrupted downloads', () async {
@@ -75,6 +100,78 @@ void main() {
       expect(manager.activeQueueTasks.single.mediaTitle, 'Half done');
       expect(manager.activeQueueTasks.single.status, DownloadStatus.paused);
       expect(manager.activeQueueTasks.single.speedBytesPerSec, 0);
+    });
+  });
+
+
+  group('DownloadManagerService load', () {
+    test('skips one unreadable entry instead of wiping the list', () async {
+      SharedPreferences.setMockInitialValues({
+        'snapmedia_download_tasks': jsonEncode([
+          _taskJson(id: 'dl_ok', status: 'completed'),
+          {'id': 'dl_broken', 'status': 'completed', 'createdAt': 'not-a-date'},
+          _taskJson(id: 'dl_ok_2', status: 'completed'),
+        ]),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final settings = SettingsService();
+      await settings.init(prefs);
+
+      final manager = DownloadManagerService(settingsService: settings);
+      await manager.init(prefs);
+
+      expect(
+        manager.completedTasks.map((t) => t.id),
+        containsAll(<String>['dl_ok', 'dl_ok_2']),
+      );
+    });
+
+    test('re-queues a task parked for Wi-Fi so it can start again', () async {
+      SharedPreferences.setMockInitialValues({
+        'snapmedia_download_tasks': jsonEncode([
+          _taskJson(id: 'dl_wifi', status: 'waitingForWifi'),
+        ]),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final settings = SettingsService();
+      await settings.init(prefs);
+
+      final manager = DownloadManagerService(settingsService: settings);
+      await manager.init(prefs);
+
+      // The point is that it is no longer parked: init re-queues it and pumps,
+      // so it either starts, fails on the unreachable host, or parks again on
+      // a real Wi-Fi check - never left sitting on the old status.
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(
+        manager.taskById('dl_wifi')?.status,
+        isNot(DownloadStatus.waitingForWifi),
+      );
+    });
+
+    test('keeps only the newest completed downloads in the saved list',
+        () async {
+      final tasks = [
+        for (var i = 0; i < 60; i++)
+          _taskJson(
+            id: 'dl_$i',
+            status: 'completed',
+            createdAt: '2026-12-01T10:${i.toString().padLeft(2, '0')}:00.000Z',
+          ),
+      ];
+      SharedPreferences.setMockInitialValues({
+        'snapmedia_download_tasks': jsonEncode(tasks),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final settings = SettingsService();
+      await settings.init(prefs);
+
+      final manager = DownloadManagerService(settingsService: settings);
+      await manager.init(prefs);
+
+      expect(manager.completedTasks, hasLength(50));
+      expect(manager.completedTasks.last.id, 'dl_59');
+      expect(manager.completedTasks.first.id, 'dl_10');
     });
   });
 
