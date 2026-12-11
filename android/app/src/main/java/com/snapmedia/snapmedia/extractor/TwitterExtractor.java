@@ -376,29 +376,36 @@ public class TwitterExtractor implements SiteExtractor {
      * removed.
      */
     private static String syndicationToken(String id) {
+        // The embed widget builds the token as ((id / 1e15) * PI).toString(36) and then removes
+        // every "0" and "." from it. Measured, not assumed: the endpoint answers 200 for any
+        // token value, so this is about matching the documented shape, not about passing a check.
         try {
             double value = (Double.parseDouble(id) / 1e15) * Math.PI;
             String digits = "0123456789abcdefghijklmnopqrstuvwxyz";
             long whole = (long) Math.floor(value);
-            StringBuilder sb = new StringBuilder(Long.toString(whole, 36));
+            StringBuilder sb = new StringBuilder();
+            if (whole == 0) {
+                sb.append('0');
+            } else {
+                StringBuilder reversed = new StringBuilder();
+                long w = whole;
+                while (w > 0) {
+                    reversed.append(digits.charAt((int) (w % 36)));
+                    w /= 36;
+                }
+                sb.append(reversed.reverse());
+            }
             sb.append('.');
             double fraction = value - whole;
             for (int i = 0; i < 13 && fraction > 0; i++) {
                 fraction *= 36;
-                int digit = (int) Math.floor(fraction);
+                int digit = (int) fraction;
                 sb.append(digits.charAt(digit));
                 fraction -= digit;
             }
-            StringBuilder out = new StringBuilder();
-            for (int i = 0; i < sb.length(); i++) {
-                char c = sb.charAt(i);
-                if (c != '0' && c != '.') {
-                    out.append(c);
-                }
-            }
-            return out.toString();
-        } catch (NumberFormatException e) {
-            return "a";
+            return sb.toString().replace("0", "").replace(".", "");
+        } catch (Exception e) {
+            return "";
         }
     }
 

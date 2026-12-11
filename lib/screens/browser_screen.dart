@@ -199,6 +199,11 @@ class _BrowserScreenState extends State<BrowserScreen> {
     try {
       final result = await _extractor.resolve(url);
       if (!mounted) return;
+      // The user may have navigated while this was in flight; a stale sheet would offer
+      // formats that belong to the previous page.
+      if (context.read<BrowserCoordinator>().currentUrl != url) {
+        return;
+      }
       setState(() {
         _siteResult = result;
         _resolvingSite = false;

@@ -89,9 +89,9 @@ public class TikTokExtractor implements SiteExtractor {
 
         JSONObject video = item.optJSONObject("video");
         if (video != null) {
-            // Older pages report the duration in milliseconds, current ones in seconds.
+            // Current pages report the duration in seconds; only an absurd value is milliseconds.
             long duration = longOf(video.opt("duration"));
-            result.durationSeconds = (int) (duration > 1000L ? duration / 1000L : duration);
+            result.durationSeconds = (int) (duration > 86400L ? duration / 1000L : duration);
             result.thumbnailUrl = firstNonEmpty(video.optString("cover", ""),
                     video.optString("originCover", ""));
             addVideoFormats(result, video);

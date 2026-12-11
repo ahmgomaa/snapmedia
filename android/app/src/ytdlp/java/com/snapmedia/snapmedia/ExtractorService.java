@@ -234,14 +234,21 @@ public class ExtractorService extends Service {
         if (manager == null) {
             return;
         }
-        // Drop the channel the app used under its old name so it does not linger
-        // in the system's notification settings.
-        manager.deleteNotificationChannel(OLD_CHANNEL_ID);
+        // Drop the channel the app used under its old name, but keep the user's choice: if they
+        // had turned download notifications off, the replacement must stay off.
+        int importance = NotificationManager.IMPORTANCE_LOW;
+        NotificationChannel previous = manager.getNotificationChannel(OLD_CHANNEL_ID);
+        if (previous != null) {
+            if (previous.getImportance() == NotificationManager.IMPORTANCE_NONE) {
+                importance = NotificationManager.IMPORTANCE_NONE;
+            }
+            manager.deleteNotificationChannel(OLD_CHANNEL_ID);
+        }
         if (manager.getNotificationChannel(CHANNEL_ID) != null) {
             return;
         }
         NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
-                context.getString(R.string.notification_channel), NotificationManager.IMPORTANCE_LOW);
+                context.getString(R.string.notification_channel), importance);
         channel.setDescription(context.getString(R.string.notification_channel_desc));
         manager.createNotificationChannel(channel);
     }

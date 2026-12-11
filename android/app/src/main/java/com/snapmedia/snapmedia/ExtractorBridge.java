@@ -117,7 +117,7 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
                                 entry.put("quality", format.quality);
                                 entry.put("container", format.extension);
                                 entry.put("mime", format.mime);
-                                entry.put("kind", format.kind == com.snapmedia.snapmedia.extractor.SiteFormat.AUDIO ? "audio" : "video");
+                                entry.put("kind", kindName(format.kind));
                                 entry.put("height", format.height);
                                 entry.put("width", format.width);
                                 entry.put("sizeBytes", format.sizeBytes);
@@ -163,6 +163,17 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
             default:
                 result.notImplemented();
         }
+    }
+
+    @SuppressWarnings("unused")
+    private static String kindName(int kind) {
+        if (kind == com.snapmedia.snapmedia.extractor.SiteFormat.AUDIO) {
+            return "audio";
+        }
+        if (kind == com.snapmedia.snapmedia.extractor.SiteFormat.IMAGE) {
+            return "image";
+        }
+        return "video";
     }
 
     @SuppressWarnings("unused")

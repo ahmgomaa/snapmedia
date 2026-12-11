@@ -134,7 +134,9 @@ public class YouTubeExtractor implements SiteExtractor {
             return false;
         }
         String lower = url.toLowerCase(Locale.US);
-        return lower.contains("youtube.com") || lower.contains("youtu.be");
+        boolean host = lower.contains("youtube.com") || lower.contains("youtu.be");
+        // A channel or home page has no video id; claiming it would stop the HTML5 scan running.
+        return host && videoId(url).length() > 0;
     }
 
     @Override

@@ -76,7 +76,14 @@ public final class Downloader {
     }
 
     public static String safeFileName(MediaItem item) {
-        String name = MediaDetector.cleanTitle(item.title);
+        // One post can offer several files (a video, each photo, the sound track); without the
+        // quality label they would all want the same name and Android refuses the second save.
+        String quality = item.qualityLabel();
+        String title = item.title;
+        if (!TextUtils.isEmpty(quality)) {
+            title = TextUtils.isEmpty(title) ? quality : title + " - " + quality;
+        }
+        String name = MediaDetector.cleanTitle(title);
         if (TextUtils.isEmpty(name)) {
             name = MediaDetector.guessName(item.url, item.extension);
         }
