@@ -352,6 +352,15 @@ public class YouTubeExtractor implements SiteExtractor {
             }
             SiteFormat format = new SiteFormat(link, container, mime,
                     audio ? SiteFormat.AUDIO : SiteFormat.VIDEO, width, height, size, bitrate, quality);
+            if (!audio) {
+                // A progressive stream names its audio quality and codec; a
+                // DASH video-only stream leaves them empty or "none".
+                String audioQuality = entry.optString("audioQuality", "");
+                String acodec = entry.optString("acodec", "");
+                boolean silent = acodec.equalsIgnoreCase("none")
+                        || (audioQuality.length() == 0 && acodec.length() == 0);
+                format.withAudio(!silent);
+            }
             format.withHeader("User-Agent",
                             client.userAgent == null ? Http.DESKTOP_UA : client.userAgent)
                     .withHeader("Referer", "https://www.youtube.com/");

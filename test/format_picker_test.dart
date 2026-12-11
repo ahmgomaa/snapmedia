@@ -1,0 +1,353 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snapmedia/models/format_choices.dart';
+import 'package:snapmedia/models/media_item.dart';
+import 'package:snapmedia/services/download_manager_service.dart';
+import 'package:snapmedia/services/settings_service.dart';
+import 'package:snapmedia/theme/app_theme.dart';
+import 'package:snapmedia/widgets/format_picker_sheet.dart';
+
+/// The eleven formats YouTube actually hands back for one video: muxed
+/// progressive streams plus DASH streams, most of which are silent.
+const List<MediaFormatOption> _youtubeFormats = [
+  MediaFormatOption(
+    id: '137',
+    label: '1080p MP4',
+    container: 'mp4',
+    isAudio: false,
+    requiresAudioExtraction: false,
+    url: 'https://example.invalid/137.mp4',
+    height: 1080,
+    hasAudio: false,
+    sizeBytes: 46137344,
+    qualityBadge: '1080p',
+  ),
+  MediaFormatOption(
+    id: '22',
+    label: '720p MP4',
+    container: 'mp4',
+    isAudio: false,
+    requiresAudioExtraction: false,
+    url: 'https://example.invalid/22.mp4',
+    height: 720,
+    hasAudio: true,
+    sizeBytes: 24117248,
+    qualityBadge: '720p',
+  ),
+  MediaFormatOption(
+    id: '136',
+    label: '720p MP4',
+    container: 'mp4',
+    isAudio: false,
+    requiresAudioExtraction: false,
+    url: 'https://example.invalid/136.mp4',
+    height: 720,
+    hasAudio: false,
+    sizeBytes: 18874368,
+    qualityBadge: '720p',
+  ),
+  MediaFormatOption(
+    id: '135',
+    label: '480p MP4',
+    container: 'mp4',
+    isAudio: false,
+    requiresAudioExtraction: false,
+    url: 'https://example.invalid/135.mp4',
+    height: 480,
+    hasAudio: false,
+    sizeBytes: 10485760,
+    qualityBadge: '480p',
+  ),
+  MediaFormatOption(
+    id: '135w',
+    label: '480p WEBM',
+    container: 'webm',
+    isAudio: false,
+    requiresAudioExtraction: false,
+    url: 'https://example.invalid/135.webm',
+    height: 480,
+    hasAudio: false,
+    sizeBytes: 9437184,
+    qualityBadge: '480p',
+  ),
+  MediaFormatOption(
+    id: '18',
+    label: '360p MP4',
+    container: 'mp4',
+    isAudio: false,
+    requiresAudioExtraction: false,
+    url: 'https://example.invalid/18.mp4',
+    height: 360,
+    hasAudio: true,
+    sizeBytes: 8388608,
+    qualityBadge: '360p',
+  ),
+  MediaFormatOption(
+    id: '134',
+    label: '360p MP4',
+    container: 'mp4',
+    isAudio: false,
+    requiresAudioExtraction: false,
+    url: 'https://example.invalid/134.mp4',
+    height: 360,
+    hasAudio: false,
+    sizeBytes: 6291456,
+    qualityBadge: '360p',
+  ),
+  MediaFormatOption(
+    id: '134w',
+    label: '360p WEBM',
+    container: 'webm',
+    isAudio: false,
+    requiresAudioExtraction: false,
+    url: 'https://example.invalid/134.webm',
+    height: 360,
+    hasAudio: false,
+    sizeBytes: 5767168,
+    qualityBadge: '360p',
+  ),
+  MediaFormatOption(
+    id: '133',
+    label: '240p MP4',
+    container: 'mp4',
+    isAudio: false,
+    requiresAudioExtraction: false,
+    url: 'https://example.invalid/133.mp4',
+    height: 240,
+    hasAudio: false,
+    sizeBytes: 3145728,
+    qualityBadge: '240p',
+  ),
+  MediaFormatOption(
+    id: '160',
+    label: '144p MP4',
+    container: 'mp4',
+    isAudio: false,
+    requiresAudioExtraction: false,
+    url: 'https://example.invalid/160.mp4',
+    height: 144,
+    hasAudio: false,
+    sizeBytes: 1048576,
+    qualityBadge: '144p',
+  ),
+  MediaFormatOption(
+    id: '140',
+    label: '128 kbps audio',
+    container: 'm4a',
+    isAudio: true,
+    requiresAudioExtraction: false,
+    url: 'https://example.invalid/140.m4a',
+    sizeBytes: 3145728,
+    qualityBadge: '128 kbps',
+  ),
+];
+
+MediaItem _item(List<MediaFormatOption> formats) => MediaItem(
+      id: 'dQw4w9WgXcQ',
+      title: 'Rick Astley - Never Gonna Give You Up (Official Video)',
+      author: 'Rick Astley',
+      thumbnailUrl: '',
+      sourceName: 'YouTube',
+      formats: formats,
+    );
+
+Future<void> _loadRealFonts() async {
+  // A golden drawn with the test font is boxes; load the app's real faces so
+  // the attached image is what a user would see.
+  final fontDir = Directory(
+    '${Platform.environment['FLUTTER_ROOT'] ?? '/tmp/flutter'}'
+    '/bin/cache/artifacts/material_fonts',
+  );
+  if (!fontDir.existsSync()) return;
+  final loader = FontLoader('Roboto');
+  for (final name in [
+    'Roboto-Regular.ttf',
+    'Roboto-Bold.ttf',
+    'Roboto-Black.ttf',
+  ]) {
+    final file = File('${fontDir.path}/$name');
+    if (file.existsSync()) {
+      loader.addFont(Future.value(file.readAsBytesSync().buffer.asByteData()));
+    }
+  }
+  await loader.load();
+  final icons = File('${fontDir.path}/MaterialIcons-Regular.otf');
+  if (icons.existsSync()) {
+    final iconLoader = FontLoader('MaterialIcons')
+      ..addFont(Future.value(icons.readAsBytesSync().buffer.asByteData()));
+    await iconLoader.load();
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('FormatChoices', () {
+    test('collapses eleven formats into resolutions plus one audio row', () {
+      final choices = FormatChoices.from(_youtubeFormats);
+
+      expect(
+        choices.video.map((c) => c.height),
+        [1080, 720, 480, 360, 240, 144],
+      );
+      expect(choices.audio, hasLength(1));
+      // Every silent DASH stream is folded into its resolution, not listed.
+      expect(choices.video.every((c) => c.hasSilent), isTrue);
+      // 360p keeps both containers on one row, MP4 first, and only the MP4
+      // variant carries sound.
+      final row360 = choices.video.firstWhere((c) => c.height == 360);
+      expect(row360.containers, ['mp4', 'webm']);
+      expect(row360.withSoundIn('mp4')?.id, '18');
+      expect(row360.withSoundIn('webm')?.id, '18');
+      expect(row360.silentIn('webm')?.id, '134w');
+      expect(row360.preferred.id, '18');
+      // 480p only exists silent, so its row says so without a checkbox.
+      final row480 = choices.video.firstWhere((c) => c.height == 480);
+      expect(row480.hasSound, isFalse);
+      expect(row480.containers, ['mp4', 'webm']);
+    });
+
+    test('recommends the best muxed option at or below 1080p', () {
+      final choices = FormatChoices.from(_youtubeFormats);
+
+      // 1080p exists but is silent, so the 720p muxed stream wins.
+      expect(choices.recommended?.id, '22');
+    });
+
+    test('prefers a muxed stream even when only a high resolution exists', () {
+      const only4k = [
+        MediaFormatOption(
+          id: '4k-silent',
+          label: '2160p MP4',
+          container: 'mp4',
+          isAudio: false,
+          requiresAudioExtraction: false,
+          url: 'https://example.invalid/4k.mp4',
+          height: 2160,
+          hasAudio: false,
+          sizeBytes: 100,
+        ),
+        MediaFormatOption(
+          id: '4k-muxed',
+          label: '2160p MP4',
+          container: 'mp4',
+          isAudio: false,
+          requiresAudioExtraction: false,
+          url: 'https://example.invalid/4k-muxed.mp4',
+          height: 2160,
+          hasAudio: true,
+          sizeBytes: 200,
+        ),
+      ];
+      final choices = FormatChoices.from(only4k);
+      expect(choices.video, hasLength(1));
+      expect(choices.recommended?.id, '4k-muxed');
+    });
+  });
+
+  group('FormatPickerSheet', () {
+    late DownloadManagerService manager;
+
+    setUp(() async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('plugins.flutter.io/path_provider'),
+        (call) async => Directory.systemTemp.path,
+      );
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final settings = SettingsService();
+      await settings.init(prefs);
+      manager = DownloadManagerService(settingsService: settings);
+      await manager.init(prefs);
+    });
+
+    Future<void> pumpSheet(WidgetTester tester, MediaItem item) async {
+      await tester.pumpWidget(
+        ChangeNotifierProvider<DownloadManagerService>.value(
+          value: manager,
+          child: MaterialApp(
+            theme: AppTheme.darkTheme,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: ElevatedButton(
+                    onPressed: () =>
+                        FormatPickerSheet.show(context, item: item),
+                    child: const Text('open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('shows one row per resolution and one download button',
+        (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await pumpSheet(tester, _item(_youtubeFormats));
+
+      expect(find.byKey(const Key('format_row_1080')), findsOneWidget);
+      expect(find.byKey(const Key('format_row_720')), findsOneWidget);
+      expect(find.byKey(const Key('format_row_480')), findsOneWidget);
+      expect(find.byKey(const Key('format_row_360')), findsOneWidget);
+      expect(find.byKey(const Key('format_row_240')), findsOneWidget);
+      expect(find.byKey(const Key('format_row_144')), findsOneWidget);
+      expect(find.byKey(const Key('format_picker_download')), findsOneWidget);
+      expect(find.text('Recommended'), findsOneWidget);
+      expect(find.textContaining('Download 720p MP4'), findsOneWidget);
+    });
+
+    testWidgets('selecting a resolution moves the button to it', (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await pumpSheet(tester, _item(_youtubeFormats));
+      await tester.tap(find.byKey(const Key('format_row_360')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Download 360p MP4'), findsOneWidget);
+    });
+
+    testWidgets('the silent variant is a secondary control on its row',
+        (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await pumpSheet(tester, _item(_youtubeFormats));
+      expect(find.text('video only, no sound'), findsNWidgets(6));
+
+      await tester.tap(find.byKey(const Key('format_silent_1080')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Download 1080p MP4'), findsOneWidget);
+    });
+
+    testWidgets('golden: the redesigned sheet with a real eleven-format result',
+        (tester) async {
+      await _loadRealFonts();
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await pumpSheet(tester, _item(_youtubeFormats));
+      await expectLater(
+        find.byType(FormatPickerSheet),
+        matchesGoldenFile('goldens/format_picker_redesigned.png'),
+      );
+    });
+  });
+}

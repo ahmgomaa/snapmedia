@@ -12,6 +12,8 @@ class ExtractorFormat {
     required this.quality,
     required this.sizeBytes,
     required this.headers,
+    this.height = 0,
+    this.hasAudio = true,
   });
 
   final String label;
@@ -22,6 +24,12 @@ class ExtractorFormat {
   final String quality;
   final int sizeBytes;
   final Map<String, String> headers;
+
+  /// Pixel height of a video format, 0 when the site did not say.
+  final int height;
+
+  /// False for a DASH video stream with no audio track of its own.
+  final bool hasAudio;
 
   factory ExtractorFormat.fromMap(Map<dynamic, dynamic> map) {
     final headers = <String, String>{};
@@ -40,6 +48,8 @@ class ExtractorFormat {
       quality: '${map['quality'] ?? ''}',
       sizeBytes: (map['sizeBytes'] as num?)?.toInt() ?? 0,
       headers: headers,
+      height: (map['height'] as num?)?.toInt() ?? 0,
+      hasAudio: map['hasAudio'] != false,
     );
   }
 }

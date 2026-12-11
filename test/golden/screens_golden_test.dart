@@ -164,7 +164,7 @@ void main() {
       title: 'Big Buck Bunny (Blender Open Movie)',
       author: 'Blender Foundation',
       thumbnailUrl: '',
-      sourceName: 'Archive.org',
+      sourceName: 'example.test',
       formats: [
         MediaFormatOption(
           id: 'a1',
@@ -183,6 +183,7 @@ void main() {
           isAudio: false,
           requiresAudioExtraction: false,
           url: 'https://example.invalid/v.mp4',
+          height: 720,
           sizeBytes: 61878609,
           qualityBadge: 'HD',
         ),
@@ -193,6 +194,7 @@ void main() {
           isAudio: false,
           requiresAudioExtraction: false,
           url: 'https://example.invalid/v2.mp4',
+          height: 240,
           sizeBytes: 41300000,
           qualityBadge: 'FAST',
         ),

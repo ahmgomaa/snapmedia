@@ -582,6 +582,7 @@ void main() {
             isAudio: false,
             requiresAudioExtraction: false,
             url: 'https://example.test/bbb.mp4',
+            height: 720,
             sizeBytes: 61878609,
             qualityBadge: 'HD',
           ),
@@ -606,10 +607,12 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Music & Audio'), findsOneWidget);
-      expect(find.text('Video Resolution'), findsOneWidget);
-      expect(find.text('Extract Audio (M4A)'), findsOneWidget);
-      expect(find.text('720p Surround MP4'), findsOneWidget);
+      // One row per resolution, the audio option in its own section, and a
+      // single button that names the selection.
+      expect(find.byKey(const Key('format_row_720')), findsOneWidget);
+      expect(find.text('Audio only'), findsOneWidget);
+      expect(find.text('video only, no sound'), findsNothing);
+      expect(find.textContaining('Download 720p MP4'), findsOneWidget);
     });
   });
 
