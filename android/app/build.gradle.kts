@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -8,7 +10,7 @@ plugins {
 // per machine and per CI run means a different signature each time, and Android
 // then refuses to install the new APK over the old one. This key is for
 // personal builds only; it is not a store key and must never be one.
-val keystoreProperties = java.util.Properties().apply {
+val keystoreProperties = Properties().apply {
     val file = rootProject.file("app/keystore.properties")
     if (file.exists()) file.inputStream().use { load(it) }
 }
