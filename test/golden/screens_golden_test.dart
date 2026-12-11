@@ -165,52 +165,11 @@ void main() {
     );
   });
 
-  testWidgets('format picker', (tester) async {
-    tester.view.physicalSize = phone;
-    tester.view.devicePixelRatio = dpr;
-    addTearDown(tester.view.reset);
 
-    const item = MediaItem(
-      id: 'fixture',
-      title: 'Big Buck Bunny (Blender Open Movie)',
-      author: 'Blender Foundation',
-      thumbnailUrl: '',
-      sourceName: 'example.test',
-      formats: [
-        MediaFormatOption(
-          id: 'a1',
-          label: 'Extract Audio (M4A)',
-          container: 'm4a',
-          isAudio: true,
-          requiresAudioExtraction: true,
-          url: 'https://example.invalid/a.m4a',
-          sizeBytes: 8700000,
-          qualityBadge: 'M4A',
-        ),
-        MediaFormatOption(
-          id: 'v1',
-          label: '720p Surround MP4',
-          container: 'mp4',
-          isAudio: false,
-          requiresAudioExtraction: false,
-          url: 'https://example.invalid/v.mp4',
-          height: 720,
-          sizeBytes: 61878609,
-          qualityBadge: 'HD',
-        ),
-        MediaFormatOption(
-          id: 'v2',
-          label: '240p Fast MP4',
-          container: 'mp4',
-          isAudio: false,
-          requiresAudioExtraction: false,
-          url: 'https://example.invalid/v2.mp4',
-          height: 240,
-          sizeBytes: 41300000,
-          qualityBadge: 'FAST',
-        ),
-      ],
-    );
+  testWidgets('format picker at 360dp wide', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2160);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -223,7 +182,10 @@ void main() {
           body: Builder(
             builder: (context) => Center(
               child: TextButton(
-                onPressed: () => FormatPickerSheet.show(context, item: item),
+                onPressed: () => FormatPickerSheet.show(
+                  context,
+                  item: _pickerItem,
+                ),
                 child: const Text('Open'),
               ),
             ),
@@ -233,9 +195,36 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
     await expectLater(
       find.byType(MaterialApp),
-      matchesGoldenFile('format_picker_dark.png'),
+      matchesGoldenFile('format_picker_360_dark.png'),
+    );
+  });
+
+  testWidgets('home at 360dp wide', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2160);
+    tester.view.devicePixelRatio = 3.0;
+    addTearDown(tester.view.reset);
+
+    SharedPreferences.setMockInitialValues(seededQueue());
+    final sharedPrefs = await SharedPreferences.getInstance();
+    final settings = SettingsService();
+    await settings.init(sharedPrefs);
+    final downloads = DownloadManagerService(settingsService: settings);
+    await downloads.init(sharedPrefs);
+
+    await tester.pumpWidget(
+      SnapMediaApp(
+        settingsService: settings,
+        downloadManager: downloads,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await expectLater(
+      find.byType(SnapMediaApp),
+      matchesGoldenFile('home_360_dark.png'),
     );
   });
 
@@ -475,6 +464,51 @@ void main() {
     );
   }, skip: !arabicFontAvailable);
 }
+
+const _pickerItem = MediaItem(
+      id: 'fixture',
+      title: 'Big Buck Bunny (Blender Open Movie)',
+      author: 'Blender Foundation',
+      thumbnailUrl: '',
+      sourceName: 'example.test',
+      formats: [
+        MediaFormatOption(
+          id: 'a1',
+          label: 'Extract Audio (M4A)',
+          container: 'm4a',
+          isAudio: true,
+          requiresAudioExtraction: true,
+          url: 'https://example.invalid/a.m4a',
+          height: 0,
+          hasAudio: true,
+          sizeBytes: 8700000,
+          qualityBadge: 'M4A',
+        ),
+        MediaFormatOption(
+          id: 'v1',
+          label: '720p Surround MP4',
+          container: 'mp4',
+          isAudio: false,
+          requiresAudioExtraction: false,
+          url: 'https://example.invalid/v.mp4',
+          height: 720,
+          sizeBytes: 61878609,
+          qualityBadge: 'HD',
+        ),
+        MediaFormatOption(
+          id: 'v2',
+          label: '240p Fast MP4',
+          container: 'mp4',
+          isAudio: false,
+          requiresAudioExtraction: false,
+          url: 'https://example.invalid/v2.mp4',
+          height: 240,
+          sizeBytes: 41300000,
+          qualityBadge: 'FAST',
+        ),
+      ],
+    );
+
 
 void _noop() {}
 

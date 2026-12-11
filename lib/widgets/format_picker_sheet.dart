@@ -253,7 +253,8 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                   child: FilledButton.icon(
                     key: const Key('format_picker_download'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppTheme.primaryRed,
+                      // The deeper red: white on the bright accent is 3.55:1.
+                      backgroundColor: AppTheme.primaryRedDeep,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppTheme.radiusMd),

@@ -76,8 +76,8 @@ class _DownloadsScreenState extends State<DownloadsScreen>
         ),
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: AppTheme.primaryRed,
-          labelColor: AppTheme.primaryRed,
+          indicatorColor: Theme.of(context).colorScheme.primary,
+          labelColor: Theme.of(context).colorScheme.primary,
           tabs: [
             Tab(text: l10n.downloadingTab(activeTasks.length)),
             Tab(text: l10n.downloadedTab(completedTasks.length)),

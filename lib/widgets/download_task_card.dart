@@ -134,17 +134,27 @@ class DownloadTaskCard extends StatelessWidget {
                   style: theme.textTheme.titleSmall,
                 ),
                 const SizedBox(height: 3),
-                Text(
-                  isolateLtr(
-                    [
-                      if (task.formatLabel.trim().isNotEmpty) task.formatLabel,
-                      if (!isDone && task.totalBytes > 0)
-                        FormatUtils.formatBytes(task.totalBytes),
-                    ].join('  •  '),
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall,
+                // The size is short and the label is not: let the label give
+                // way, so "59.0 MB" is never cut to "59.0 ...".
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        task.formatLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                    if (!isDone && task.totalBytes > 0) ...[
+                      Text('  •  ', style: theme.textTheme.bodySmall),
+                      Text(
+                        isolateLtr(FormatUtils.formatBytes(task.totalBytes)),
+                        maxLines: 1,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
+                  ],
                 ),
                 const SizedBox(height: AppTheme.space8),
                 if (isExtracting || task.totalBytes > 0 || isDone)

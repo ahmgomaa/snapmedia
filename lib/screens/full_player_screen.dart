@@ -6,9 +6,8 @@ import '../l10n/l10n.dart';
 import '../services/player_controller_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
+import '../widgets/audio_artwork_card.dart';
 import '../widgets/directional_icon.dart';
-import '../widgets/media_thumbnail.dart';
-import '../widgets/text_isolation.dart';
 
 class FullPlayerScreen extends StatefulWidget {
   const FullPlayerScreen({super.key});
@@ -147,7 +146,7 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                               ),
                             )
                           : (item.isAudio || !initialized)
-                              ? _AudioVisualizerCard(
+                              ? AudioArtworkCard(
                                   thumbnailUrl: item.thumbnailUrl,
                                   isPlaying: player.isPlaying,
                                   title: item.title,
@@ -205,6 +204,9 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    // Loop and speed sit on their own row: five transport
+                    // targets plus these two needed 342dp in a 328dp column at
+                    // 360dp wide, so they wrapped and squeezed the play button.
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
@@ -218,6 +220,26 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                                 : Colors.white54,
                           ),
                         ),
+                        TextButton(
+                          onPressed: () {
+                            final idx = _speeds.indexOf(player.playbackSpeed);
+                            final next = _speeds[(idx + 1) % _speeds.length];
+                            player.setPlaybackSpeed(next);
+                          },
+                          child: Text(
+                            '${player.playbackSpeed}x',
+                            style: const TextStyle(
+                              color: AppTheme.accentGold,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppTheme.space4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
                         IconButton(
                           tooltip: l10n.previous,
                           onPressed:
@@ -276,20 +298,6 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                             size: 30,
                           ),
                         ),
-                        TextButton(
-                          onPressed: () {
-                            final idx = _speeds.indexOf(player.playbackSpeed);
-                            final next = _speeds[(idx + 1) % _speeds.length];
-                            player.setPlaybackSpeed(next);
-                          },
-                          child: Text(
-                            isolateLtr('${player.playbackSpeed}x'),
-                            style: const TextStyle(
-                              color: AppTheme.accentGold,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                   ],
@@ -303,63 +311,3 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
   }
 }
 
-class _AudioVisualizerCard extends StatelessWidget {
-  const _AudioVisualizerCard({
-    required this.thumbnailUrl,
-    required this.isPlaying,
-    required this.title,
-  });
-
-  final String thumbnailUrl;
-  final bool isPlaying;
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 210,
-          height: 210,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: isPlaying ? AppTheme.accentGold : Colors.white24,
-              width: 3,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: AppTheme.primaryRed.withValues(alpha: 0.25),
-                blurRadius: 32,
-                spreadRadius: 4,
-              ),
-            ],
-          ),
-          child: MediaThumbnail(
-            thumbnailUrl: thumbnailUrl,
-            isAudio: true,
-            width: 210,
-            height: 210,
-            borderRadius: 105,
-          ),
-        ),
-        const SizedBox(height: 18),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}

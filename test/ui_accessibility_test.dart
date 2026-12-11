@@ -1,7 +1,12 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snapmedia/l10n/app_localizations.dart';
 import 'package:snapmedia/models/download_task.dart';
+import 'package:snapmedia/screens/home_screen.dart';
+import 'package:snapmedia/widgets/audio_artwork_card.dart';
+import 'package:snapmedia/widgets/media_thumbnail.dart';
 import 'package:snapmedia/theme/app_theme.dart';
 import 'package:snapmedia/widgets/app_bottom_bar.dart';
 import 'package:snapmedia/widgets/download_task_card.dart';
@@ -122,6 +127,74 @@ void main() {
     });
   });
 
+
+  group('the colours the app actually ships', () {
+    // These read the built theme rather than the token constants, so a screen
+    // that switches to colorScheme.primary is covered by what it renders with.
+    for (final entry in {
+      'dark': AppTheme.darkTheme,
+      'light': AppTheme.lightTheme,
+    }.entries) {
+      test('${entry.key}: accent text on the page background passes AA', () {
+        final theme = entry.value;
+        final ratio = _contrast(
+          theme.colorScheme.primary,
+          theme.scaffoldBackgroundColor,
+        );
+        expect(
+          ratio,
+          greaterThanOrEqualTo(4.5),
+          reason:
+              'My Files tab labels and the Me section headings use '
+              'colorScheme.primary; it is ${ratio.toStringAsFixed(2)}:1 on '
+              '${entry.key}',
+        );
+      });
+
+      test('${entry.key}: the picker button is readable', () {
+        final theme = entry.value;
+        final ratio = _contrast(Colors.white, AppTheme.primaryRedDeep);
+        expect(ratio, greaterThanOrEqualTo(4.5));
+        expect(theme.colorScheme.primary, isNot(Colors.transparent));
+      });
+    }
+
+    test('the bright accent is why light mode uses the deeper red', () {
+      // Documents the reason for primaryRedDeep: white on the bright accent
+      // cannot carry text, so a filled button must not use it.
+      final onBright = _contrast(Colors.white, AppTheme.primaryRed);
+      expect(onBright, lessThan(4.5));
+      final onDeep = _contrast(Colors.white, AppTheme.primaryRedDeep);
+      expect(onDeep, greaterThanOrEqualTo(4.5));
+    });
+
+    test('no screen paints small text with the bright accent', () {
+      // The bright accent is fine for icons, borders and indicators, but not
+      // for label text on a light background.
+      final sources = {
+        'lib/screens/downloads_screen.dart': 'labelColor: AppTheme.primaryRed',
+        'lib/screens/settings_screen.dart': 'color: AppTheme.primaryRed,\n            ),',
+      };
+      sources.forEach((path, forbidden) {
+        final source = File(path).readAsStringSync();
+        expect(
+          source.contains(forbidden),
+          isFalse,
+          reason: '$path must use colorScheme.primary for label text',
+        );
+      });
+
+      final picker =
+          File('lib/widgets/format_picker_sheet.dart').readAsStringSync();
+      expect(
+        picker.contains('backgroundColor: AppTheme.primaryRed,'),
+        isFalse,
+        reason: 'the download button carries white text: use primaryRedDeep',
+      );
+      expect(picker.contains('backgroundColor: AppTheme.primaryRedDeep'), isTrue);
+    });
+  });
+
   group('bottom bar', () {
     Future<void> pumpBar(
       WidgetTester tester, {
@@ -231,6 +304,61 @@ void main() {
         findsOneWidget,
       );
       semantics.dispose();
+    });
+  });
+
+
+  group('audio artwork on a short screen', () {
+    testWidgets('the circle shrinks instead of overlapping the title', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(360, 260);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: const Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 320,
+                height: 180,
+                child: AudioArtworkCard(
+                  thumbnailUrl: '',
+                  isPlaying: true,
+                  title: 'A track with a long enough name to wrap onto two lines',
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      final artwork = tester.getSize(find.byType(MediaThumbnail).first);
+      expect(artwork.width, lessThan(AudioArtworkCard.maxArtwork));
+      expect(artwork.width, greaterThanOrEqualTo(AudioArtworkCard.minArtwork));
+    });
+  });
+
+  group('a direct media file on a site host', () {
+    test('is still a direct file', () {
+      expect(
+        looksLikeDirectMediaFile('https://www.tiktok.com/oembed/clip.mp4'),
+        isTrue,
+      );
+      expect(
+        looksLikeDirectMediaFile('https://video.x.com/a/b/track.m4a?x=1'),
+        isTrue,
+      );
+      expect(looksLikeDirectMediaFile('https://x.com/a/status/1'), isFalse);
+      expect(
+        looksLikeDirectMediaFile('https://www.youtube.com/watch?v=abc'),
+        isFalse,
+      );
+      expect(looksLikeDirectMediaFile('https://example.com/page'), isFalse);
     });
   });
 

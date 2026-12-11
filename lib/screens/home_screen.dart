@@ -16,6 +16,35 @@ import '../widgets/format_picker_sheet.dart';
 import '../widgets/text_isolation.dart';
 import '../widgets/section_header.dart';
 
+const Set<String> _mediaExtensions = {
+  'mp4',
+  'm4v',
+  'webm',
+  'mkv',
+  'mov',
+  'm4a',
+  'mp3',
+  'aac',
+  'ogg',
+  'opus',
+  'wav',
+  'flac',
+};
+
+/// True when the link points straight at a media file, whatever host it is on.
+///
+/// A site can serve its own files from its own domain, and the direct-file
+/// inspector reads those by extension. Sending them to a site extractor, which
+/// wants a post id, would refuse a link that used to work.
+bool looksLikeDirectMediaFile(String url) {
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null) return false;
+  final path = uri.path.toLowerCase();
+  final dot = path.lastIndexOf('.');
+  if (dot < 0 || dot == path.length - 1) return false;
+  return _mediaExtensions.contains(path.substring(dot + 1));
+}
+
 bool _looksLikeHttpUrl(String input) {
   final trimmed = input.trim().toLowerCase();
   return trimmed.startsWith('http://') || trimmed.startsWith('https://');
@@ -103,6 +132,29 @@ class _HomeScreenState extends State<HomeScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _inspectingUrl = true);
     try {
+      // A site page carries no plain media URL, so ask the site's own extractor
+      // first, the same path the Link tab takes. Only a link that is not a
+      // known site goes to the direct-file inspector.
+      final site = ExtractorSites.match(url);
+      if (site != null) {
+        final result = await ExtractorService().resolve(url);
+        final item = result.toMediaItem(siteName: site.name, url: url);
+        if (!mounted) return;
+        if (item == null) {
+          await _showUnresolved(
+            url,
+            '${site.name} reported no downloadable format for that page.',
+          );
+          return;
+        }
+        await FormatPickerSheet.show(
+          context,
+          item: item,
+          onDownloadStarted: widget.onDownloadQueued,
+        );
+        return;
+      }
+
       final inspector = context.read<DirectUrlInspector>();
       final item = await inspector.inspectDirectUrl(url);
       if (!mounted) return;
@@ -151,6 +203,31 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _inspectingUrl = false);
       }
     }
+  }
+
+  /// Says what went wrong in words, not with an exception name, and offers the
+  /// in-app browser where the page can still be played.
+  Future<void> _showUnresolved(String url, String message) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('That link did not resolve'),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              widget.onOpenUrlInBrowser(url);
+            },
+            child: const Text('Open in the in-app browser'),
+          ),
+        ],
+      ),
+    );
   }
 
   // -------------------------------------------------------------- build
