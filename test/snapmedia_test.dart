@@ -1,5 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +13,36 @@ import 'package:snapmedia/services/download_manager_service.dart';
 import 'package:snapmedia/services/extractor_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
 import 'package:snapmedia/widgets/format_picker_sheet.dart';
+
+
+/// Answers the first request with a 416 (what a stale .part earns) and then
+/// with real bytes, so the retry path can be exercised without a network.
+class _RetryAfter416Adapter implements HttpClientAdapter {
+  int calls = 0;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    calls++;
+    if (calls == 1) {
+      return ResponseBody.fromString('', 416);
+    }
+    return ResponseBody.fromBytes(
+      List<int>.filled(32, 7),
+      200,
+      headers: {
+        Headers.contentLengthHeader: ['32'],
+        Headers.contentTypeHeader: ['video/mp4'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
 
 Map<String, dynamic> _taskJson({
   required String id,
@@ -297,6 +330,54 @@ void main() {
         manager.taskById('dl_wifi')?.status,
         isNot(DownloadStatus.waitingForWifi),
       );
+    });
+
+
+    test('a 416 retry keeps the claim and finishes instead of hanging',
+        () async {
+      final dir = await Directory.systemTemp.createTemp('snapmedia_retry');
+      addTearDown(() async {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      });
+      final savePath = '${dir.path}/clip.mp4';
+      // A stale partial file is what makes the next request a 416.
+      await File('$savePath.part').writeAsBytes(List<int>.filled(8, 1));
+
+      SharedPreferences.setMockInitialValues({
+        'snapmedia_download_tasks': jsonEncode([
+          {
+            ..._taskJson(id: 'dl_retry', status: 'paused'),
+            'savePath': savePath,
+          },
+        ]),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final settings = SettingsService();
+      await settings.init(prefs);
+
+      final adapter = _RetryAfter416Adapter();
+      final manager = DownloadManagerService(
+        settingsService: settings,
+        dio: Dio(BaseOptions())..httpClientAdapter = adapter,
+      );
+      await manager.init(prefs);
+      await manager.resumeTask('dl_retry');
+
+      for (var i = 0; i < 100; i++) {
+        final status = manager.taskById('dl_retry')?.status;
+        if (status == DownloadStatus.completed ||
+            status == DownloadStatus.failed) {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+
+      final task = manager.taskById('dl_retry')!;
+      expect(adapter.calls, greaterThanOrEqualTo(2));
+      expect(task.status, DownloadStatus.completed);
+      expect(await File(savePath).exists(), isTrue);
+      // The claim was released, so the slot is free again.
+      expect(manager.activeQueueTasks, isEmpty);
     });
 
     test('keeps only the newest completed downloads in the saved list',
