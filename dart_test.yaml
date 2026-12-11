@@ -1,0 +1,8 @@
+# Pixel comparisons depend on the font files and the renderer of the machine
+# that produced them, so goldens are skipped in a plain `flutter test`.
+#
+#   flutter test --tags golden --run-skipped                  # compare
+#   flutter test --tags golden --run-skipped --update-goldens  # regenerate
+tags:
+  golden:
+    skip: "renderer-dependent: run `flutter test --tags golden --run-skipped`"

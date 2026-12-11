@@ -15,6 +15,7 @@ class MediaThumbnail extends StatelessWidget {
     this.width,
     this.height,
     this.borderRadius = AppTheme.radiusSm,
+    this.devicePixelRatio,
   });
 
   final String thumbnailUrl;
@@ -22,6 +23,14 @@ class MediaThumbnail extends StatelessWidget {
   final double? width;
   final double? height;
   final double borderRadius;
+
+  /// Override for the pixel ratio used to size the decode. Callers that build
+  /// a list can read it once and pass it down instead of letting every row ask
+  /// for it.
+  final double? devicePixelRatio;
+
+  /// Layout width assumed when no width is given. Only the decode size uses it.
+  static const double _fallbackWidth = 160;
 
   /// Longest edge we are willing to decode or store for a thumbnail.
   static const int _maxDecodeEdge = 1440;
@@ -32,8 +41,11 @@ class MediaThumbnail extends StatelessWidget {
     final isTestEnv = Platform.environment.containsKey('FLUTTER_TEST');
     final hasUrl = thumbnailUrl.trim().isNotEmpty && !isTestEnv;
 
-    final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 1.0;
-    final layoutWidth = width ?? MediaQuery.sizeOf(context).width;
+    // View, not MediaQuery: depending on MediaQuery here makes every thumbnail
+    // rebuild whenever any MediaQuery field changes, including the keyboard
+    // opening. View only changes when the FlutterView itself does.
+    final dpr = devicePixelRatio ?? View.of(context).devicePixelRatio;
+    final layoutWidth = width ?? _fallbackWidth;
     // Only the width is pinned. Flutter's resize policy is exact, so asking
     // for both a width and a height would squeeze a 16:9 still into the slot's
     // shape; the height then follows the source aspect ratio and BoxFit.cover
