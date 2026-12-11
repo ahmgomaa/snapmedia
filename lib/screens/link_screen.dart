@@ -80,17 +80,25 @@ class _LinkScreenState extends State<LinkScreen> {
     if (result == null) return;
     final manager = context.read<DownloadManagerService>();
     final title = result.title.isEmpty ? 'SnapMedia download' : result.title;
-    await manager.enqueueDirect(
-      title: title,
-      url: format.url,
-      container: format.container,
-      mime: format.mime,
-      isAudio: format.isAudio,
-      sizeBytes: format.sizeBytes,
-      sourceName: result.site.isEmpty ? 'Site' : result.site,
-      headers: format.headers,
-      thumbnailUrl: result.thumbnailUrl,
-    );
+    try {
+      await manager.enqueueDirect(
+        title: title,
+        url: format.url,
+        container: format.container,
+        mime: format.mime,
+        isAudio: format.isAudio,
+        sizeBytes: format.sizeBytes,
+        sourceName: result.site.isEmpty ? 'Site' : result.site,
+        headers: format.headers,
+        thumbnailUrl: result.thumbnailUrl,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not start that download: $error')),
+      );
+      return;
+    }
     if (!mounted) return;
     final openDownloads = widget.onOpenDownloads;
     ScaffoldMessenger.of(context).showSnackBar(
