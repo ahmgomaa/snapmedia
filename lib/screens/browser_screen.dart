@@ -551,6 +551,10 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
   @override
   void dispose() {
+    // The tab is unmounted when the user leaves it, so the WebView and its
+    // Chromium instance go with it; the coordinator keeps the last URL so
+    // coming back reopens the same page.
+    _webController = null;
     _urlController.dispose();
     super.dispose();
   }
