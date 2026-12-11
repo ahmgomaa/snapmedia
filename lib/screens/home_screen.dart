@@ -2,6 +2,7 @@ import 'package:flutter/services.dart' show Clipboard;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/download_task.dart';
+import '../l10n/l10n.dart';
 import '../services/direct_url_inspector.dart';
 import '../services/download_manager_service.dart';
 import '../services/extractor_service.dart';
@@ -10,6 +11,7 @@ import '../theme/app_theme.dart';
 import '../widgets/download_task_card.dart';
 import '../widgets/empty_state.dart';
 import '../widgets/format_picker_sheet.dart';
+import '../widgets/text_isolation.dart';
 import '../widgets/section_header.dart';
 
 const Set<String> _mediaExtensions = {
@@ -95,11 +97,11 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     if (!mounted) return;
     if (text.isEmpty) {
-      _snack('Nothing to paste. Copy a video or audio link first.');
+      _snack(context.l10n.pasteNothing);
       return;
     }
     if (!_looksLikeHttpUrl(text)) {
-      _snack('That is not a link. Copy a URL that starts with http:// or https://.');
+      _snack(context.l10n.pasteNotLink);
       return;
     }
     _urlController.text = text;
@@ -117,7 +119,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (url.isEmpty) return;
 
     if (!_looksLikeHttpUrl(url)) {
-      _snack('Paste a link that starts with http:// or https://');
+      _snack(context.l10n.pasteHttpLink);
       return;
     }
 
@@ -159,14 +161,32 @@ class _HomeScreenState extends State<HomeScreen> {
         item: item,
         onDownloadStarted: widget.onDownloadQueued,
       );
-    } on ExtractorException catch (error) {
+    } catch (e) {
       if (!mounted) return;
-      await _showUnresolved(url, error.message);
-    } catch (_) {
-      if (!mounted) return;
-      await _showUnresolved(
-        url,
-        'SnapMedia could not read a media file from that link.',
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) {
+          final l10n = ctx.l10n;
+          return AlertDialog(
+            title: Text(l10n.linkDidNotResolve),
+            // The inspector's message is written in English, so it is isolated
+            // to keep the Arabic sentence around it in reading order.
+            content: Text(isolateLtr(e.toString())),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text(l10n.close),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  widget.onOpenUrlInBrowser(url);
+                },
+                child: Text(l10n.openInAppBrowser),
+              ),
+            ],
+          );
+        },
       );
     } finally {
       if (mounted) {
@@ -230,7 +250,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final theme = Theme.of(context);
     return SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
+        padding: const EdgeInsetsDirectional.fromSTEB(
           AppTheme.gutter,
           AppTheme.space8,
           AppTheme.space8,
@@ -267,8 +287,8 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
             IconButton(
               tooltip: settings.isDarkMode
-                  ? 'Switch to light mode'
-                  : 'Switch to night mode',
+                  ? context.l10n.switchToLightMode
+                  : context.l10n.switchToNightMode,
               onPressed: settings.toggleThemeMode,
               icon: Icon(
                 settings.isDarkMode
@@ -288,7 +308,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _pasteField(BuildContext context) {
     return SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(
+        padding: const EdgeInsetsDirectional.fromSTEB(
           AppTheme.gutter,
           AppTheme.space8,
           AppTheme.gutter,
@@ -300,8 +320,10 @@ class _HomeScreenState extends State<HomeScreen> {
           keyboardType: TextInputType.url,
           textInputAction: TextInputAction.go,
           onSubmitted: _submitUrl,
+          // A pasted address reads left to right even in Arabic.
+          textDirection: TextDirection.ltr,
           decoration: InputDecoration(
-            hintText: 'Paste a video or audio link',
+            hintText: context.l10n.urlFieldHint,
             prefixIcon: const Icon(Icons.link_rounded),
             suffixIcon: ValueListenableBuilder<TextEditingValue>(
               valueListenable: _urlController,
@@ -309,7 +331,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 final typed = value.text.trim();
                 if (typed.isEmpty) {
                   return IconButton(
-                    tooltip: 'Paste a link from the clipboard',
+                    tooltip: context.l10n.pasteFromClipboard,
                     onPressed: _pasteFromClipboard,
                     icon: const Icon(Icons.content_paste_rounded, size: 20),
                   );
@@ -318,12 +340,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      tooltip: 'Clear',
+                      tooltip: context.l10n.clear,
                       onPressed: () => _urlController.clear(),
                       icon: const Icon(Icons.close_rounded, size: 20),
                     ),
                     IconButton(
-                      tooltip: 'Get this file',
+                      tooltip: context.l10n.getThisFile,
                       onPressed: () => _submitUrl(typed),
                       icon: const Icon(
                         Icons.arrow_forward_rounded,
@@ -349,7 +371,7 @@ class _HomeScreenState extends State<HomeScreen> {
           final typed = value.text.trim();
           if (!_looksLikeHttpUrl(typed)) return const SizedBox.shrink();
           return Padding(
-            padding: const EdgeInsets.fromLTRB(
+            padding: const EdgeInsetsDirectional.fromSTEB(
               AppTheme.gutter,
               AppTheme.space4,
               AppTheme.gutter,
@@ -372,11 +394,13 @@ class _HomeScreenState extends State<HomeScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Direct link detected',
+                            context.l10n.directLinkDetected,
                             style: theme.textTheme.titleSmall,
                           ),
                           Text(
-                            typed,
+                            // The pasted URL is Latin, so it is isolated from
+                            // the right-to-left row around it.
+                            isolateLtr(typed),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall,
@@ -389,7 +413,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       onPressed: _inspectingUrl
                           ? null
                           : () => _inspectPastedUrl(typed),
-                      child: const Text('Get file'),
+                      child: Text(context.l10n.getFile),
                     ),
                   ],
                 ),
@@ -414,12 +438,9 @@ class _HomeScreenState extends State<HomeScreen> {
             child: EmptyState(
               compact: true,
               icon: Icons.download_rounded,
-              title: 'Nothing downloading yet',
-              message:
-                  'Paste a link above, or open any page in the in-app browser '
-                  'and download what it finds. Saved files appear here and in '
-                  'My Files.',
-              actionLabel: 'Paste a link',
+              title: context.l10n.nothingDownloadingYet,
+              message: context.l10n.nothingDownloadingBody,
+              actionLabel: context.l10n.pasteLink,
               onAction: _pasteFromClipboard,
             ),
           ),
@@ -436,10 +457,10 @@ class _HomeScreenState extends State<HomeScreen> {
       SliverToBoxAdapter(
         child: SectionHeader(
           title: anythingRunning
-              ? 'Downloading (${activeTasks.length})'
-              : 'Downloads (${activeTasks.length})',
+              ? context.l10n.downloadingTab(activeTasks.length)
+              : context.l10n.downloadsCount(activeTasks.length),
           icon: Icons.downloading_rounded,
-          actionLabel: 'See all',
+          actionLabel: context.l10n.seeAll,
           onAction: widget.onOpenDownloads,
         ),
       ),
@@ -466,9 +487,9 @@ class _HomeScreenState extends State<HomeScreen> {
       if (completedTasks.isNotEmpty) ...[
         SliverToBoxAdapter(
           child: SectionHeader(
-            title: 'Recently saved',
+            title: context.l10n.recentlySaved,
             icon: Icons.check_circle_rounded,
-            actionLabel: 'See all',
+            actionLabel: context.l10n.seeAll,
             onAction: widget.onOpenDownloads,
           ),
         ),
@@ -493,11 +514,9 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const SectionHeader(
-            title: 'Sites SnapMedia can read',
-            subtitle:
-                'The Link tab asks these sites for their real formats instead '
-                'of looking for a plain video file.',
+          SectionHeader(
+            title: context.l10n.sitesSnapmediaReads,
+            subtitle: context.l10n.sitesSubtitle,
             icon: Icons.bolt_rounded,
           ),
           Padding(

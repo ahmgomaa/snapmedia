@@ -11,6 +11,10 @@ import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.Uri;
+import android.content.ContentUris;
+import android.provider.MediaStore;
+import android.text.TextUtils;
 import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
@@ -42,6 +46,8 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     public static final String ACTION_CANCEL = "com.snapmedia.snapmedia.download.CANCEL";
     public static final String ACTION_RETRY = "com.snapmedia.snapmedia.download.RETRY";
     public static final String EXTRA_ID = "task_id";
+    public static final String ACTION_ADD = "com.snapmedia.snapmedia.download.ADD";
+    public static final String EXTRA_TASK = "task_json";
 
     private static final String TAG = "SnapMediaService";
     private static final String CHANNEL_ID = "snapmedia_downloads";
@@ -53,6 +59,8 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     /** A wake lock that never expires keeps the CPU up through a stalled transfer. */
     private static final long WAKE_LOCK_TIMEOUT_MS = 10L * 60L * 1000L;
     private static final long WAKE_LOCK_REFRESH_MS = 5L * 60L * 1000L;
+    /** How long a finished download's notification stays before it clears itself. */
+    private static final long FINISHED_NOTIFICATION_MS = 6000L;
 
     private final ExecutorService control =
             Executors.newSingleThreadExecutor(runnable -> {
@@ -75,10 +83,15 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
 
     /** Built once per task instead of once per notification tick. */
     private String intentsTaskId;
+    private PendingIntent retryIntent;
     private PendingIntent pauseIntent;
     private PendingIntent resumeIntent;
     private PendingIntent cancelIntent;
     private PendingIntent openIntent;
+    /** The last task that ended, so the final notification can say what happened. */
+    private volatile DownloadTask lastFinished;
+    /** Bumped on every notification so a delayed cancel cannot remove a newer one. */
+    private volatile int notificationSeq;
 
     /** Queued-but-not-started count, kept here so the notification never reads the queue file on
      *  the main thread. */
@@ -89,6 +102,35 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
 
     public static void start(Context context, String id) {
         Downloads.startService(context, Downloads.serviceIntent(context, ACTION_START, id));
+    }
+
+    /**
+     * Hands a freshly built task to the service and starts it. Called from the thread that owns the
+     * click, while the app is still in the foreground: Android 12+ refuses a foreground service
+     * start from the background, and that refusal used to be swallowed, which is why a shared link
+     * could say "download started" and then do nothing.
+     *
+     * @return "" when the service took it, otherwise a sentence for the user.
+     */
+    public static String addTask(Context context, DownloadTask task) {
+        if (task == null) {
+            return context.getString(R.string.download_failed);
+        }
+        Intent intent = Downloads.serviceIntent(context, ACTION_ADD, task.id);
+        try {
+            intent.putExtra(EXTRA_TASK, task.toJson().toString());
+        } catch (org.json.JSONException e) {
+            return context.getString(R.string.download_failed);
+        }
+        try {
+            Downloads.startService(context, intent);
+            return "";
+        } catch (RuntimeException e) {
+            // ForegroundServiceStartNotAllowedException and friends: the task never ran, so say so
+            // instead of toasting success.
+            Log.w(TAG, "could not start the download service", e);
+            return context.getString(R.string.download_error_not_started);
+        }
     }
 
     /**
@@ -119,7 +161,14 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         final String action = intent == null || intent.getAction() == null
                 ? ACTION_START : intent.getAction();
         final String id = intent == null ? null : intent.getStringExtra(EXTRA_ID);
-        onControl(() -> handle(action, id));
+        final String taskJson = intent == null ? null : intent.getStringExtra(EXTRA_TASK);
+        onControl(() -> {
+            if (ACTION_ADD.equals(action)) {
+                acceptTask(taskJson);
+            } else {
+                handle(action, id);
+            }
+        });
         return START_STICKY;
     }
 
@@ -161,6 +210,41 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     }
 
     // ---------------------------------------------------------------- commands
+
+    /** Queues a task that arrived with the start intent, then runs it. */
+    private void acceptTask(String taskJson) {
+        try {
+            if (taskJson == null || taskJson.length() == 0) {
+                return;
+            }
+            DownloadTask task = DownloadTask.fromJson(new org.json.JSONObject(taskJson));
+            DownloadQueue queue = DownloadQueue.get(this);
+            task.fileName = NameAllocator.unique(task.fileName, queue.reservedNames(task.id));
+            if (!task.temporary && task.audio == null && task.video == null) {
+                task.partPath = DownloadStorage.partPath(this, task.fileName, task.id);
+            }
+            queue.add(task);
+            queue.save();
+            ExtractorHistory.add(this, task.id, task.title, task.pageUrl, task.url,
+                    task.mime, "queued");
+            pump();
+        } catch (Throwable t) {
+            Log.e(TAG, "could not accept the task", t);
+            NotificationManager manager =
+                    (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) {
+                Notification.Builder builder = builder()
+                        .setSmallIcon(android.R.drawable.stat_sys_download)
+                        .setContentTitle(getString(R.string.dl_notif_failed_title))
+                        .setContentText(getString(R.string.download_error_not_started))
+                        .setAutoCancel(true)
+                        .setContentIntent(openAppIntent());
+                manager.notify(NOTIFICATION_ID, builder.build());
+            }
+            stopForegroundCompat();
+            stopSelf();
+        }
+    }
 
     private void handle(String action, String id) {
         try {
@@ -366,9 +450,125 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     private void goIdle() {
         primary = null;
         releaseWakeLock();
-        updateNotification();
-        stopForegroundCompat();
+        DownloadTask finished = lastFinished;
+        lastFinished = null;
+        NotificationManager manager =
+                (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        Notification finalNote = finished == null ? null : finalNotification(finished);
+        if (finalNote != null && manager != null) {
+            // Stop being a foreground service but keep the notification: the user should see how
+            // the download ended, with Open or Retry on it.
+            if (foreground) {
+                try {
+                    stopForeground(false);
+                } catch (Exception ignored) {
+                }
+            }
+            foreground = false;
+            final int seq = ++notificationSeq;
+            manager.notify(NOTIFICATION_ID, finalNote);
+            if (finished.state == DownloadTask.STATE_DONE) {
+                // A finished download clears itself; a failure stays until it is dealt with.
+                main.postDelayed(() -> clearIfCurrent(seq), FINISHED_NOTIFICATION_MS);
+            }
+        } else {
+            stopForegroundCompat();
+        }
         stopSelf();
+    }
+
+    private void clearIfCurrent(int seq) {
+        if (seq != notificationSeq) {
+            return;
+        }
+        NotificationManager manager =
+                (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (manager != null) {
+            manager.cancel(NOTIFICATION_ID);
+        }
+    }
+
+    /** The notification a finished or failed download leaves behind. */
+    private Notification finalNotification(DownloadTask task) {
+        Notification.Builder builder = builder()
+                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setOngoing(false)
+                .setAutoCancel(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(openAppIntent());
+        if (task.state == DownloadTask.STATE_DONE) {
+            builder.setContentTitle(getString(R.string.dl_notif_done_title))
+                    .setContentText(shorten(task.displayName()));
+            Uri uri = openUriFor(task);
+            if (uri != null) {
+                builder.addAction(new Notification.Action.Builder(
+                        android.R.drawable.ic_menu_view,
+                        getString(R.string.dl_notif_action_open),
+                        openFileIntent(uri, task)).build());
+            }
+            return builder.build();
+        }
+        if (task.state == DownloadTask.STATE_FAILED) {
+            builder.setContentTitle(getString(R.string.dl_notif_failed_title))
+                    .setContentText(TextUtils.isEmpty(task.errorMessage)
+                            ? getString(R.string.download_error_unknown_short)
+                            : task.errorMessage)
+                    .setStyle(new Notification.BigTextStyle().bigText(
+                            TextUtils.isEmpty(task.errorMessage)
+                                    ? getString(R.string.download_error_unknown_short)
+                                    : task.errorMessage));
+            ensureActionIntents(task.id);
+            if (retryIntent != null) {
+                builder.addAction(new Notification.Action.Builder(
+                        android.R.drawable.ic_menu_rotate,
+                        getString(R.string.dl_notif_action_retry),
+                        retryIntent).build());
+            }
+            return builder.build();
+        }
+        return null;
+    }
+
+    /** A content URI the viewer can open, for the Open action. */
+    private Uri openUriFor(DownloadTask task) {
+        if (!TextUtils.isEmpty(task.savedUri)) {
+            return Uri.parse(task.savedUri);
+        }
+        if (TextUtils.isEmpty(task.savedPath)) {
+            return null;
+        }
+        // API < 29 saved a plain path; ask the media provider for the content URI behind it.
+        try {
+            android.database.Cursor cursor = getContentResolver().query(
+                    MediaStore.Files.getContentUri("external"),
+                    new String[]{MediaStore.MediaColumns._ID},
+                    MediaStore.MediaColumns.DATA + "=?",
+                    new String[]{task.savedPath}, null);
+            if (cursor != null) {
+                try {
+                    if (cursor.moveToFirst()) {
+                        long id = cursor.getLong(0);
+                        return ContentUris.withAppendedId(
+                                MediaStore.Files.getContentUri("external"), id);
+                    }
+                } finally {
+                    cursor.close();
+                }
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "could not find a content uri for the finished file", e);
+        }
+        return null;
+    }
+
+    private PendingIntent openFileIntent(Uri uri, DownloadTask task) {
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(uri, TextUtils.isEmpty(task.mime)
+                ? MediaDetector.mimeFor(task.extension) : task.mime);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        PendingIntent pending = PendingIntent.getActivity(this,
+                (task.id == null ? "" : task.id).hashCode(), intent, pendingFlags());
+        return pending;
     }
 
     // ---------------------------------------------------------------- engine callbacks
@@ -403,6 +603,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
 
     private void finishTask(DownloadTask task) {
         engines.remove(task.id);
+        lastFinished = task;
         if (primary != null && primary.id.equals(task.id)) {
             primary = null;
             for (Download running : engines.values()) {
@@ -566,6 +767,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         }
         intentsTaskId = taskId;
         pauseIntent = serviceIntent(ACTION_PAUSE, taskId, 1);
+        retryIntent = serviceIntent(ACTION_RETRY, taskId, 4);
         resumeIntent = serviceIntent(ACTION_RESUME, taskId, 2);
         cancelIntent = serviceIntent(ACTION_CANCEL, taskId, 3);
     }

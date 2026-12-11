@@ -53,6 +53,18 @@ android {
         }
     }
 
+    // AGP's release lint pass calls List.removeLast(), which only exists from
+    // Java 21, while parsing webview_flutter_android's Kotlin doc comments. On
+    // an older JDK that fails the release build with NoSuchMethodError before
+    // R8 runs, so the pass is skipped there. CI builds on Java 21, where the
+    // pass works, so it keeps running there and keeps its findings.
+    if (JavaVersion.current() < JavaVersion.VERSION_21) {
+        lint {
+            checkReleaseBuilds = false
+            abortOnError = false
+        }
+    }
+
     buildTypes {
         release {
             // Signed with the debug key so a personal build installs over the previous one.

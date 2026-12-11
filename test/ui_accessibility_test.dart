@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:snapmedia/l10n/app_localizations.dart';
 import 'package:snapmedia/models/download_task.dart';
 import 'package:snapmedia/screens/home_screen.dart';
 import 'package:snapmedia/widgets/audio_artwork_card.dart';
@@ -206,6 +207,9 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
+          // The card reads its strings from the app's localizations.
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
           theme: AppTheme.darkTheme,
           home: MediaQuery(
             data: MediaQueryData(
@@ -384,6 +388,9 @@ void main() {
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
+          // The card reads its strings from the app's localizations.
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
           theme: AppTheme.darkTheme,
           home: MediaQuery(
             data: const MediaQueryData(

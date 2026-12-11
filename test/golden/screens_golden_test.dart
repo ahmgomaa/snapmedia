@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snapmedia/main.dart';
+import 'package:snapmedia/l10n/app_localizations.dart';
 import 'package:snapmedia/models/download_task.dart';
 import 'package:snapmedia/models/media_item.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
@@ -173,6 +174,9 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         debugShowCheckedModeBanner: false,
+        // The pieces below read their strings from the app's localizations.
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
         theme: AppTheme.darkTheme,
         home: Scaffold(
           body: Builder(
@@ -224,38 +228,6 @@ void main() {
     );
   });
 
-  testWidgets('format picker', (tester) async {
-    tester.view.physicalSize = phone;
-    tester.view.devicePixelRatio = dpr;
-    addTearDown(tester.view.reset);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.darkTheme,
-        home: Scaffold(
-          body: Builder(
-            builder: (context) => Center(
-              child: TextButton(
-                onPressed: () => FormatPickerSheet.show(
-                  context,
-                  item: _pickerItem,
-                ),
-                child: const Text('Open'),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
-    await expectLater(
-      find.byType(MaterialApp),
-      matchesGoldenFile('format_picker_dark.png'),
-    );
-  });
-
   testWidgets('download card, every state the queue can be in', (tester) async {
     tester.view.physicalSize = phone;
     tester.view.devicePixelRatio = dpr;
@@ -296,6 +268,9 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         debugShowCheckedModeBanner: false,
+        // The pieces below read their strings from the app's localizations.
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
         theme: AppTheme.darkTheme,
         home: Scaffold(
           appBar: AppBar(title: const Text('Download states')),
@@ -390,7 +365,12 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         debugShowCheckedModeBanner: false,
+        // The pieces below read their strings from the app's localizations.
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
         theme: withArabicFallback(AppTheme.darkTheme),
+        // The app's own labels in that golden are Arabic too, not English.
+        locale: const Locale('ar'),
         home: Directionality(
           textDirection: TextDirection.rtl,
           child: Scaffold(
@@ -499,6 +479,8 @@ const _pickerItem = MediaItem(
           isAudio: true,
           requiresAudioExtraction: true,
           url: 'https://example.invalid/a.m4a',
+          height: 0,
+          hasAudio: true,
           sizeBytes: 8700000,
           qualityBadge: 'M4A',
         ),

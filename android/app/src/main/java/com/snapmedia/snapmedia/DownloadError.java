@@ -36,6 +36,18 @@ public final class DownloadError {
     private DownloadError() {
     }
 
+    /** True when a detail string is an exception's text rather than something a person can use. */
+    public static boolean looksTechnical(String detail) {
+        if (detail == null) {
+            return true;
+        }
+        String value = detail.toLowerCase(java.util.Locale.US);
+        return value.contains("exception") || value.contains("status code of")
+                || value.contains("java.") || value.contains("javax.")
+                || value.contains("okhttp") || value.contains("dio")
+                || value.contains("socket") || value.contains("null pointer");
+    }
+
     /** True for failures that are worth retrying on their own (the network came back). */
     public static boolean isRetryable(String code) {
         return NETWORK.equals(code) || HTTP.equals(code);
@@ -95,7 +107,9 @@ public final class DownloadError {
         if (DISK.equals(code)) {
             return context.getString(R.string.download_error_disk, extra);
         }
-        return TextUtils.isEmpty(extra)
+        // Never put a raw exception into a message a person reads: an HTTP client's own text
+        // ("status code of 403", "java.io.IOException") belongs in the log, not the UI.
+        return TextUtils.isEmpty(extra) || looksTechnical(extra)
                 ? context.getString(R.string.download_error_unknown_short)
                 : context.getString(R.string.download_error_unknown, extra);
     }
