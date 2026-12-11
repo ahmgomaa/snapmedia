@@ -5,17 +5,14 @@ import '../services/download_manager_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import '../widgets/media_thumbnail.dart';
-import '../widgets/private_vault_view.dart';
 
 class DownloadsScreen extends StatefulWidget {
   const DownloadsScreen({
     super.key,
     required this.onPlayTask,
-    this.initialTabIndex = 0,
   });
 
   final void Function(DownloadTask task, List<DownloadTask> playlist) onPlayTask;
-  final int initialTabIndex;
 
   @override
   State<DownloadsScreen> createState() => _DownloadsScreenState();
@@ -29,11 +26,7 @@ class _DownloadsScreenState extends State<DownloadsScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(
-      length: 3,
-      vsync: this,
-      initialIndex: widget.initialTabIndex.clamp(0, 2),
-    );
+    _tabController = TabController(length: 2, vsync: this);
   }
 
   @override
@@ -46,7 +39,7 @@ class _DownloadsScreenState extends State<DownloadsScreen>
   Widget build(BuildContext context) {
     final manager = context.watch<DownloadManagerService>();
     final activeTasks = manager.activeQueueTasks;
-    final completedTasks = manager.publicCompletedTasks;
+    final completedTasks = manager.completedTasks;
 
     return Scaffold(
       appBar: AppBar(
@@ -61,10 +54,6 @@ class _DownloadsScreenState extends State<DownloadsScreen>
           tabs: [
             Tab(text: 'Downloading (${activeTasks.length})'),
             Tab(text: 'Downloaded (${completedTasks.length})'),
-            const Tab(
-              icon: Icon(Icons.lock_rounded, size: 16),
-              text: 'Private Folder',
-            ),
           ],
         ),
       ),
@@ -73,7 +62,6 @@ class _DownloadsScreenState extends State<DownloadsScreen>
         children: [
           _buildDownloadingTab(context, manager, activeTasks),
           _buildDownloadedTab(context, manager, completedTasks),
-          PrivateVaultView(onPlayTask: widget.onPlayTask),
         ],
       ),
     );
@@ -220,18 +208,12 @@ class _DownloadsScreenState extends State<DownloadsScreen>
                         onSelected: (action) async {
                           if (action == 'play') {
                             widget.onPlayTask(task, filtered);
-                          } else if (action == 'private') {
-                            await manager.moveTaskPrivacy(task.id, true);
                           } else if (action == 'delete') {
                             await manager.cancelAndDeleteTask(task.id);
                           }
                         },
                         itemBuilder: (_) => const [
                           PopupMenuItem(value: 'play', child: Text('Play')),
-                          PopupMenuItem(
-                            value: 'private',
-                            child: Text('Move to Private Folder'),
-                          ),
                           PopupMenuItem(
                             value: 'delete',
                             child: Text('Delete file'),

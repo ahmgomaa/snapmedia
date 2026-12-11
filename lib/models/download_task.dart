@@ -21,7 +21,6 @@ class DownloadTask {
     required this.requiresAudioExtraction,
     required this.url,
     required this.savePath,
-    required this.isPrivate,
     required this.status,
     this.headers = const {},
     this.downloadedBytes = 0,
@@ -41,7 +40,6 @@ class DownloadTask {
   final bool requiresAudioExtraction;
   final String url;
   final String savePath;
-  final bool isPrivate;
   final DownloadStatus status;
   /// Extra request headers the site needs (Referer, User-Agent).
   final Map<String, String> headers;
@@ -71,7 +69,6 @@ class DownloadTask {
     bool? requiresAudioExtraction,
     String? url,
     String? savePath,
-    bool? isPrivate,
     DownloadStatus? status,
     int? downloadedBytes,
     int? totalBytes,
@@ -93,7 +90,6 @@ class DownloadTask {
           requiresAudioExtraction ?? this.requiresAudioExtraction,
       url: url ?? this.url,
       savePath: savePath ?? this.savePath,
-      isPrivate: isPrivate ?? this.isPrivate,
       status: status ?? this.status,
       headers: headers ?? this.headers,
       downloadedBytes: downloadedBytes ?? this.downloadedBytes,
@@ -117,7 +113,6 @@ class DownloadTask {
       'requiresAudioExtraction': requiresAudioExtraction,
       'url': url,
       'savePath': savePath,
-      'isPrivate': isPrivate,
       'status': status.name,
       'headers': headers,
       'downloadedBytes': downloadedBytes,
@@ -145,7 +140,6 @@ class DownloadTask {
       requiresAudioExtraction: json['requiresAudioExtraction'] == true,
       url: json['url']?.toString() ?? '',
       savePath: json['savePath']?.toString() ?? '',
-      isPrivate: json['isPrivate'] == true,
       status: parsedStatus,
       headers: (json['headers'] as Map?)?.map(
             (key, value) => MapEntry('$key', '$value'),

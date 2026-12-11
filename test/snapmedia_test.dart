@@ -1,11 +1,13 @@
+import 'dart:convert';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snapmedia/main.dart';
+import 'package:snapmedia/models/download_task.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
 import 'package:snapmedia/services/open_media_api_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
-import 'package:snapmedia/services/vault_service.dart';
 
 void main() {
   group('OpenMediaApiService parsers', () {
@@ -96,45 +98,76 @@ void main() {
     });
   });
 
-  group('VaultService', () {
-    test('supports PIN setup, lock/unlock, rejection, and recovery reset',
-        () async {
-      SharedPreferences.setMockInitialValues({});
+  group('DownloadManagerService', () {
+    test('restores the saved file list and parks interrupted downloads', () async {
+      SharedPreferences.setMockInitialValues({
+        'snapmedia_download_tasks': jsonEncode([
+          {
+            'id': 'dl_done',
+            'mediaTitle': 'Saved clip',
+            'thumbnailUrl': '',
+            'sourceName': 'Archive.org',
+            'formatLabel': '720p MP4',
+            'container': 'mp4',
+            'isAudio': false,
+            'requiresAudioExtraction': false,
+            'url': 'https://example.invalid/clip.mp4',
+            'savePath': '/tmp/snapmedia/clip.mp4',
+            // Written by an older build, when downloads could be private.
+            'isPrivate': true,
+            'status': 'completed',
+            'headers': {'Referer': 'https://example.invalid/'},
+            'downloadedBytes': 2048,
+            'totalBytes': 2048,
+            'speedBytesPerSec': 0,
+            'errorMessage': null,
+            'createdAt': '2026-12-01T10:00:00.000Z',
+          },
+          {
+            'id': 'dl_running',
+            'mediaTitle': 'Half done',
+            'thumbnailUrl': '',
+            'sourceName': 'Wikimedia',
+            'formatLabel': '720p WebM',
+            'container': 'webm',
+            'isAudio': false,
+            'requiresAudioExtraction': false,
+            'url': 'https://example.invalid/half.webm',
+            'savePath': '/tmp/snapmedia/half.webm',
+            'status': 'downloading',
+            'headers': <String, String>{},
+            'downloadedBytes': 1024,
+            'totalBytes': 4096,
+            'speedBytesPerSec': 512,
+            'errorMessage': null,
+            'createdAt': '2026-12-01T11:00:00.000Z',
+          },
+        ]),
+      });
       final prefs = await SharedPreferences.getInstance();
-      final vault = VaultService();
-      await vault.init(prefs);
 
-      expect(vault.isPinConfigured, isFalse);
-      expect(vault.isUnlocked, isFalse);
+      final settings = SettingsService();
+      await settings.init(prefs);
 
-      final created = await vault.setupPin('4829', recoveryAnswer: 'Cairo');
-      expect(created, isTrue);
-      expect(vault.isPinConfigured, isTrue);
-      expect(vault.isUnlocked, isTrue);
+      final manager = DownloadManagerService(settingsService: settings);
+      await manager.init(prefs);
 
-      vault.lock();
-      expect(vault.isUnlocked, isFalse);
+      expect(manager.completedTasks, hasLength(1));
+      expect(manager.completedTasks.single.mediaTitle, 'Saved clip');
+      expect(manager.completedTasks.single.headers, {
+        'Referer': 'https://example.invalid/',
+      });
 
-      expect(vault.verifyAndUnlock('0000'), isFalse);
-      expect(vault.isUnlocked, isFalse);
-
-      expect(vault.verifyAndUnlock('4829'), isTrue);
-      expect(vault.isUnlocked, isTrue);
-
-      vault.lock();
-      expect(await vault.resetWithRecovery('wrong', '1357'), isFalse);
-      expect(await vault.resetWithRecovery('cairo', '1357'), isTrue);
-      expect(vault.isUnlocked, isTrue);
-
-      vault.lock();
-      expect(vault.verifyAndUnlock('4829'), isFalse);
-      expect(vault.verifyAndUnlock('1357'), isTrue);
+      expect(manager.activeQueueTasks, hasLength(1));
+      expect(manager.activeQueueTasks.single.mediaTitle, 'Half done');
+      expect(manager.activeQueueTasks.single.status, DownloadStatus.paused);
+      expect(manager.activeQueueTasks.single.speedBytesPerSec, 0);
     });
   });
 
   group('SnapMediaApp widget tests', () {
     testWidgets(
-      'renders tabs, curated cards, format picker sheet, PIN vault setup, and theme toggle',
+      'renders tabs, curated cards, format picker sheet, and theme toggle',
       (tester) async {
         tester.view.physicalSize = const Size(412, 915);
         tester.view.devicePixelRatio = 1.0;
@@ -146,19 +179,14 @@ void main() {
         final settings = SettingsService();
         await settings.init(prefs);
 
-        final vault = VaultService();
-        await vault.init(prefs);
-
         final downloads = DownloadManagerService(
           settingsService: settings,
-          vaultService: vault,
         );
         await downloads.init(prefs);
 
         await tester.pumpWidget(
           SnapMediaApp(
             settingsService: settings,
-            vaultService: vault,
             downloadManager: downloads,
           ),
         );
@@ -193,13 +221,13 @@ void main() {
         Navigator.of(tester.element(find.text('Video Resolution'))).pop();
         await tester.pumpAndSettle();
 
-        // Navigate to My Files -> Private Folder tab.
+        // My Files keeps its two tabs, and the private folder is gone.
         await tester.tap(find.text('My Files'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Private Folder'));
-        await tester.pumpAndSettle();
-
-        expect(find.text('Set Private Folder PIN'), findsOneWidget);
+        expect(find.text('Downloading (0)'), findsOneWidget);
+        expect(find.text('Downloaded (0)'), findsOneWidget);
+        expect(find.text('Private Folder'), findsNothing);
+        expect(find.text('No active downloads'), findsOneWidget);
 
         // Navigate to Me tab and toggle Night Mode -> Standard Light Mode.
         await tester.tap(find.text('Me'));
