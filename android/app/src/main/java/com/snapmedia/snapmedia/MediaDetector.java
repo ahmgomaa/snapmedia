@@ -125,6 +125,32 @@ public final class MediaDetector {
         return "";
     }
 
+    /** True for an HLS playlist, which the segment downloader can read. */
+    public static boolean isHlsUrl(String url) {
+        if (TextUtils.isEmpty(url)) {
+            return false;
+        }
+        String path = url.toLowerCase(Locale.US);
+        int cut = path.indexOf('?');
+        if (cut >= 0) {
+            path = path.substring(0, cut);
+        }
+        return path.endsWith(".m3u8");
+    }
+
+    /** True for a DASH manifest, which the segment downloader can read. */
+    public static boolean isDashUrl(String url) {
+        if (TextUtils.isEmpty(url)) {
+            return false;
+        }
+        String path = url.toLowerCase(Locale.US);
+        int cut = path.indexOf('?');
+        if (cut >= 0) {
+            path = path.substring(0, cut);
+        }
+        return path.endsWith(".mpd");
+    }
+
     public static boolean isStreamUrl(String url) {
         String ext = extensionOf(url);
         return "m3u8".equals(ext) || "mpd".equals(ext);

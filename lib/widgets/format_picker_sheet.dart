@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import '../l10n/l10n.dart';
 import '../models/format_choices.dart';
 import '../models/media_item.dart';
 import '../services/download_manager_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import 'media_thumbnail.dart';
+import 'text_isolation.dart';
 
 /// Pick what to download: one row per resolution, one button at the bottom.
 ///
@@ -133,6 +135,7 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final selected = _selected;
 
     return DraggableScrollableSheet(
@@ -156,11 +159,11 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
             const Divider(height: 1),
             Expanded(
               child: _choices.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Padding(
-                        padding: EdgeInsets.all(AppTheme.space24),
+                        padding: const EdgeInsets.all(AppTheme.space24),
                         child: Text(
-                          'No downloadable video, audio or photo file was found for this item.',
+                          l10n.noStreamsFound,
                           textAlign: TextAlign.center,
                         ),
                       ),
@@ -175,7 +178,7 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                       ),
                       children: [
                         if (_choices.video.isNotEmpty) ...[
-                          _sectionLabel(theme, 'Video', Icons.videocam_rounded),
+                          _sectionLabel(theme, l10n.videoSection, Icons.videocam_rounded),
                           const SizedBox(height: AppTheme.space8),
                           for (final choice in _choices.video)
                             Padding(
@@ -199,7 +202,7 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                         if (_choices.audio.isNotEmpty) ...[
                           _sectionLabel(
                             theme,
-                            'Audio only',
+                            l10n.audioOnly,
                             Icons.headphones_rounded,
                           ),
                           const SizedBox(height: AppTheme.space8),
@@ -217,7 +220,7 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                           const SizedBox(height: AppTheme.space8),
                         ],
                         if (_choices.photos.isNotEmpty) ...[
-                          _sectionLabel(theme, 'Photos', Icons.image_rounded),
+                          _sectionLabel(theme, l10n.photos, Icons.image_rounded),
                           const SizedBox(height: AppTheme.space8),
                           for (final option in _choices.photos)
                             Padding(
@@ -250,7 +253,8 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                   child: FilledButton.icon(
                     key: const Key('format_picker_download'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppTheme.primaryRed,
+                      // The deeper red: white on the bright accent is 3.55:1.
+                      backgroundColor: AppTheme.primaryRedDeep,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
@@ -261,8 +265,10 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                     icon: const Icon(Icons.download_rounded),
                     label: Text(
                       selected == null
-                          ? 'Select a format'
-                          : 'Download ${_describe(selected)}',
+                          ? l10n.selectFormat
+                          : l10n.downloadFormatNoSize(
+                              isolateLtr(_describe(selected)),
+                            ),
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
@@ -422,7 +428,7 @@ class _VideoRow extends StatelessWidget {
                   ),
                   if (recommended) ...[
                     const SizedBox(width: AppTheme.space8),
-                    _Badge(text: 'Recommended', color: AppTheme.successGreen),
+                    _Badge(text: context.l10n.recommended, color: AppTheme.successGreen),
                   ],
                   const Spacer(),
                   Text(

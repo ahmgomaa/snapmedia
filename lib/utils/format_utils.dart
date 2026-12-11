@@ -1,8 +1,11 @@
 class FormatUtils {
   FormatUtils._();
 
-  static String formatBytes(int? bytes) {
-    if (bytes == null || bytes < 0) return 'Unknown size';
+  /// [unknown] is the localized label for a size the app does not know yet;
+  /// the units stay in Latin script on purpose, since MB and GB read that way
+  /// in Arabic too.
+  static String formatBytes(int? bytes, {String unknown = 'Unknown size'}) {
+    if (bytes == null || bytes < 0) return unknown;
     if (bytes == 0) return '0 B';
     const kb = 1024.0;
     const mb = kb * 1024.0;
@@ -20,9 +23,12 @@ class FormatUtils {
     return '$bytes B';
   }
 
-  static String formatSpeed(int bytesPerSec) {
+  static String formatSpeed(
+    int bytesPerSec, {
+    String unknown = 'Unknown size',
+  }) {
     if (bytesPerSec <= 0) return '0 KB/s';
-    return '${formatBytes(bytesPerSec)}/s';
+    return '${formatBytes(bytesPerSec, unknown: unknown)}/s';
   }
 
   static String formatDuration(int? totalSeconds) {

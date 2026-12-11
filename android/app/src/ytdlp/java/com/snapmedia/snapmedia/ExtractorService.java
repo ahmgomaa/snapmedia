@@ -244,8 +244,12 @@ public class ExtractorService extends Service {
             }
             manager.deleteNotificationChannel(OLD_CHANNEL_ID);
         }
-        if (manager.getNotificationChannel(CHANNEL_ID) != null) {
-            return;
+        // Same rename as DownloadService: creating the channel again under the same id updates
+        // its name and description and leaves everything else about it alone, including a
+        // user's own choice about importance.
+        NotificationChannel existing = manager.getNotificationChannel(CHANNEL_ID);
+        if (existing != null) {
+            importance = existing.getImportance();
         }
         NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
                 context.getString(R.string.notification_channel), importance);

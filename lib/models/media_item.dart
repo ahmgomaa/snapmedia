@@ -15,6 +15,7 @@ class MediaFormatOption {
     this.audioUrl = '',
     this.audioMime = '',
     this.audioExtension = '',
+    this.audioHeaders = const {},
   });
 
   final String id;
@@ -38,13 +39,17 @@ class MediaFormatOption {
   /// False for a video stream that carries no audio track.
   final bool hasAudio;
 
-  /// The audio stream the extractor attached to this video-only option, with
-  /// what it is. Empty means this option cannot be given sound.
+  /// The audio stream to join onto this video-only option, empty when the
+  /// extractor found none that can be muxed with it.
   final String audioUrl;
   final String audioMime;
   final String audioExtension;
 
   bool get hasAudioPair => audioUrl.isNotEmpty;
+
+  /// Headers the audio request needs. A pair whose video request has headers
+  /// and whose audio request has none is refused by the engine.
+  final Map<String, String> audioHeaders;
 
   MediaFormatOption copyWith({
     String? id,
@@ -62,6 +67,7 @@ class MediaFormatOption {
     String? audioUrl,
     String? audioMime,
     String? audioExtension,
+    Map<String, String>? audioHeaders,
   }) {
     return MediaFormatOption(
       id: id ?? this.id,
@@ -80,6 +86,7 @@ class MediaFormatOption {
       audioMime: audioMime ?? this.audioMime,
       audioExtension: audioExtension ?? this.audioExtension,
       headers: headers ?? this.headers,
+      audioHeaders: audioHeaders ?? this.audioHeaders,
     );
   }
 }

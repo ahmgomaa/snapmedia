@@ -75,7 +75,9 @@ public final class FormatResolver {
 
                 if (items.isEmpty()) {
                     MediaItem direct = MediaDetector.detect(link, link, null, null, "shared");
-                    if (direct != null && !direct.isStream()) {
+                    boolean hls = direct != null
+                            && (MediaDetector.isHlsUrl(link) || MediaDetector.isDashUrl(link));
+                    if (direct != null && (!direct.isStream() || hls)) {
                         items.add(direct);
                         error = "";
                     } else {

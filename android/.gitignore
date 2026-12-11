@@ -7,8 +7,10 @@ gradle-wrapper.jar
 GeneratedPluginRegistrant.java
 .cxx/
 
-# Remember to never publicly share your keystore.
+# Remember to never publicly share a store keystore.
 # See https://flutter.dev/to/reference-keystore
+# The signing key for personal builds comes from repository secrets and is
+# decoded into a temp file at build time; it is never committed.
 key.properties
 **/*.keystore
 **/*.jks

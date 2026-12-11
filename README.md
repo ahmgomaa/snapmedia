@@ -211,13 +211,18 @@ flutter test
 flutter build apk --release --flavor native --target-platform android-arm64
 ```
 
-The APK lands in `build/app/outputs/flutter-apk/`. Release builds are signed with the debug
-keystore so a personal build installs over the previous one; swap in a real keystore before
-publishing anywhere.
+The APK lands in `build/app/outputs/flutter-apk/`. Builds made by the `Build APKs` workflow are
+signed with the project's test key, which lives in repository secrets (`SNAPMEDIA_KEYSTORE_BASE64`,
+`SNAPMEDIA_KEYSTORE_PASSWORD`, `SNAPMEDIA_KEY_ALIAS`, `SNAPMEDIA_KEY_PASSWORD`), decoded into a temp
+file for the build and deleted afterwards. The same key every run means each APK installs over the
+one before it. It is a test key for personal builds and must never sign anything published to a
+store. A local build with those variables unset falls back to the debug key, and such an APK will
+not install over a workflow-signed one.
 
 `.github/workflows/flutter.yml` runs `flutter analyze` and `flutter test` on a pinned Flutter
-3.50.3. `.github/workflows/build.yml` builds both flavours on every push to `main` and attaches
-the two APKs to a release. `test/snapmedia_test.dart` holds ten tests: the Internet Archive and
+3.50.3 on every push to `main`. `.github/workflows/build.yml` builds APKs only on a manual
+dispatch or a `v*` tag: both flavours as two parallel jobs, and a release is created only for the
+tag, with its notes taken from the matching section of `CHANGELOG.md`. `test/snapmedia_test.dart` holds ten tests: the Internet Archive and
 Wikimedia parsers, the link-to-extractor routing, the extractor-to-sheet mapping, the queue's
 restart behaviour, and one widget test over the shell, the format sheet and the theme switch.
 

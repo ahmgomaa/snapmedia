@@ -1,10 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'l10n/app_localizations.dart';
 import 'screens/app_shell.dart';
 import 'screens/browser_screen.dart';
 import 'services/download_manager_service.dart';
 import 'services/direct_url_inspector.dart';
+import 'services/extractor_service.dart';
 import 'services/player_controller_service.dart';
 import 'services/settings_service.dart';
 import 'theme/app_theme.dart';
@@ -56,15 +58,27 @@ class SnapMediaApp extends StatelessWidget {
         Provider<DirectUrlInspector>(
           create: (_) => DirectUrlInspector(),
         ),
+        // My Files reads the engine's own download history through this, so a
+        // file the share sheet saved shows up beside the app's own downloads.
+        Provider<ExtractorService>(
+          create: (_) => ExtractorService(),
+        ),
       ],
       child: Consumer<SettingsService>(
         builder: (context, settings, _) {
           return MaterialApp(
-            title: 'SnapMedia',
+            onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
             darkTheme: AppTheme.darkTheme,
             themeMode: settings.themeMode,
+            // Arabic first in the resolution order would make every unmatched
+            // device language fall back to Arabic, so English stays first and
+            // an Arabic phone still resolves to `ar`.
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            // English only: an Arabic system language resolves to English
+            // rather than to an Arabic layout.
+            supportedLocales: const <Locale>[Locale('en')],
             home: const AppShell(),
           );
         },

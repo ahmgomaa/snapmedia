@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon and splash colours. The tile is AppTheme.primaryRed, the
+     background is AppTheme.darkBackground. -->
+<resources>
+    <color name="ic_launcher_background">#FF3B30</color>
+    <color name="splash_background">#0E1013</color>
+</resources>

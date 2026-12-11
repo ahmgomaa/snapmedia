@@ -133,6 +133,13 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
                                 entry.put("url", format.url);
                                 entry.put("hasAudio", format.hasAudio);
                                 entry.put("headers", format.headers);
+                                // The audio stream this video-only format should be muxed with,
+                                // and the headers its request needs. Empty when the extractor
+                                // could not find one it can be joined with.
+                                entry.put("audioUrl", format.audioUrl);
+                                entry.put("audioMime", format.audioMime);
+                                entry.put("audioExtension", format.audioExtension);
+                                entry.put("audioHeaders", format.audioHeaders);
                                 formats.add(entry);
                             }
                             payload.put("formats", formats);

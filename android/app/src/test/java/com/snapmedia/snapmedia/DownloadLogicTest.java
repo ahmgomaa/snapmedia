@@ -32,6 +32,9 @@ public final class DownloadLogicTest {
         rateLimit();
         headers();
         taskJson();
+        muxPolicy();
+        hlsPlaylist();
+        dashManifest();
         System.out.println("OK: " + checks + " checks passed");
     }
 
@@ -212,6 +215,202 @@ public final class DownloadLogicTest {
         check(!HttpRange.acceptsRanges("none"), "accept-ranges: none");
         equal("bytes=100-", HttpRange.header(100, -1), "open-ended range header");
         equal("bytes=100-199", HttpRange.header(100, 199), "closed range header");
+
+        // Google's DASH media URLs carry their own byte range; a Range header breaks them.
+        check(HttpRange.hasFixedRange(
+                "https://rr3---sn-abc.googlevideo.com/videoplayback?expire=1&range=0-913841&sig=x"),
+                "a fixed range parameter is recognised");
+        check(HttpRange.hasFixedRange("https://host/v?itag=137&range=0-99"), "range in the middle");
+        check(!HttpRange.hasFixedRange("https://host/video.mp4"), "a plain URL has no fixed range");
+        check(!HttpRange.hasFixedRange("https://host/v?itag=137&signature=abc"),
+                "a URL without the parameter is left alone");
+    }
+
+    // ------------------------------------------------------------------ mux policy
+
+    private static void muxPolicy() {
+        equal(MuxPolicy.MP4_MUXER,
+                MuxPolicy.modeFor("video/mp4", "mp4", "audio/mp4", "m4a"),
+                "H.264 in MP4 plus AAC in M4A can be joined");
+        equal(MuxPolicy.MP4_MUXER, MuxPolicy.modeFor("", "mp4", "", "m4a"),
+                "a bare mp4/m4a pair is the normal YouTube case");
+        equal(MuxPolicy.NONE, MuxPolicy.modeFor("video/webm", "webm", "audio/webm", "webm"),
+                "VP9 with Opus cannot be joined by MediaMuxer");
+        equal(MuxPolicy.NONE, MuxPolicy.modeFor("video/mp4", "mp4", "audio/webm", "opus"),
+                "Opus audio is refused even beside H.264 video");
+        equal(MuxPolicy.NONE, MuxPolicy.modeFor("video/webm", "webm", "audio/mp4", "m4a"),
+                "VP9 video is refused even with AAC audio");
+        equal("VP9", MuxPolicy.codecLabel("video/webm", "webm"), "webm video is labelled VP9");
+        equal("Opus", MuxPolicy.codecLabel("audio/webm", "opus"), "opus audio is labelled Opus");
+        equal("H.264", MuxPolicy.codecLabel("video/avc", "mp4"), "avc is labelled H.264");
+
+        DownloadTask task = new DownloadTask();
+        task.id = "dl_1_2";
+        task.fileName = "Clip.mp4";
+        task.partPath = "/tmp/clip.part";
+        task.mime = "video/mp4";
+        task.extension = "mp4";
+        DownloadTask audio = new DownloadTask();
+        audio.id = "dl_1_2_a";
+        audio.url = "https://cdn.example/a.m4a";
+        audio.mime = "audio/mp4";
+        audio.extension = "m4a";
+        audio.temporary = true;
+        audio.partPath = "/tmp/clip.audio.part";
+        task.audio = audio;
+        try {
+            DownloadTask restored = DownloadTask.fromJson(new JSONObject(task.toJson().toString()));
+            check(restored.audio != null, "the paired audio track survives the queue file");
+            equal("https://cdn.example/a.m4a", restored.audio.url, "the audio url survives");
+            check(restored.audio.temporary, "the audio track stays an intermediate file");
+            check(restored.audio.audio == null, "the audio track has no track of its own");
+        } catch (Exception e) {
+            throw new AssertionError("queue round trip with a paired track failed: " + e);
+        }
+    }
+
+    // ------------------------------------------------------------------ HLS playlists
+
+    private static void hlsPlaylist() {
+        String master = "#EXTM3U\n"
+                + "#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080,CODECS=\"avc1.640028,mp4a.40.2\"\n"
+                + "1080/index.m3u8\n"
+                + "#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=640x360,CODECS=\"avc1.4d401e,mp4a.40.2\"\n"
+                + "https://cdn.example/360/index.m3u8\n"
+                + "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",URI=\"audio/en.m3u8\"\n";
+        StreamPlaylist.Playlist parsed = StreamPlaylist.parse(master,
+                "https://cdn.example/master.m3u8");
+        check(parsed.master, "a master playlist is recognised");
+        equal(2, parsed.variants.size(), "both variants are read");
+        equal(1080, parsed.variants.get(0).height, "resolution is read");
+        equal("https://cdn.example/1080/index.m3u8", parsed.variants.get(0).uri,
+                "a relative variant uri resolves against the playlist");
+        equal("https://cdn.example/360/index.m3u8", parsed.variants.get(1).uri,
+                "an absolute variant uri is kept");
+        equal("avc1.640028,mp4a.40.2", parsed.variants.get(0).codecs,
+                "a quoted codec list with a comma is not split");
+        equal("https://cdn.example/audio/en.m3u8", parsed.audioUri, "the audio rendition is read");
+        equal(360, StreamPlaylist.pick(parsed, 360).height, "the wanted height wins");
+        equal(1080, StreamPlaylist.pick(parsed, 900).height, "the nearest height wins");
+        equal(1080, StreamPlaylist.pick(parsed, 0).height, "no preference means the biggest");
+
+        String media = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+                + "#EXT-X-MAP:URI=\"init.mp4\"\n"
+                + "#EXTINF:4.0,\nseg0.m4s\n"
+                + "#EXTINF:3.5,\nseg1.m4s\n"
+                + "#EXT-X-ENDLIST\n";
+        StreamPlaylist.Playlist segments = StreamPlaylist.parse(media,
+                "https://cdn.example/1080/index.m3u8");
+        check(!segments.master, "a media playlist is not a master");
+        equal(2, segments.segments.size(), "segments are read");
+        equal("https://cdn.example/1080/seg0.m4s", segments.segments.get(0).uri,
+                "segment uris resolve");
+        equal("https://cdn.example/1080/init.mp4", segments.initUri, "the init segment is read");
+        check(segments.ended, "ENDLIST marks a finished stream");
+        equal(7.5, segments.totalDuration(), "durations add up");
+
+        StreamPlaylist.Playlist encrypted = StreamPlaylist.parse(
+                "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXTINF:4.0,\nseg0.ts\n#EXT-X-ENDLIST\n",
+                "https://cdn.example/enc.m3u8");
+        check(encrypted.encrypted, "an AES-128 key is noticed");
+        check(!StreamPlaylist.parse("#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:4.0,\nseg0.ts\n#EXT-X-ENDLIST\n",
+                "https://cdn.example/x.m3u8").encrypted, "METHOD=NONE is not encryption");
+        StreamPlaylist.Playlist ranged = StreamPlaylist.parse(
+                "#EXTM3U\n#EXTINF:4.0,\n#EXT-X-BYTERANGE:1000@0\nmain.ts\n"
+                        + "#EXTINF:4.0,\n#EXT-X-BYTERANGE:500\nmain.ts\n#EXT-X-ENDLIST\n",
+                "https://cdn.example/r.m3u8");
+        check(ranged.byteRanges, "byte-range segments are noticed");
+        equal(2, ranged.segments.size(), "both ranged segments are read");
+        equal(0L, ranged.segments.get(0).offset, "the first range starts where it says");
+        equal(1000L, ranged.segments.get(0).length, "the first range has its length");
+        equal(1000L, ranged.segments.get(1).offset, "a range without an offset continues the object");
+        equal(500L, ranged.segments.get(1).length, "the second range has its length");
+        equal("bytes=1000-1499", StreamPlaylist.rangeOf(ranged.segments.get(1).encode()),
+                "the encoded segment carries its Range header");
+        equal("https://cdn.example/main.ts", StreamPlaylist.urlOf(ranged.segments.get(1).encode()),
+                "the URL survives the encoding");
+        equal(null, StreamPlaylist.rangeOf("https://cdn.example/plain.ts"),
+                "a plain segment needs no Range");
+
+        StreamPlaylist.Playlist live = StreamPlaylist.parse(
+                "#EXTM3U\n#EXTINF:4.0,\nseg0.ts\n", "https://cdn.example/live.m3u8");
+        check(!live.ended, "a playlist without ENDLIST is live");
+        equal(1, live.segments.size(), "a live playlist still parses");
+    }
+
+    // ------------------------------------------------------------------ DASH manifests
+
+    private static void dashManifest() {
+        equal(3723.5, DashManifest.parseDuration("PT1H2M3.5S"), "ISO 8601 duration");
+        equal(0.0, DashManifest.parseDuration(null), "missing duration is zero");
+        equal("seg-007.m4s", DashManifest.expand("seg-$Number%03d$.m4s", "v1", 900000, 7, 0),
+                "padded $Number$ expansion");
+        equal("seg-7.m4s", DashManifest.expand("seg-$Number$.m4s", "v1", 900000, 7, 0),
+                "plain $Number$ expansion");
+        equal("v1/t7.m4s", DashManifest.expand("$RepresentationID$/t$Time$.m4s", "v1", 1, 1, 7),
+                "time and representation placeholders");
+
+        String template = "<?xml version=\"1.0\"?>\n"
+                + "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" "
+                + "mediaPresentationDuration=\"PT0H0M20S\">\n"
+                + " <Period>\n"
+                + "  <AdaptationSet mimeType=\"video/mp4\" contentType=\"video\">\n"
+                + "   <SegmentTemplate media=\"$RepresentationID$/seg-$Number$.m4s\" "
+                + "initialization=\"$RepresentationID$/init.mp4\" timescale=\"1\" duration=\"10\" "
+                + "startNumber=\"1\"/>\n"
+                + "   <Representation id=\"v720\" bandwidth=\"2000000\" width=\"1280\" height=\"720\" "
+                + "codecs=\"avc1.4d401f\"/>\n"
+                + "   <Representation id=\"v1080\" bandwidth=\"5000000\" width=\"1920\" height=\"1080\" "
+                + "codecs=\"avc1.640028\"/>\n"
+                + "  </AdaptationSet>\n"
+                + " </Period>\n"
+                + "</MPD>\n";
+        DashManifest.Plan plan = DashManifest.parse(template, "https://cdn.example/manifest.mpd");
+        check(!plan.dynamic, "a static manifest is not live");
+        check(!plan.encrypted, "no ContentProtection means no DRM");
+        equal(2, plan.videoTracks.size(), "both representations are read");
+        DashManifest.Track chosen = plan.pickVideo(720);
+        equal("v720", chosen.id, "the wanted height wins");
+        equal("https://cdn.example/v720/init.mp4", chosen.initUrl, "init segment resolves");
+        equal(2, chosen.segmentUrls.size(), "20s of 10s segments is two segments");
+        equal("https://cdn.example/v720/seg-1.m4s", chosen.segmentUrls.get(0), "first segment");
+        equal("https://cdn.example/v720/seg-2.m4s", chosen.segmentUrls.get(1), "second segment");
+
+        String timeline = "<MPD type=\"static\"><Period><AdaptationSet mimeType=\"video/mp4\">"
+                + "<SegmentTemplate media=\"seg-$Number$.m4s\" timescale=\"1000\">"
+                + "<SegmentTimeline><S t=\"0\" d=\"2000\" r=\"1\"/><S d=\"1000\"/></SegmentTimeline>"
+                + "</SegmentTemplate><Representation id=\"v1\" bandwidth=\"1\"/>"
+                + "</AdaptationSet></Period></MPD>";
+        DashManifest.Track timed = DashManifest.parse(timeline, "https://cdn.example/m.mpd")
+                .videoTracks.get(0);
+        equal(3, timed.segmentUrls.size(), "timeline with a repeat gives three segments");
+        equal("https://cdn.example/seg-1.m4s", timed.segmentUrls.get(0), "timeline numbering");
+
+        String list = "<MPD type=\"static\"><Period><AdaptationSet mimeType=\"video/mp4\">"
+                + "<SegmentList><Initialization sourceURL=\"init.mp4\"/>"
+                + "<SegmentURL media=\"a.m4s\"/><SegmentURL media=\"b.m4s\"/></SegmentList>"
+                + "<Representation id=\"v1\" bandwidth=\"1\"/></AdaptationSet></Period></MPD>";
+        DashManifest.Track listed = DashManifest.parse(list, "https://cdn.example/m.mpd")
+                .videoTracks.get(0);
+        equal(2, listed.segmentUrls.size(), "SegmentList gives its segments");
+        equal("https://cdn.example/init.mp4", listed.initUrl, "SegmentList init");
+
+        String live = "<MPD type=\"dynamic\"><Period><AdaptationSet mimeType=\"video/mp4\">"
+                + "<Representation id=\"v1\"/></AdaptationSet></Period></MPD>";
+        check(DashManifest.parse(live, "https://cdn.example/m.mpd").dynamic, "dynamic is live");
+
+        String drm = "<MPD type=\"static\"><Period><AdaptationSet mimeType=\"video/mp4\">"
+                + "<ContentProtection schemeIdUri=\"urn:uuid:edef8ba9\"/>"
+                + "<Representation id=\"v1\"/></AdaptationSet></Period></MPD>";
+        check(DashManifest.parse(drm, "https://cdn.example/m.mpd").encrypted, "DRM is noticed");
+
+        String split = "<MPD type=\"static\"><Period>"
+                + "<AdaptationSet mimeType=\"video/mp4\"><Representation id=\"v1\" bandwidth=\"1\"/>"
+                + "</AdaptationSet>"
+                + "<AdaptationSet mimeType=\"audio/mp4\"><Representation id=\"a1\" bandwidth=\"1\"/>"
+                + "</AdaptationSet></Period></MPD>";
+        check(DashManifest.parse(split, "https://cdn.example/m.mpd").hasSeparateAudio(),
+                "a separate audio AdaptationSet is noticed");
     }
 
     // ------------------------------------------------------------------ queue model
