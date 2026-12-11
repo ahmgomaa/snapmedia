@@ -1,5 +1,7 @@
 package com.snapmedia.snapmedia.extractor;
 
+import com.snapmedia.snapmedia.extractor.youtube.YouTubePoTokens;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -12,52 +14,72 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * YouTube through InnerTube: /youtubei/v1/player per client, a client ladder with the log line
- * naming the client that answered, the streaming data parsed into real formats, and the signature
- * and "n" parameters deciphered by running the player JavaScript in Rhino.
+ * YouTube through InnerTube.
  *
- * A PoToken (minted by PoTokenWebView, a hidden WebView) is used when one is available; without it
- * YouTube increasingly answers "The page needs to be reloaded" instead of formats.
+ * The player endpoint is asked once per client, in a ladder. The Android, iOS and Android-VR
+ * clients answer without any proof-of-origin token and hand back media URLs that already carry
+ * the signature, which is what the app uses. If all three refuse, a token is minted by the hidden
+ * WebView ({@code extractor.youtube.PoTokenWebView}) and the web clients are tried with it.
+ *
+ * Each attempt is recorded and the log line names the client that answered, because which client
+ * works is the only thing that changes about this endpoint over time.
  */
 public class YouTubeExtractor implements SiteExtractor {
 
     private static final Pattern ID_PARAM = Pattern.compile("[?&]v=([A-Za-z0-9_-]{11})");
     private static final Pattern ID_SHORTS = Pattern.compile("/(?:shorts|embed|live|v)/([A-Za-z0-9_-]{11})");
     private static final Pattern ID_BARE = Pattern.compile("youtu\\.be/([A-Za-z0-9_-]{11})");
+    private static final Pattern N_PARAM = Pattern.compile("[?&]n=([^&]+)");
 
-    private static final String KEY_WEB = YouTubeClientKeys.WEB;
-    private static final String KEY_ANDROID = YouTubeClientKeys.ANDROID;
     private static final String PLAYER = "https://www.youtube.com/youtubei/v1/player";
 
-    /** One InnerTube client. Order matters: cheapest and most permissive first. */
+    /** One InnerTube client: what it calls itself, and the headers it is expected to send. */
     private static final class Client {
         final String name;
         final String version;
         final String key;
+        final String headerId;
         final String userAgent;
+        final boolean web;
 
-        Client(String name, String version, String key, String userAgent) {
+        Client(String name, String version, String key, String headerId, String userAgent, boolean web) {
             this.name = name;
             this.version = version;
             this.key = key;
+            this.headerId = headerId;
             this.userAgent = userAgent;
+            this.web = web;
         }
 
-        JSONObject context() throws Exception {
+        JSONObject context(String visitorData) throws Exception {
             JSONObject client = new JSONObject();
             client.put("clientName", name);
             client.put("clientVersion", version);
             client.put("hl", "en");
             client.put("gl", "US");
-            if ("ANDROID".equals(name)) {
-                client.put("androidSdkVersion", 30);
-                client.put("osName", "Android");
-                client.put("osVersion", "11");
+            if (visitorData != null && visitorData.length() > 0) {
+                client.put("visitorData", visitorData);
             }
-            if ("IOS".equals(name)) {
-                client.put("deviceModel", "iPhone14,3");
-                client.put("osName", "iPhone");
-                client.put("osVersion", "15.6.0.19G71");
+            switch (name) {
+                case "ANDROID":
+                    client.put("androidSdkVersion", 34);
+                    client.put("osName", "Android");
+                    client.put("osVersion", "14");
+                    break;
+                case "IOS":
+                    client.put("deviceModel", "iPhone16,2");
+                    client.put("osName", "iPhone");
+                    client.put("osVersion", "18.3.1.22D72");
+                    break;
+                case "ANDROID_VR":
+                    client.put("androidSdkVersion", 32);
+                    client.put("osName", "Android");
+                    client.put("osVersion", "12");
+                    client.put("deviceMake", "Oculus");
+                    client.put("deviceModel", "Quest 3");
+                    break;
+                default:
+                    break;
             }
             if (userAgent != null) {
                 client.put("userAgent", userAgent);
@@ -66,16 +88,39 @@ public class YouTubeExtractor implements SiteExtractor {
             context.put("client", client);
             return context;
         }
+
+        Map<String, String> headers(String visitorData) {
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Content-Type", "application/json");
+            headers.put("X-Youtube-Client-Name", headerId);
+            headers.put("X-Youtube-Client-Version", version);
+            headers.put("Origin", "https://www.youtube.com");
+            headers.put("User-Agent", userAgent == null ? Http.DESKTOP_UA : userAgent);
+            if (visitorData != null && visitorData.length() > 0) {
+                headers.put("X-Goog-Visitor-Id", visitorData);
+            }
+            return headers;
+        }
     }
 
-    private static final Client[] CLIENTS = new Client[]{
-            new Client("ANDROID", "19.09.37", KEY_ANDROID,
-                    "com.google.android.youtube/19.09.37 (Linux; U; Android 11) gzip"),
-            new Client("IOS", "19.09.3", KEY_ANDROID,
-                    "com.google.ios.youtube/19.09.3 (iPhone14,3; U; CPU iOS 15_6 like Mac OS X)"),
-            new Client("TVHTML5_SIMPLY_EMBEDDED_PLAYER", "2.0", KEY_WEB, null),
-            new Client("WEB", "2.20240726.00.00", KEY_WEB, null),
-            new Client("MWEB", "2.20240726.00.00", KEY_WEB, null),
+    private static final String ANDROID_UA =
+            "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip";
+    private static final String IOS_UA =
+            "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_1 like Mac OS X)";
+    private static final String VR_UA =
+            "com.google.android.apps.youtube.vr.oculus/1.62.27 (Linux; U; Android 12; en_US; Quest 3 Build/SQ3A.220605.009.A1) gzip";
+
+    /** Clients that answer without a token. Verified against the live endpoint, see the PR body. */
+    private static final Client[] TOKENLESS = new Client[]{
+            new Client("ANDROID", "20.10.38", YouTubeClientKeys.ANDROID, "3", ANDROID_UA, false),
+            new Client("IOS", "20.10.4", YouTubeClientKeys.ANDROID, "5", IOS_UA, false),
+            new Client("ANDROID_VR", "1.62.27", YouTubeClientKeys.ANDROID, "28", VR_UA, false),
+    };
+
+    /** Clients that only answer with a proof-of-origin token. */
+    private static final Client[] WITH_TOKEN = new Client[]{
+            new Client("WEB", "2.20261209.09.00", YouTubeClientKeys.WEB, "1", null, true),
+            new Client("MWEB", "2.20261209.09.00", YouTubeClientKeys.WEB, "2", null, true),
     };
 
     @Override
@@ -88,7 +133,7 @@ public class YouTubeExtractor implements SiteExtractor {
         if (url == null) {
             return false;
         }
-        String lower = url.toLowerCase();
+        String lower = url.toLowerCase(Locale.US);
         return lower.contains("youtube.com") || lower.contains("youtu.be");
     }
 
@@ -99,65 +144,78 @@ public class YouTubeExtractor implements SiteExtractor {
             throw new IllegalStateException("no video id in that link");
         }
         List<String> attempts = new ArrayList<>();
-        String lastError = "";
-        for (Client client : CLIENTS) {
+        String lastReason = "";
+
+        for (Client client : TOKENLESS) {
             try {
                 VideoResult result = viaClient(client, id);
                 if (result != null && !result.isEmpty()) {
-                    attempts.add(client.name + " ok");
-                    result.logLine = "youtube: " + result.formats.size() + " formats via client "
-                            + client.name + " [" + join(attempts) + "]";
+                    result.logLine = logLine(result.formats.size(), client, false, attempts);
                     return result;
                 }
                 attempts.add(client.name + " no formats");
             } catch (Exception e) {
-                lastError = e.getMessage() == null ? e.toString() : e.getMessage();
-                attempts.add(client.name + " " + shorten(lastError));
+                lastReason = message(e);
+                attempts.add(client.name + " " + shorten(lastReason));
             }
         }
-        String message = lastError.toLowerCase(Locale.US);
-        if (message.contains("sign in") || message.contains("age")) {
-            throw new IllegalStateException("that video needs a sign-in");
+
+        // Every tokenless client refused. Mint a token and try the web clients with it.
+        String visitor = PoTokenStore.visitorData();
+        boolean minted = YouTubePoTokens.ensure(id, visitor);
+        String videoToken = PoTokenStore.videoToken(id);
+        if (minted && videoToken.length() > 0) {
+            for (Client client : WITH_TOKEN) {
+                try {
+                    VideoResult result = viaClient(client, id);
+                    if (result != null && !result.isEmpty()) {
+                        result.logLine = logLine(result.formats.size(), client, true, attempts);
+                        return result;
+                    }
+                    attempts.add(client.name + " no formats");
+                } catch (Exception e) {
+                    lastReason = message(e);
+                    attempts.add(client.name + " " + shorten(lastReason));
+                }
+            }
+        } else {
+            attempts.add(YouTubePoTokens.cooling() ? "token cooling" : "no token");
         }
-        if (message.contains("reload") || message.contains("not a bot") || message.contains("unplayable")) {
-            throw new IllegalStateException("youtube refused this client without a token [" + join(attempts) + "]");
-        }
-        throw new IllegalStateException("youtube could not read that video [" + join(attempts) + "]");
+
+        throw new IllegalStateException(failure(lastReason, attempts));
     }
 
     private VideoResult viaClient(Client client, String id) throws Exception {
+        String visitor = PoTokenStore.visitorData();
         JSONObject body = new JSONObject();
-        body.put("context", client.context());
+        body.put("context", client.context(visitor));
         body.put("videoId", id);
         body.put("contentCheckOk", true);
         body.put("racyCheckOk", true);
-        String token = PoTokenStore.token();
+        String token = PoTokenStore.videoToken(id);
         if (token.length() > 0) {
             JSONObject dimensions = new JSONObject();
             dimensions.put("poToken", token);
             body.put("serviceIntegrityDimensions", dimensions);
         }
-        Map<String, String> headers = new HashMap<>();
-        headers.put("Content-Type", "application/json");
-        headers.put("X-Youtube-Client-Name", clientName(client.name));
-        headers.put("X-Youtube-Client-Version", client.version);
-        headers.put("Origin", "https://www.youtube.com");
-        if (client.userAgent != null) {
-            headers.put("User-Agent", client.userAgent);
-        }
-        String visitor = PoTokenStore.visitorData();
-        if (visitor.length() > 0) {
-            headers.put("X-Goog-Visitor-Id", visitor);
-        }
 
         String response = Http.post(PLAYER + "?key=" + client.key + "&prettyPrint=false",
-                body.toString(), headers);
+                body.toString(), client.headers(visitor));
         JSONObject json = new JSONObject(response);
+
+        JSONObject responseContext = json.optJSONObject("responseContext");
+        if (responseContext != null) {
+            String visitorData = responseContext.optString("visitorData", "");
+            if (visitorData.length() > 0) {
+                PoTokenStore.setVisitorData(visitorData);
+            }
+        }
+
         JSONObject status = json.optJSONObject("playabilityStatus");
         String state = status == null ? "" : status.optString("status", "");
         if (!"OK".equals(state)) {
             String reason = status == null ? "no playability status" : status.optString("reason", state);
-            throw new IllegalStateException(reason);
+            throw new IllegalStateException(reason.length() == 0 ? state : reason);
         }
 
         VideoResult result = new VideoResult();
@@ -178,27 +236,43 @@ public class YouTubeExtractor implements SiteExtractor {
         if (streaming == null) {
             return result;
         }
+        YouTubeJs js = null;
+        if (hasCipher(streaming) || hasN(streaming)) {
+            js = playerScript(json);
+        }
+        collect(result, streaming.optJSONArray("formats"), js, client);
+        collect(result, streaming.optJSONArray("adaptiveFormats"), js, client);
+        return result;
+    }
+
+    /** The player script that carries the sig and n transforms, or null when there is no URL. */
+    private YouTubeJs playerScript(JSONObject json) {
         String playerUrl = "";
         JSONObject assets = json.optJSONObject("assets");
         if (assets != null) {
             playerUrl = assets.optString("js", "");
         }
-        YouTubeJs js = null;
-        if (playerUrl.length() > 0 && hasCipher(streaming)) {
-            try {
-                Map<String, String> jsHeaders = new HashMap<>();
-                jsHeaders.put("User-Agent", Http.DESKTOP_UA);
-                js = new YouTubeJs(Http.get(playerUrl, jsHeaders));
-            } catch (Throwable ignored) {
-                js = null;
-            }
+        if (playerUrl.length() == 0) {
+            return null;
         }
-        collect(result, streaming.optJSONArray("formats"), js);
-        collect(result, streaming.optJSONArray("adaptiveFormats"), js);
-        return result;
+        try {
+            Map<String, String> headers = new HashMap<>();
+            headers.put("User-Agent", Http.DESKTOP_UA);
+            return new YouTubeJs(Http.get(playerUrl, headers));
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     private static boolean hasCipher(JSONObject streaming) {
+        return any(streaming, "signatureCipher");
+    }
+
+    private static boolean hasN(JSONObject streaming) {
+        return any(streaming, "n");
+    }
+
+    private static boolean any(JSONObject streaming, String what) {
         JSONArray[] arrays = new JSONArray[]{streaming.optJSONArray("formats"),
                 streaming.optJSONArray("adaptiveFormats")};
         for (JSONArray array : arrays) {
@@ -207,7 +281,13 @@ public class YouTubeExtractor implements SiteExtractor {
             }
             for (int i = 0; i < array.length(); i++) {
                 JSONObject entry = array.optJSONObject(i);
-                if (entry != null && entry.has("signatureCipher")) {
+                if (entry == null) {
+                    continue;
+                }
+                if ("signatureCipher".equals(what) && entry.has("signatureCipher")) {
+                    return true;
+                }
+                if ("n".equals(what) && N_PARAM.matcher(entry.optString("url", "")).find()) {
                     return true;
                 }
             }
@@ -215,7 +295,7 @@ public class YouTubeExtractor implements SiteExtractor {
         return false;
     }
 
-    private void collect(VideoResult result, JSONArray formats, YouTubeJs js) {
+    private void collect(VideoResult result, JSONArray formats, YouTubeJs js, Client client) {
         if (formats == null) {
             return;
         }
@@ -238,6 +318,9 @@ public class YouTubeExtractor implements SiteExtractor {
             if (js != null) {
                 link = refreshN(link, js);
             }
+            if (client.web) {
+                link = withVisitorToken(link);
+            }
             boolean audio = mime.startsWith("audio/");
             String container = mime.contains("mp4") ? "mp4" : (mime.contains("webm") ? "webm" : "bin");
             int height = entry.optInt("height", 0);
@@ -250,10 +333,20 @@ public class YouTubeExtractor implements SiteExtractor {
             }
             SiteFormat format = new SiteFormat(link, container, mime,
                     audio ? SiteFormat.AUDIO : SiteFormat.VIDEO, width, height, size, bitrate, quality);
-            format.withHeader("User-Agent", Http.DESKTOP_UA)
+            format.withHeader("User-Agent",
+                            client.userAgent == null ? Http.DESKTOP_UA : client.userAgent)
                     .withHeader("Referer", "https://www.youtube.com/");
             result.formats.add(format);
         }
+    }
+
+    /** The web clients want the visitor-bound token on the media URL itself. */
+    private static String withVisitorToken(String link) {
+        String token = PoTokenStore.visitorToken();
+        if (token.length() == 0 || link.contains("pot=")) {
+            return link;
+        }
+        return link + "&pot=" + token;
     }
 
     private static String decipherUrl(JSONObject entry, YouTubeJs js) {
@@ -274,7 +367,7 @@ public class YouTubeExtractor implements SiteExtractor {
 
     private static String refreshN(String link, YouTubeJs js) {
         try {
-            Matcher matcher = Pattern.compile("[?&]n=([^&]+)").matcher(link);
+            Matcher matcher = N_PARAM.matcher(link);
             if (!matcher.find()) {
                 return link;
             }
@@ -287,6 +380,26 @@ public class YouTubeExtractor implements SiteExtractor {
         } catch (Exception e) {
             return link;
         }
+    }
+
+    private static String logLine(int count, Client client, boolean token, List<String> attempts) {
+        return "youtube: " + count + " formats via client " + client.name + " " + client.version
+                + " (token: " + (token ? "yes" : "no") + ")" + (attempts.isEmpty() ? "" : " [" + join(attempts) + "]");
+    }
+
+    private static String failure(String lastReason, List<String> attempts) {
+        String message = lastReason == null ? "" : lastReason.toLowerCase(Locale.US);
+        String ladder = " [" + join(attempts) + "]";
+        if (message.contains("sign in") || message.contains("not a bot")) {
+            return "youtube wants a sign-in for this video, which this app does not do" + ladder;
+        }
+        if (message.contains("reload") || message.contains("unplayable")) {
+            return "youtube refused every client for this video" + ladder;
+        }
+        if (message.contains("private") || message.contains("unavailable")) {
+            return "that video is private or unavailable" + ladder;
+        }
+        return "youtube could not read that video" + ladder;
     }
 
     static String videoId(String url) {
@@ -305,21 +418,8 @@ public class YouTubeExtractor implements SiteExtractor {
         return "";
     }
 
-    private static String clientName(String name) {
-        switch (name) {
-            case "ANDROID":
-                return "3";
-            case "IOS":
-                return "5";
-            case "WEB":
-                return "1";
-            case "MWEB":
-                return "2";
-            case "TVHTML5_SIMPLY_EMBEDDED_PLAYER":
-                return "85";
-            default:
-                return "1";
-        }
+    private static String message(Exception e) {
+        return e.getMessage() == null ? e.toString() : e.getMessage();
     }
 
     private static String join(List<String> parts) {
@@ -337,6 +437,6 @@ public class YouTubeExtractor implements SiteExtractor {
         if (value == null) {
             return "";
         }
-        return value.length() > 40 ? value.substring(0, 40) : value;
+        return value.length() > 48 ? value.substring(0, 48) : value;
     }
 }
