@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Strings for the native download engine (queue, foreground service, readable failures). -->
+<resources>
+    <!-- Readable failure messages. %1$s is filled with sizes, status codes or the reason. -->
+    <string name="download_error_space">Not enough space. This download needs %1$s and only %2$s is free.</string>
+    <string name="download_error_space_short">Not enough space on the device for this download.</string>
+    <string name="download_error_permission">SnapMedia cannot save into Downloads. Allow storage access for SnapMedia in Android settings, then retry.</string>
+    <string name="download_error_network">No connection to the server. Check your internet and retry; the download will continue where it stopped.</string>
+    <string name="download_error_http">The server refused the download (%1$s).</string>
+    <string name="download_error_source">That link has expired or the file is gone. Open the page again and pick the format once more.</string>
+    <string name="download_error_forbidden">The server wants a sign-in or a fresh link for this file. Open the page again and retry.</string>
+    <string name="download_error_publish">Downloaded, but moving it into Downloads failed: %1$s</string>
+    <string name="download_error_publish_short">Downloaded, but it could not be moved into Downloads.</string>
+    <string name="download_error_publish_no_entry">Android would not create the file in Downloads.</string>
+    <string name="download_error_publish_no_folder">Could not create the SnapMedia folder in Downloads.</string>
+    <string name="download_error_disk">Writing the file failed: %1$s</string>
+    <string name="download_error_unknown">The download failed: %1$s</string>
+    <string name="download_error_unknown_short">The download failed.</string>
+    <string name="download_error_cut_short">The server closed the connection early.</string>
+    <string name="download_error_stopped">The download stopped before it finished.</string>
+    <string name="download_error_bad_url">That link is not a valid address.</string>
+    <string name="download_error_no_folder">Could not create a folder for the download.</string>
+
+    <!-- States shown in the notification and the downloads list. -->
+    <string name="download_state_queued">Queued</string>
+    <string name="download_state_paused">Paused</string>
+    <string name="download_state_saving">Saving to Downloads</string>
+    <string name="download_state_done">Finished</string>
+    <string name="download_state_failed">Failed</string>
+    <string name="download_state_canceled">Canceled</string>
+    <string name="download_state_waiting_network">Waiting for a connection</string>
+    <string name="download_state_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="download_error_waiting_wifi">Waiting for Wi-Fi. Turn off Wi-Fi only in Settings, or connect to Wi-Fi, and the download continues where it stopped.</string>
+
+    <!-- Notification. -->
+    <string name="dl_notif_channel">Downloads</string>
+    <string name="dl_notif_channel_desc">Progress and controls for downloads running in the background.</string>
+    <string name="dl_notif_title_one">Downloading %1$s</string>
+    <string name="dl_notif_title_many">Downloading %1$d files</string>
+    <string name="dl_notif_progress">%1$s of %2$s</string>
+    <string name="dl_notif_progress_unknown">%1$s downloaded</string>
+    <string name="dl_notif_speed">%1$s/s</string>
+    <string name="dl_notif_eta">%1$s left</string>
+    <string name="dl_notif_queued_count">%1$d more queued</string>
+    <string name="dl_notif_action_pause">Pause</string>
+    <string name="dl_notif_action_resume">Resume</string>
+    <string name="dl_notif_action_cancel">Cancel</string>
+    <string name="dl_notif_action_retry">Retry</string>
+    <string name="dl_notif_paused">Paused</string>
+    <string name="dl_notif_failed">Download failed</string>
+    <string name="dl_notif_done">Saved in Download/SnapMedia</string>
+
+    <!-- Enqueue failures and one-off toasts. -->
+    <string name="download_enqueue_failed">Could not start the download: %1$s</string>
+    <string name="download_no_space_toast">Not enough free space for this download.</string>
+</resources>

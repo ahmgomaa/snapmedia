@@ -1,15 +1,20 @@
 package com.snapmedia.snapmedia;
 
-import android.app.DownloadManager;
 import android.content.Context;
-import android.net.Uri;
-import android.os.Environment;
 import android.text.TextUtils;
 import android.widget.Toast;
 
-import java.util.Locale;
-
-/** Starts downloads with the system DownloadManager so they survive leaving the app. */
+/**
+ * Starts a download from the picker and the share sheet.
+ *
+ * A direct file URL goes to {@link Downloads}: a resumable queue behind a foreground service, not
+ * the system DownloadManager this class used to hand files to. That manager could not pause, could
+ * not resume after a restart, could not split a file across connections, and reported a name clash
+ * as a silent failure in its own notification.
+ *
+ * An extractor item is a page plus a yt-dlp selector, not a file URL, so it still belongs to
+ * {@link ExtractorService}.
+ */
 public final class Downloader {
 
     public static final String FOLDER = "SnapMedia";
@@ -17,96 +22,63 @@ public final class Downloader {
     private Downloader() {
     }
 
-    public static long enqueue(Context context, MediaItem item) {
+    /**
+     * Queues a download and starts the service. Returns the task id, or "" when nothing was
+     * queued; a toast in that case says why.
+     */
+    public static String enqueue(Context context, MediaItem item) {
         if (item == null || TextUtils.isEmpty(item.url)) {
-            return -1L;
+            Toast.makeText(context, R.string.download_failed, Toast.LENGTH_LONG).show();
+            return "";
         }
         if (item.extractor) {
-            // An extractor item is a page plus a yt-dlp selector, not a file url: handing it to
-            // DownloadManager would save the HTML page as "<title>.mp4". Only the ytdlp flavor
-            // can run it; the native flavor never builds such items.
+            // Handing a page URL to the file engine would save the HTML page as "<title>.mp4".
             if (YtDlpEngine.isAvailable()) {
                 ExtractorService.start(context, item);
-                return -1L;
+                return "";
             }
             Toast.makeText(context, R.string.error_generic, Toast.LENGTH_LONG).show();
-            return -1L;
+            return "";
         }
-        String lower = item.url.toLowerCase(Locale.US);
-        if (lower.startsWith("blob:") || lower.startsWith("data:")) {
-            Toast.makeText(context, R.string.blob_not_supported, Toast.LENGTH_LONG).show();
-            return -1L;
+        Downloads.Result result = Downloads.enqueue(context, item);
+        if (!result.accepted()) {
+            String message = TextUtils.isEmpty(result.error)
+                    ? context.getString(R.string.download_failed)
+                    : result.error;
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show();
+            return "";
         }
-        if (item.isStream()) {
-            Toast.makeText(context, R.string.stream_not_supported, Toast.LENGTH_LONG).show();
-            return -1L;
-        }
-        String fileName = safeFileName(item);
-        String mime = item.mime;
-        if (TextUtils.isEmpty(mime)) {
-            mime = MediaDetector.mimeFor(item.extension);
-        }
-        try {
-            DownloadManager.Request request = new DownloadManager.Request(Uri.parse(item.url));
-            request.setTitle(TextUtils.isEmpty(item.title) ? fileName : item.title);
-            request.setDescription(context.getString(R.string.app_name));
-            if (!TextUtils.isEmpty(mime)) {
-                request.setMimeType(mime);
-            }
-            request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
-            request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, FOLDER + "/" + fileName);
-            request.setAllowedOverMetered(true);
-            request.setAllowedOverRoaming(true);
-            for (java.util.Map.Entry<String, String> header : item.headers.entrySet()) {
-                request.addRequestHeader(header.getKey(), header.getValue());
-            }
-            if (!TextUtils.isEmpty(item.pageUrl) && !item.headers.containsKey("Referer")) {
-                request.addRequestHeader("Referer", item.pageUrl);
-            }
-            String agent = System.getProperty("http.agent");
-            if (!TextUtils.isEmpty(agent)) {
-                request.addRequestHeader("User-Agent", agent);
-            }
-            DownloadManager manager = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
-            if (manager == null) {
-                return -1L;
-            }
-            long id = manager.enqueue(request);
-            ExtractorHistory.add(context, "dm_" + id, item.title, item.pageUrl, item.url,
-                    mime, "downloading");
-            Toast.makeText(context, R.string.download_started, Toast.LENGTH_SHORT).show();
-            return id;
-        } catch (Exception e) {
-            Toast.makeText(context, R.string.download_failed, Toast.LENGTH_LONG).show();
-            return -1L;
-        }
+        Toast.makeText(context, R.string.download_started, Toast.LENGTH_SHORT).show();
+        return result.id;
     }
 
+    /** The name a download will get, before duplicate handling. */
     public static String safeFileName(MediaItem item) {
-        // One post can offer several files (a video, each photo, the sound track); without the
-        // quality label they would all want the same name and Android refuses the second save.
+        if (item == null) {
+            return "snapmedia-file";
+        }
+        String extension = item.extension;
+        if (TextUtils.isEmpty(extension)) {
+            extension = MediaDetector.extensionFor(item.mime);
+        }
+        String name = NameAllocator.buildName(titleWithQuality(item), extension);
+        if (TextUtils.isEmpty(name)) {
+            name = NameAllocator.buildName(MediaDetector.guessName(item.url, extension), extension);
+        }
+        return name;
+    }
+
+    /**
+     * One post can offer several files (a video, each photo, the sound track). Without the quality
+     * label they would all want the same name, and the second save would be a duplicate or a
+     * refusal.
+     */
+    static String titleWithQuality(MediaItem item) {
         String quality = item.qualityLabel();
         String title = item.title;
-        if (!TextUtils.isEmpty(quality)) {
-            title = TextUtils.isEmpty(title) ? quality : title + " - " + quality;
+        if (TextUtils.isEmpty(quality)) {
+            return title;
         }
-        String name = MediaDetector.cleanTitle(title);
-        if (TextUtils.isEmpty(name)) {
-            name = MediaDetector.guessName(item.url, item.extension);
-        }
-        StringBuilder clean = new StringBuilder();
-        for (int i = 0; i < name.length(); i++) {
-            char c = name.charAt(i);
-            boolean ok = Character.isLetterOrDigit(c) || c == '.' || c == '_' || c == '-' || c == ' ';
-            clean.append(ok ? c : '_');
-        }
-        String out = clean.toString().trim();
-        if (out.length() == 0) {
-            out = "snapmedia-file";
-        }
-        if (out.length() > 80) {
-            out = out.substring(0, 80);
-        }
-        return out;
+        return TextUtils.isEmpty(title) ? quality : title + " - " + quality;
     }
 }
