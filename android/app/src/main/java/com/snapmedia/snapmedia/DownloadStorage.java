@@ -275,6 +275,10 @@ public final class DownloadStorage {
 
     /** Opens the sink for a task, reusing the pending entry or part file a previous run left. */
     public static Sink open(Context context, DownloadTask task) throws IOException {
+        if (task.temporary || task.deferPublish) {
+            // An intermediate stream never becomes a Downloads entry.
+            return openPartFile(context, task);
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             try {
                 return openMediaStore(context, task);

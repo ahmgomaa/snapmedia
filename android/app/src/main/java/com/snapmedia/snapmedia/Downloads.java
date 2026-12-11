@@ -64,7 +64,9 @@ public final class Downloads {
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
             return new Result("", app.getString(R.string.download_error_bad_url), null);
         }
-        if (item.isStream()) {
+        boolean hls = isHls(item);
+        if (item.isStream() && !hls) {
+            // DASH (.mpd) is not read yet: say so instead of saving a playlist file.
             return new Result("", app.getString(R.string.stream_not_supported), null);
         }
         if (item.extractor && TextUtils.isEmpty(item.formatSelector) && TextUtils.isEmpty(item.url)) {
@@ -83,6 +85,24 @@ public final class Downloads {
         if (TextUtils.isEmpty(mime)) {
             mime = MediaDetector.mimeFor(extension);
         }
+        String audioExtension = item.audioExtension;
+        String audioMime = item.audioMime;
+        if (item.hasAudioTrack()) {
+            if (TextUtils.isEmpty(audioExtension)) {
+                audioExtension = MediaDetector.extensionFor(audioMime);
+            }
+            if (TextUtils.isEmpty(audioMime)) {
+                audioMime = MediaDetector.mimeFor(audioExtension);
+            }
+            int mode = MuxPolicy.modeFor(mime, extension, audioMime, audioExtension);
+            if (mode != MuxPolicy.MP4_MUXER) {
+                // Never hand back a task that would end up silent.
+                return new Result("", app.getString(R.string.download_error_mux_codec,
+                        MuxPolicy.codecLabel(mime, extension),
+                        MuxPolicy.codecLabel(audioMime, audioExtension)), null);
+            }
+        }
+
         String fileName = NameAllocator.buildName(Downloader.titleWithQuality(item), extension);
         String partPath = DownloadStorage.partPath(app, fileName, null);
 
@@ -95,6 +115,48 @@ public final class Downloads {
         }
 
         final DownloadTask task = newTask(resolved, fileName, partPath);
+        if (hls) {
+            task.manifestUrl = item.url;
+            task.extension = "ts";
+            task.mime = "video/mp2t";
+            task.fileName = NameAllocator.buildName(Downloader.titleWithQuality(item), "ts");
+            task.partPath = DownloadStorage.partPath(app, task.fileName, task.id);
+            task.height = item.height;
+        }
+        if (item.hasAudioTrack()) {
+            // The video stream gets its own task so the parent only ever carries the aggregate the
+            // user sees; a stream's own size must never be overwritten by the sum of both.
+            DownloadTask video = new DownloadTask();
+            video.id = task.id + "_v";
+            video.url = task.url;
+            video.pageUrl = task.pageUrl;
+            video.title = task.title;
+            video.mime = task.mime;
+            video.extension = task.extension;
+            video.headers = new java.util.LinkedHashMap<>(task.headers);
+            video.fileName = fileName;
+            video.partPath = partPath;
+            video.temporary = true;
+            video.createdAt = task.createdAt;
+            video.updatedAt = task.createdAt;
+            task.video = video;
+            task.partPath = "";
+
+            DownloadTask audio = new DownloadTask();
+            audio.id = task.id + "_a";
+            audio.url = item.audioUrl;
+            audio.pageUrl = task.pageUrl;
+            audio.title = task.title;
+            audio.mime = audioMime;
+            audio.extension = audioExtension;
+            audio.headers = new java.util.LinkedHashMap<>(item.audioHeaders);
+            audio.fileName = fileName + ".audio";
+            audio.partPath = DownloadStorage.partPath(app, task.fileName + ".audio", audio.id);
+            audio.temporary = true;
+            audio.createdAt = task.createdAt;
+            audio.updatedAt = task.createdAt;
+            task.audio = audio;
+        }
         final Context serviceContext = app;
         WORKER.execute(() -> {
             try {
@@ -112,6 +174,18 @@ public final class Downloads {
             }
         });
         return new Result(task.id, "", task);
+    }
+
+    private static boolean isHls(MediaItem item) {
+        if (item == null || TextUtils.isEmpty(item.url)) {
+            return false;
+        }
+        String path = item.url.toLowerCase(Locale.US);
+        int cut = path.indexOf('?');
+        if (cut >= 0) {
+            path = path.substring(0, cut);
+        }
+        return path.endsWith(".m3u8");
     }
 
     private static DownloadTask newTask(MediaItem item, String fileName, String partPath) {

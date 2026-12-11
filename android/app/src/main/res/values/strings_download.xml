@@ -21,6 +21,24 @@
     <string name="download_error_bad_url">That link is not a valid address.</string>
     <string name="download_error_no_folder">Could not create a folder for the download.</string>
 
+    <!-- Streams (HLS). -->
+    <string name="download_error_stream_manifest">The stream playlist could not be read (%1$s).</string>
+    <string name="download_error_stream_empty">The stream playlist has no segments to download.</string>
+    <string name="download_error_stream_live">This is a live stream, so there is no finished file to save. Wait for the recording to be published.</string>
+    <string name="download_error_stream_encrypted">This stream is encrypted, so it cannot be saved as a playable file.</string>
+    <string name="download_error_stream_ranges">This stream stores several parts inside one file, which this build does not split yet.</string>
+    <string name="download_error_stream_split_audio">This stream keeps its audio in a separate track. Saving it would give you a silent file, so it is not offered.</string>
+    <string name="download_state_segments">Downloading %1$d of %2$d parts</string>
+
+    <!-- Muxing: a video-only stream joined with its audio-only partner. -->
+    <string name="download_error_mux_codec">This quality is %1$s video with %2$s audio, which cannot be saved with sound in this build. Pick an MP4 (H.264 + AAC) quality.</string>
+    <string name="download_error_mux_short">This quality cannot be saved with sound.</string>
+    <string name="download_error_mux_missing_audio">This quality has no audio stream to add.</string>
+    <string name="download_error_mux_missing_file">One of the streams went missing before they could be joined. Retry the download.</string>
+    <string name="download_error_mux_verify">The joined file came out without sound, so it was not saved. Pick another quality.</string>
+    <string name="download_error_mux_failed">Joining the video and audio failed: %1$s</string>
+    <string name="download_state_muxing">Adding sound</string>
+
     <!-- States shown in the notification and the downloads list. -->
     <string name="download_state_queued">Queued</string>
     <string name="download_state_paused">Paused</string>

@@ -32,6 +32,8 @@ public final class DownloadLogicTest {
         rateLimit();
         headers();
         taskJson();
+        muxPolicy();
+        hlsPlaylist();
         System.out.println("OK: " + checks + " checks passed");
     }
 
@@ -212,6 +214,104 @@ public final class DownloadLogicTest {
         check(!HttpRange.acceptsRanges("none"), "accept-ranges: none");
         equal("bytes=100-", HttpRange.header(100, -1), "open-ended range header");
         equal("bytes=100-199", HttpRange.header(100, 199), "closed range header");
+    }
+
+    // ------------------------------------------------------------------ mux policy
+
+    private static void muxPolicy() {
+        equal(MuxPolicy.MP4_MUXER,
+                MuxPolicy.modeFor("video/mp4", "mp4", "audio/mp4", "m4a"),
+                "H.264 in MP4 plus AAC in M4A can be joined");
+        equal(MuxPolicy.MP4_MUXER, MuxPolicy.modeFor("", "mp4", "", "m4a"),
+                "a bare mp4/m4a pair is the normal YouTube case");
+        equal(MuxPolicy.NONE, MuxPolicy.modeFor("video/webm", "webm", "audio/webm", "webm"),
+                "VP9 with Opus cannot be joined by MediaMuxer");
+        equal(MuxPolicy.NONE, MuxPolicy.modeFor("video/mp4", "mp4", "audio/webm", "opus"),
+                "Opus audio is refused even beside H.264 video");
+        equal(MuxPolicy.NONE, MuxPolicy.modeFor("video/webm", "webm", "audio/mp4", "m4a"),
+                "VP9 video is refused even with AAC audio");
+        equal("VP9", MuxPolicy.codecLabel("video/webm", "webm"), "webm video is labelled VP9");
+        equal("Opus", MuxPolicy.codecLabel("audio/webm", "opus"), "opus audio is labelled Opus");
+        equal("H.264", MuxPolicy.codecLabel("video/avc", "mp4"), "avc is labelled H.264");
+
+        DownloadTask task = new DownloadTask();
+        task.id = "dl_1_2";
+        task.fileName = "Clip.mp4";
+        task.partPath = "/tmp/clip.part";
+        task.mime = "video/mp4";
+        task.extension = "mp4";
+        DownloadTask audio = new DownloadTask();
+        audio.id = "dl_1_2_a";
+        audio.url = "https://cdn.example/a.m4a";
+        audio.mime = "audio/mp4";
+        audio.extension = "m4a";
+        audio.temporary = true;
+        audio.partPath = "/tmp/clip.audio.part";
+        task.audio = audio;
+        try {
+            DownloadTask restored = DownloadTask.fromJson(new JSONObject(task.toJson().toString()));
+            check(restored.audio != null, "the paired audio track survives the queue file");
+            equal("https://cdn.example/a.m4a", restored.audio.url, "the audio url survives");
+            check(restored.audio.temporary, "the audio track stays an intermediate file");
+            check(restored.audio.audio == null, "the audio track has no track of its own");
+        } catch (Exception e) {
+            throw new AssertionError("queue round trip with a paired track failed: " + e);
+        }
+    }
+
+    // ------------------------------------------------------------------ HLS playlists
+
+    private static void hlsPlaylist() {
+        String master = "#EXTM3U\n"
+                + "#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080,CODECS=\"avc1.640028,mp4a.40.2\"\n"
+                + "1080/index.m3u8\n"
+                + "#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=640x360,CODECS=\"avc1.4d401e,mp4a.40.2\"\n"
+                + "https://cdn.example/360/index.m3u8\n"
+                + "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"aud\",URI=\"audio/en.m3u8\"\n";
+        StreamPlaylist.Playlist parsed = StreamPlaylist.parse(master,
+                "https://cdn.example/master.m3u8");
+        check(parsed.master, "a master playlist is recognised");
+        equal(2, parsed.variants.size(), "both variants are read");
+        equal(1080, parsed.variants.get(0).height, "resolution is read");
+        equal("https://cdn.example/1080/index.m3u8", parsed.variants.get(0).uri,
+                "a relative variant uri resolves against the playlist");
+        equal("https://cdn.example/360/index.m3u8", parsed.variants.get(1).uri,
+                "an absolute variant uri is kept");
+        equal("avc1.640028,mp4a.40.2", parsed.variants.get(0).codecs,
+                "a quoted codec list with a comma is not split");
+        equal("https://cdn.example/audio/en.m3u8", parsed.audioUri, "the audio rendition is read");
+        equal(360, StreamPlaylist.pick(parsed, 360).height, "the wanted height wins");
+        equal(1080, StreamPlaylist.pick(parsed, 900).height, "the nearest height wins");
+        equal(1080, StreamPlaylist.pick(parsed, 0).height, "no preference means the biggest");
+
+        String media = "#EXTM3U\n#EXT-X-TARGETDURATION:4\n"
+                + "#EXT-X-MAP:URI=\"init.mp4\"\n"
+                + "#EXTINF:4.0,\nseg0.m4s\n"
+                + "#EXTINF:3.5,\nseg1.m4s\n"
+                + "#EXT-X-ENDLIST\n";
+        StreamPlaylist.Playlist segments = StreamPlaylist.parse(media,
+                "https://cdn.example/1080/index.m3u8");
+        check(!segments.master, "a media playlist is not a master");
+        equal(2, segments.segments.size(), "segments are read");
+        equal("https://cdn.example/1080/seg0.m4s", segments.segments.get(0).uri,
+                "segment uris resolve");
+        equal("https://cdn.example/1080/init.mp4", segments.initUri, "the init segment is read");
+        check(segments.ended, "ENDLIST marks a finished stream");
+        equal(7.5, segments.totalDuration(), "durations add up");
+
+        StreamPlaylist.Playlist encrypted = StreamPlaylist.parse(
+                "#EXTM3U\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n#EXTINF:4.0,\nseg0.ts\n#EXT-X-ENDLIST\n",
+                "https://cdn.example/enc.m3u8");
+        check(encrypted.encrypted, "an AES-128 key is noticed");
+        check(!StreamPlaylist.parse("#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:4.0,\nseg0.ts\n#EXT-X-ENDLIST\n",
+                "https://cdn.example/x.m3u8").encrypted, "METHOD=NONE is not encryption");
+        check(StreamPlaylist.parse("#EXTM3U\n#EXTINF:4.0,\n#EXT-X-BYTERANGE:1000@0\nseg.ts\n#EXT-X-ENDLIST\n",
+                "https://cdn.example/r.m3u8").byteRanges, "byte-range segments are noticed");
+
+        StreamPlaylist.Playlist live = StreamPlaylist.parse(
+                "#EXTM3U\n#EXTINF:4.0,\nseg0.ts\n", "https://cdn.example/live.m3u8");
+        check(!live.ended, "a playlist without ENDLIST is live");
+        equal(1, live.segments.size(), "a live playlist still parses");
     }
 
     // ------------------------------------------------------------------ queue model
