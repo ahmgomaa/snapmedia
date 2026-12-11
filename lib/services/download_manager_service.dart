@@ -52,10 +52,13 @@ class DownloadManagerService extends ChangeNotifier {
   bool _saveQueued = false;
   final List<DownloadTask> _tasks = [];
   final Map<String, CancelToken> _activeCancelTokens = {};
-  /// Ids with a transfer in flight. Registered synchronously at the top of
-  /// [_executeDownload], so a pause-then-resume cannot start a second writer
-  /// on the same .part file and a second pump cannot double-count a slot.
-  final Set<String> _runningTaskIds = {};
+  /// Task id -> the claim token of the attempt that holds it. Registered
+  /// synchronously at the top of [_executeDownload], so a pause-then-resume
+  /// cannot start a second writer on the same .part file and a second pump
+  /// cannot double-count a slot. The token is what lets a 416 retry hand its
+  /// own claim to the retried attempt: the claim survives, and only the frame
+  /// that still owns it releases it.
+  final Map<String, Object> _runningClaims = {};
   StreamSubscription<List<ConnectivityResult>>? _connectivitySub;
 
   List<DownloadTask> get allTasks => List.unmodifiable(_tasks);
@@ -348,7 +351,7 @@ class DownloadManagerService extends ChangeNotifier {
     // Counted after the Wi-Fi check and from the in-flight set, so the slots
     // reflect transfers that are actually running.
     var availableSlots =
-        _settings.maxConcurrentDownloads - _runningTaskIds.length;
+        _settings.maxConcurrentDownloads - _runningClaims.length;
     if (availableSlots <= 0) return;
 
     var parked = false;
@@ -394,11 +397,18 @@ class DownloadManagerService extends ChangeNotifier {
     return '${_tempVideoFilePath(task)}.part';
   }
 
-  Future<void> _executeDownload(String taskId) async {
-    if (!_runningTaskIds.add(taskId)) return;
+  Future<void> _executeDownload(String taskId, {Object? claim}) async {
+    // A retry passes the claim it already holds; anything else has to take one.
+    final ownClaim = claim ?? Object();
+    if (claim == null) {
+      if (_runningClaims.containsKey(taskId)) return;
+      _runningClaims[taskId] = ownClaim;
+    }
     final startIdx = _tasks.indexWhere((t) => t.id == taskId);
     if (startIdx == -1) {
-      _runningTaskIds.remove(taskId);
+      if (identical(_runningClaims[taskId], ownClaim)) {
+        _runningClaims.remove(taskId);
+      }
       return;
     }
 
@@ -438,7 +448,7 @@ class DownloadManagerService extends ChangeNotifier {
 
       if (response.statusCode == 416 && existingBytes > 0) {
         await partFile.delete();
-        return await _retryFromZero(taskId);
+        return await _retryFromZero(taskId, ownClaim);
       }
 
       final isPartial = response.statusCode == 206 && existingBytes > 0;
@@ -607,7 +617,11 @@ class DownloadManagerService extends ChangeNotifier {
       if (identical(_activeCancelTokens[taskId], cancelToken)) {
         _activeCancelTokens.remove(taskId);
       }
-      _runningTaskIds.remove(taskId);
+      // Only the frame that still owns the claim releases it; a 416 retry has
+      // already handed it on, so the retried attempt keeps the slot.
+      if (identical(_runningClaims[taskId], ownClaim)) {
+        _runningClaims.remove(taskId);
+      }
       unawaited(_pumpQueue());
     }
   }
@@ -623,12 +637,14 @@ class DownloadManagerService extends ChangeNotifier {
     } catch (_) {}
   }
 
-  Future<void> _retryFromZero(String taskId) async {
+  Future<void> _retryFromZero(String taskId, Object claim) async {
     _updateTask(
       taskId,
       (t) => t.copyWith(downloadedBytes: 0),
     );
-    await _executeDownload(taskId);
+    // Re-enter with the claim we still hold, so the retry is not refused by
+    // the guard that stops a second writer, and the slot stays occupied.
+    await _executeDownload(taskId, claim: claim);
   }
 
   void _updateTask(String taskId, DownloadTask Function(DownloadTask) update) {
