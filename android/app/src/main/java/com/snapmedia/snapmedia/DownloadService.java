@@ -5,6 +5,7 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
@@ -501,10 +502,13 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
                     .setContentText(shorten(task.displayName()));
             Uri uri = openUriFor(task);
             if (uri != null) {
-                builder.addAction(new Notification.Action.Builder(
-                        android.R.drawable.ic_menu_view,
-                        getString(R.string.dl_notif_action_open),
-                        openFileIntent(uri, task)).build());
+                PendingIntent openIntent = openFileIntent(uri, task);
+                if (openIntent != null) {
+                    builder.addAction(new Notification.Action.Builder(
+                            android.R.drawable.ic_menu_view,
+                            getString(R.string.dl_notif_action_open),
+                            openIntent).build());
+                }
             }
             return builder.build();
         }
@@ -566,6 +570,11 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         intent.setDataAndType(uri, TextUtils.isEmpty(task.mime)
                 ? MediaDetector.mimeFor(task.extension) : task.mime);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        ComponentName target = intent.resolveActivity(getPackageManager());
+        if (target == null) {
+            return null;
+        }
+        intent.setComponent(target);
         PendingIntent pending = PendingIntent.getActivity(this,
                 (task.id == null ? "" : task.id).hashCode(), intent, pendingFlags());
         return pending;
@@ -757,7 +766,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         }
         Intent intent = getPackageManager().getLaunchIntentForPackage(getPackageName());
         if (intent == null) {
-            intent = new Intent();
+            intent = new Intent(this, MainActivity.class);
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         openIntent = PendingIntent.getActivity(this, 0, intent, pendingFlags());
