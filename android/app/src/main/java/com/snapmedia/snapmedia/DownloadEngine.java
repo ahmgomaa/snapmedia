@@ -72,6 +72,7 @@ public final class DownloadEngine implements Download {
     private volatile boolean stalled;
     private DownloadStorage.Sink sink;
     private String firstErrorCode = "";
+    private volatile int lastStatus;
     private String firstErrorDetail = "";
 
     public DownloadEngine(Context context, DownloadTask task, Listener listener) {
@@ -107,12 +108,29 @@ public final class DownloadEngine implements Download {
         try {
             run();
         } catch (HttpStatusException e) {
-            fail(codeForStatus(e.status), detailForStatus(e.status));
+            String code = codeForStatus(e.status);
+            TransferLog.append(context, task, "failed - "
+                    + TransferDiagnostic.describe(TransferDiagnostic.STAGE_FILE, 0, 0,
+                    e.status, TransferDiagnostic.hostOf(task.url), e));
+            fail(code, DownloadError.transfer(context, code,
+                    TransferDiagnostic.where(TransferDiagnostic.STAGE_FILE, 0, 0),
+                    TransferDiagnostic.what(e.status, TransferDiagnostic.hostOf(task.url), e)));
         } catch (IOException e) {
-            fail(codeForIo(e), describe(e));
+            String code = codeForIo(e);
+            TransferLog.append(context, task, "failed - "
+                    + TransferDiagnostic.describe(TransferDiagnostic.STAGE_FILE, 0, 0,
+                    lastStatus, TransferDiagnostic.hostOf(task.url), e));
+            fail(code, DownloadError.transfer(context, code,
+                    TransferDiagnostic.where(TransferDiagnostic.STAGE_FILE, 0, 0),
+                    TransferDiagnostic.what(lastStatus, TransferDiagnostic.hostOf(task.url), e)));
         } catch (Throwable t) {
             Log.e(TAG, "download blew up", t);
-            fail(DownloadError.UNKNOWN, describe(t));
+            TransferLog.append(context, task, "failed - "
+                    + TransferDiagnostic.describe(TransferDiagnostic.STAGE_FILE, 0, 0, 0,
+                    TransferDiagnostic.hostOf(task.url), t));
+            fail(DownloadError.UNKNOWN, DownloadError.transfer(context, DownloadError.UNKNOWN,
+                    TransferDiagnostic.where(TransferDiagnostic.STAGE_FILE, 0, 0),
+                    TransferDiagnostic.what(0, TransferDiagnostic.hostOf(task.url), t)));
         } finally {
             closeFile();
             closeConnections();
@@ -264,6 +282,7 @@ public final class DownloadEngine implements Download {
         try {
             conn = open(0, 0);
             int code = conn.getResponseCode();
+            lastStatus = code;
             String contentRange = conn.getHeaderField("Content-Range");
             if (code == HttpURLConnection.HTTP_PARTIAL) {
                 task.supportsRange = true;
@@ -418,6 +437,7 @@ public final class DownloadEngine implements Download {
                 long to = segment.end;
                 conn = open(from, to);
                 int code = conn.getResponseCode();
+            lastStatus = code;
                 if (code == HttpURLConnection.HTTP_PARTIAL) {
                     String contentRange = conn.getHeaderField("Content-Range");
                     long start = HttpRange.startFromContentRange(contentRange);
@@ -613,8 +633,15 @@ public final class DownloadEngine implements Download {
             listener.onState(task);
         } catch (IOException e) {
             // Keep the part file: a retry only has to copy it into Downloads again.
-            fail(DownloadError.PUBLISH, context.getString(R.string.download_error_publish,
-                    describe(e)));
+            String code = codeForIo(e);
+            if (DownloadError.NETWORK.equals(code)) {
+                code = DownloadError.PUBLISH;
+            }
+            TransferLog.append(context, task, "failed - "
+                    + TransferDiagnostic.describe(TransferDiagnostic.STAGE_SAVING, 0, 0, 0, "", e));
+            fail(code, DownloadError.transfer(context, code,
+                    TransferDiagnostic.where(TransferDiagnostic.STAGE_SAVING, 0, 0),
+                    TransferDiagnostic.what(0, "", e)));
         }
     }
 

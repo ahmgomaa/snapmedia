@@ -39,6 +39,13 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
     private HttpURLConnection openConnection;
     private RandomAccessFile file;
 
+    // Where the transfer is right now, so a failure can say so instead of going generic.
+    private String stage = TransferDiagnostic.STAGE_PLAYLIST;
+    private int segmentIndex;
+    private int segmentTotal;
+    private int lastStatus;
+    private String lastHost = "";
+
     public SegmentDownload(Context context, DownloadTask task, DownloadEngine.Listener listener) {
         this.context = context.getApplicationContext();
         this.task = task;
@@ -68,17 +75,57 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
         try {
             run();
         } catch (IOException e) {
-            fail(e instanceof StreamException
-                    ? ((StreamException) e).code : DownloadError.NETWORK,
-                    DownloadError.message(context,
-                            e instanceof StreamException ? ((StreamException) e).code
-                                    : DownloadError.NETWORK, describe(e)));
+            String code = e instanceof StreamException
+                    ? ((StreamException) e).code : codeForIo(e);
+            StreamException stream = e instanceof StreamException ? (StreamException) e : null;
+            String where = stream != null && !stream.where.isEmpty()
+                    ? stream.where : TransferDiagnostic.where(stage, segmentIndex, segmentTotal);
+            String what = stream != null && !stream.what.isEmpty()
+                    ? stream.what : TransferDiagnostic.what(lastStatus, lastHost, e);
+            String line = TransferDiagnostic.describe(stage, segmentIndex, segmentTotal,
+                    lastStatus, lastHost, e);
+            TransferLog.append(context, task, "failed - " + line);
+            if (stream != null && stream.where.isEmpty()) {
+                // A refusal the engine decided on (live, encrypted, split audio): the sentence
+                // already says what to do, and there is no host or status to add.
+                fail(code, DownloadError.message(context, code, e.getMessage()));
+            } else {
+                fail(code, DownloadError.transfer(context, code, where, what));
+            }
         } catch (Throwable t) {
             Log.e(TAG, "stream download failed", t);
-            fail(DownloadError.UNKNOWN, describe(t));
+            TransferLog.append(context, task, "failed - "
+                    + TransferDiagnostic.describe(stage, segmentIndex, segmentTotal,
+                    lastStatus, lastHost, t));
+            fail(DownloadError.UNKNOWN, DownloadError.transfer(context, DownloadError.UNKNOWN,
+                    TransferDiagnostic.where(stage, segmentIndex, segmentTotal),
+                    TransferDiagnostic.what(lastStatus, lastHost, t)));
         } finally {
             closeFile();
         }
+    }
+
+    /**
+     * A failure that has nothing to do with the site: the part file could not be opened, or the
+     * phone had no room. Calling that a network error sends the user looking in the wrong place.
+     */
+    private String codeForIo(IOException e) {
+        if (e instanceof HttpStatusFailure) {
+            int status = ((HttpStatusFailure) e).status;
+            return status >= 500 || status == 429 ? DownloadError.HTTP : DownloadError.NETWORK;
+        }
+        String message = e.getMessage() == null ? "" : e.getMessage().toLowerCase(java.util.Locale.US);
+        if (message.contains("enospc") || message.contains("no space")) {
+            return DownloadError.NO_SPACE;
+        }
+        if (message.contains("permission denied") || message.contains("eacces")
+                || message.contains("read-only")) {
+            return DownloadError.PERMISSION;
+        }
+        if (e instanceof java.io.FileNotFoundException) {
+            return DownloadError.DISK;
+        }
+        return DownloadError.NETWORK;
     }
 
     private void run() throws IOException {
@@ -119,6 +166,7 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
         listener.onState(task);
 
         if (task.segmentDone == 0 && !TextUtils.isEmpty(task.initUrl)) {
+            stage = TransferDiagnostic.STAGE_INIT;
             downloadOne(task.initUrl, true);
             if (paused || canceled) {
                 stopCleanly(part);
@@ -127,7 +175,10 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
         }
 
         List<String> segments = task.segmentUrls;
+        segmentTotal = segments.size();
         while (task.segmentDone < segments.size()) {
+            stage = TransferDiagnostic.STAGE_SEGMENT;
+            segmentIndex = task.segmentDone + 1;
             if (paused || canceled) {
                 stopCleanly(part);
                 return;
@@ -152,6 +203,7 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
 
     /** Fetches and parses the playlist, following a master playlist to the chosen variant. */
     private void resolvePlaylist() throws IOException {
+        stage = TransferDiagnostic.STAGE_PLAYLIST;
         String manifestUrl = task.manifestUrl;
         if (TextUtils.isEmpty(manifestUrl)) {
             throw new StreamException(DownloadError.STREAM_EMPTY,
@@ -171,6 +223,7 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
                 throw new StreamException(DownloadError.STREAM_EMPTY,
                         context.getString(R.string.download_error_stream_empty));
             }
+            stage = TransferDiagnostic.STAGE_VARIANT;
             if (task.audioTrackOnly) {
                 // The audio side of a split stream: follow the variant's audio rendition.
                 String rendition = playlist.audioRenditionFor(variant);
@@ -301,13 +354,19 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
     }
 
     private String fetchText(String url) throws IOException {
+        lastHost = TransferDiagnostic.hostOf(url);
         HttpURLConnection connection = open(url, null);
         try {
             int code = connection.getResponseCode();
+            lastStatus = code;
             if (code != HttpURLConnection.HTTP_OK) {
+                TransferLog.append(context, task,
+                        TransferDiagnostic.describe(stage, 0, 0, code, lastHost, null));
                 throw new StreamException(DownloadError.STREAM_MANIFEST,
                         context.getString(R.string.download_error_stream_manifest,
-                                String.valueOf(code)));
+                                String.valueOf(code)),
+                        TransferDiagnostic.where(stage, 0, 0),
+                        TransferDiagnostic.what(code, lastHost, null));
             }
             try (InputStream in = connection.getInputStream()) {
                 java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
@@ -331,29 +390,41 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
         String url = StreamPlaylist.urlOf(encoded);
         String range = StreamPlaylist.rangeOf(encoded);
         int failures = 0;
+        lastHost = TransferDiagnostic.hostOf(url);
         while (true) {
             HttpURLConnection connection = null;
             long start = file.length();
             try {
                 connection = open(url, range);
                 int code = connection.getResponseCode();
+                lastStatus = code;
                 if (code == 401 || code == 403) {
                     // Refused, not missing: the site does not want this request. Retrying will not
                     // change that, and calling it a dead link sends the user looking in the wrong
                     // place.
+                    TransferLog.append(context, task, "refused - "
+                            + TransferDiagnostic.describe(stage, segmentIndex, segmentTotal,
+                            code, lastHost, null));
                     throw new StreamException(DownloadError.FORBIDDEN,
-                            context.getString(R.string.download_error_forbidden));
+                            context.getString(R.string.download_error_forbidden),
+                            TransferDiagnostic.where(stage, segmentIndex, segmentTotal),
+                            TransferDiagnostic.what(code, lastHost, null));
                 }
                 if (code == 404 || code == 410) {
+                    TransferLog.append(context, task, "gone - "
+                            + TransferDiagnostic.describe(stage, segmentIndex, segmentTotal,
+                            code, lastHost, null));
                     throw new StreamException(DownloadError.SOURCE,
-                            context.getString(R.string.download_error_source));
+                            context.getString(R.string.download_error_source),
+                            TransferDiagnostic.where(stage, segmentIndex, segmentTotal),
+                            TransferDiagnostic.what(code, lastHost, null));
                 }
                 if (code == 416) {
                     // Our range does not fit the object any more: start this segment again.
                     throw new StreamException(DownloadError.RANGE_REJECTED, "");
                 }
                 if (code != HttpURLConnection.HTTP_OK && code != 206) {
-                    throw new IOException("HTTP " + code);
+                    throw new HttpStatusFailure(code);
                 }
                 try (InputStream in = connection.getInputStream()) {
                     byte[] buffer = new byte[CHUNK];
@@ -378,8 +449,10 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
                     }
                     failures++;
                     if (failures > MAX_RETRIES) {
-                        throw new StreamException(DownloadError.NETWORK,
-                                context.getString(R.string.download_error_cut_short));
+                        throw new StreamException(DownloadError.RANGE_REJECTED,
+                                context.getString(R.string.download_error_cut_short),
+                                TransferDiagnostic.where(stage, segmentIndex, segmentTotal),
+                                TransferDiagnostic.what(lastStatus, lastHost, null));
                     }
                     continue;
                 }
@@ -389,13 +462,18 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
                     return;
                 }
                 failures++;
+                TransferLog.append(context, task, "retry " + failures + "/" + MAX_RETRIES
+                        + " - " + TransferDiagnostic.describe(stage, segmentIndex, segmentTotal,
+                        lastStatus, lastHost, e));
                 if (failures > MAX_RETRIES) {
                     throw e;
                 }
                 // Drop what this attempt wrote so the retry appends a whole segment.
                 file.setLength(start);
                 try {
-                    Thread.sleep(500L * failures);
+                    // A throttled or busy host needs more than a moment: back off so the retry is
+                    // not refused for the same reason.
+                    Thread.sleep(TransferDiagnostic.backoffMillis(failures, lastStatus));
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     return;
@@ -467,14 +545,21 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
     }
 
     private void publish(File part) throws IOException {
+        stage = TransferDiagnostic.STAGE_SAVING;
         task.state = DownloadTask.STATE_SAVING;
         task.updatedAt = System.currentTimeMillis();
         listener.onState(task);
         long written = part.length();
-        DownloadStorage.publish(context, task, part, (copied, total) -> {
-            task.doneBytes = copied;
-            listener.onProgress(task, 0L, -1L);
-        });
+        try {
+            DownloadStorage.publish(context, task, part, (copied, total) -> {
+                task.doneBytes = copied;
+                listener.onProgress(task, 0L, -1L);
+            });
+        } catch (IOException e) {
+            // The transfer finished; this is the save that failed, and it is not a network error.
+            throw new StreamException(codeForIo(e), e.getMessage(),
+                    TransferDiagnostic.STAGE_SAVING, TransferDiagnostic.what(0, "", e));
+        }
         if (part.exists() && !part.delete()) {
             Log.w(TAG, "could not delete the joined part file");
         }
@@ -540,14 +625,34 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
         return message == null || message.length() == 0 ? t.getClass().getSimpleName() : message;
     }
 
-    /** Carries a download-error code out of the transfer loop. */
+    /** A status the transfer loop does not accept, carrying the code it answered with. */
+    private static final class HttpStatusFailure extends IOException {
+        private static final long serialVersionUID = 1L;
+        final int status;
+
+        HttpStatusFailure(int status) {
+            super("HTTP " + status);
+            this.status = status;
+        }
+    }
+
+    /** Carries a download-error code, and where it happened, out of the transfer loop. */
     private static final class StreamException extends IOException {
         private static final long serialVersionUID = 1L;
         final String code;
+        /** Empty when the engine itself decided the failure and the message already says why. */
+        final String where;
+        final String what;
 
         StreamException(String code, String message) {
+            this(code, message, "", "");
+        }
+
+        StreamException(String code, String message, String where, String what) {
             super(message);
             this.code = code;
+            this.where = where == null ? "" : where;
+            this.what = what == null ? "" : what;
         }
     }
 

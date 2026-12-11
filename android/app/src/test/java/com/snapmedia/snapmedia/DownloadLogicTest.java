@@ -32,6 +32,7 @@ public final class DownloadLogicTest {
         rateLimit();
         headers();
         taskJson();
+        transferDiagnostic();
         muxPolicy();
         hlsPlaylist();
         dashManifest();
@@ -224,6 +225,56 @@ public final class DownloadLogicTest {
         check(!HttpRange.hasFixedRange("https://host/video.mp4"), "a plain URL has no fixed range");
         check(!HttpRange.hasFixedRange("https://host/v?itag=137&signature=abc"),
                 "a URL without the parameter is left alone");
+    }
+
+    // ------------------------------------------------------- transfer diagnostics
+
+    private static void transferDiagnostic() {
+        equal("rr4---sn-abc.googlevideo.com",
+                TransferDiagnostic.hostOf("https://rr4---sn-abc.googlevideo.com/videoplayback?expire=1"),
+                "the host is taken without its path or signed query");
+        equal("example.com", TransferDiagnostic.hostOf("https://example.com:8443/a/b.mp4"),
+                "a port is not part of the host");
+        equal("cdn.example.com",
+                TransferDiagnostic.hostOf("http://user:pw@cdn.example.com/x"),
+                "credentials are dropped from the host");
+        equal("", TransferDiagnostic.hostOf(""), "an empty URL has no host");
+        equal("", TransferDiagnostic.hostOf(null), "a null URL has no host");
+
+        equal("segment 12 of 181", TransferDiagnostic.where(TransferDiagnostic.STAGE_SEGMENT, 12, 181),
+                "a segment is named with its place in the run");
+        equal("segment 12", TransferDiagnostic.where(TransferDiagnostic.STAGE_SEGMENT, 12, 0),
+                "an unknown total still names the segment");
+        equal("the playlist",
+                TransferDiagnostic.where(TransferDiagnostic.STAGE_PLAYLIST, 0, 0),
+                "a stage keeps its own phrase");
+        equal("the transfer", TransferDiagnostic.where("", 0, 0), "an empty stage still reads");
+
+        equal("HTTP 403 from rr4---sn-abc.googlevideo.com",
+                TransferDiagnostic.what(403, "rr4---sn-abc.googlevideo.com", null),
+                "a status and its host are both named");
+        equal("HTTP 500 from example.com (boom)",
+                TransferDiagnostic.what(500, "example.com", new java.io.IOException("boom")),
+                "an exception's own words are kept as the tail");
+        equal("HTTP 429 from example.com",
+                TransferDiagnostic.what(429, "example.com", new java.io.IOException("HTTP 429")),
+                "an HTTP exception does not repeat the status");
+        equal("SocketTimeoutException from example.com (timeout)",
+                TransferDiagnostic.what(0, "example.com",
+                        new java.net.SocketTimeoutException("timeout")),
+                "without a status the exception type is the fact");
+        equal("an unknown error", TransferDiagnostic.what(0, "", null),
+                "with nothing known the line says so");
+
+        equal("segment 12 of 181: HTTP 403 from rr4---sn-abc.googlevideo.com",
+                TransferDiagnostic.describe(TransferDiagnostic.STAGE_SEGMENT, 12, 181, 403,
+                        "rr4---sn-abc.googlevideo.com", null),
+                "the whole line names where and what");
+
+        equal(2000L, TransferDiagnostic.backoffMillis(1, 429),
+                "a throttled host gets a longer wait than a dropped socket");
+        equal(500L, TransferDiagnostic.backoffMillis(1, 0), "a plain retry waits a moment");
+        equal(15000L, TransferDiagnostic.backoffMillis(99, 503), "the wait is capped");
     }
 
     // ------------------------------------------------------------------ mux policy
