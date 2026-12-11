@@ -461,7 +461,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     private Notification buildNotification() {
         DownloadTask task = primary;
         Notification.Builder builder = builder()
-                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setSmallIcon(R.drawable.ic_stat_download)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(openAppIntent());
