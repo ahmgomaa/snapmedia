@@ -174,7 +174,6 @@ class DownloadManagerService extends ChangeNotifier {
     required String title,
     required String url,
     required String container,
-    required String mime,
     required bool isAudio,
     required int sizeBytes,
     required String sourceName,
