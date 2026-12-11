@@ -40,10 +40,12 @@ class MediaFormatOption {
   final bool hasAudio;
 
   /// The audio stream to join onto this video-only option, empty when the
-  /// site gave none that can be muxed with it.
+  /// extractor found none that can be muxed with it.
   final String audioUrl;
   final String audioMime;
   final String audioExtension;
+
+  bool get hasAudioPair => audioUrl.isNotEmpty;
 
   /// Headers the audio request needs. A pair whose video request has headers
   /// and whose audio request has none is refused by the engine.
@@ -80,10 +82,10 @@ class MediaFormatOption {
       qualityBadge: qualityBadge ?? this.qualityBadge,
       height: height ?? this.height,
       hasAudio: hasAudio ?? this.hasAudio,
-      headers: headers ?? this.headers,
       audioUrl: audioUrl ?? this.audioUrl,
       audioMime: audioMime ?? this.audioMime,
       audioExtension: audioExtension ?? this.audioExtension,
+      headers: headers ?? this.headers,
       audioHeaders: audioHeaders ?? this.audioHeaders,
     );
   }

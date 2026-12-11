@@ -40,11 +40,14 @@ class ExtractorFormat {
   /// False for a DASH video stream with no audio track of its own.
   final bool hasAudio;
 
-  /// The audio stream to join onto this video-only format, empty when the
-  /// extractor found none that can be muxed with it.
+  /// The audio stream to join onto this video-only format, chosen by the
+  /// extractor because it knows which codecs the muxer can take. Empty when
+  /// there is no pair, which is the extractor saying "hide this row".
   final String audioUrl;
   final String audioMime;
   final String audioExtension;
+
+  bool get hasAudioPair => audioUrl.isNotEmpty;
 
   /// Headers the audio request needs, the same client and Referer as the video.
   final Map<String, String> audioHeaders;
