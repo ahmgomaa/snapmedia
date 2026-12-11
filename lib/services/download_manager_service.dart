@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/download_task.dart';
+import '../models/failure_cause.dart';
 import '../models/media_item.dart';
 import '../utils/format_utils.dart';
 import 'audio_extractor_service.dart';
@@ -696,6 +697,7 @@ class DownloadManagerService extends ChangeNotifier {
           status: DownloadStatus.failed,
           speedBytesPerSec: 0,
           errorMessage: _friendlyError(e),
+          failureCause: classifyDownloadFailure(e),
         ),
       );
       await _saveTasks();

@@ -5,6 +5,8 @@ import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../l10n/l10n.dart';
+import '../l10n/failure_messages.dart';
+import '../models/failure_cause.dart';
 import '../models/media_item.dart';
 import '../services/extractor_service.dart';
 import '../theme/app_theme.dart';
@@ -233,19 +235,16 @@ class _BrowserScreenState extends State<BrowserScreen> {
       }
       setState(() {
         _resolvingSite = false;
-        _siteError = context.l10n.extractorFailed(
-          isolateLtr(site.name),
-          isolateLtr(error.message),
+        _siteError = failureMessage(
+          context.l10n,
+          classifyExtractorFailure(error.code),
         );
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _resolvingSite = false;
-        _siteError = context.l10n.extractorFailed(
-          isolateLtr(site.name),
-          isolateLtr('$error'),
-        );
+        _siteError = failureMessage(context.l10n, FailureCause.unknown);
       });
     }
   }

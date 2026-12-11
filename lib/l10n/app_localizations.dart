@@ -928,6 +928,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{value} h left'**
   String etaHours(String value);
+
+  /// No description provided for @failureUnknownLink.
+  ///
+  /// In en, this message translates to:
+  /// **'SnapMedia does not recognise that link. Paste a link to a page with a video on it, or a direct link to a media file.'**
+  String get failureUnknownLink;
+
+  /// No description provided for @failureExtractorFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The extractor could not read that link. Try again, or open the page in the browser tab.'**
+  String get failureExtractorFailed;
+
+  /// No description provided for @failureLinkExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'That link no longer works. Get a fresh link from the site.'**
+  String get failureLinkExpired;
+
+  /// No description provided for @failureNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection right now. Check your network and try again.'**
+  String get failureNetwork;
+
+  /// No description provided for @failureNoSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'There is not enough space on the device. Free some space and try again.'**
+  String get failureNoSpace;
+
+  /// No description provided for @failurePermission.
+  ///
+  /// In en, this message translates to:
+  /// **'SnapMedia is not allowed to write to storage. Allow it in the device settings and try again.'**
+  String get failurePermission;
+
+  /// No description provided for @failureUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'That download failed. Try again.'**
+  String get failureUnknown;
 }
 
 class _AppLocalizationsDelegate

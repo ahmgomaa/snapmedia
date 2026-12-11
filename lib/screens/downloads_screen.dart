@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/download_task.dart';
+import '../l10n/failure_messages.dart';
+import '../models/failure_cause.dart';
 import '../l10n/l10n.dart';
 import '../services/download_manager_service.dart';
 import '../theme/app_theme.dart';
@@ -310,7 +312,7 @@ class _ActiveDownloadCardBody extends StatelessWidget {
       case DownloadStatus.completed:
         return l10n.statusCompleted;
       case DownloadStatus.failed:
-        return task.errorMessage ?? l10n.downloadFailed;
+        return failureMessage(l10n, task.failureCause ?? FailureCause.unknown);
     }
   }
 

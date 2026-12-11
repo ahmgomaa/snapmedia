@@ -515,4 +515,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String etaHours(String value) {
     return '$value h left';
   }
+
+  @override
+  String get failureUnknownLink =>
+      'SnapMedia does not recognise that link. Paste a link to a page with a video on it, or a direct link to a media file.';
+
+  @override
+  String get failureExtractorFailed =>
+      'The extractor could not read that link. Try again, or open the page in the browser tab.';
+
+  @override
+  String get failureLinkExpired =>
+      'That link no longer works. Get a fresh link from the site.';
+
+  @override
+  String get failureNetwork =>
+      'No connection right now. Check your network and try again.';
+
+  @override
+  String get failureNoSpace =>
+      'There is not enough space on the device. Free some space and try again.';
+
+  @override
+  String get failurePermission =>
+      'SnapMedia is not allowed to write to storage. Allow it in the device settings and try again.';
+
+  @override
+  String get failureUnknown => 'That download failed. Try again.';
 }
