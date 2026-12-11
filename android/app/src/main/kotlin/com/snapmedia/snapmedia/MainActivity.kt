@@ -1,9 +1,12 @@
 package com.snapmedia.snapmedia
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
@@ -19,6 +22,9 @@ class MainActivity : FlutterActivity() {
     private val playbackChannelName = "com.snapmedia.app/playback"
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    private val notificationPermissionRequest = 4801
+    private var pendingPermissionResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -79,9 +85,49 @@ class MainActivity : FlutterActivity() {
                     PlaybackService.hide(this)
                     result.success(null)
                 }
+                "requestNotificationPermission" -> requestNotificationPermission(result)
                 else -> result.notImplemented()
             }
         }
+    }
+
+    /// The media notification is a foreground service notification, which
+    /// Android 13 and later also hide until POST_NOTIFICATIONS is granted.
+    private fun requestNotificationPermission(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            result.success(true)
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            result.success(true)
+            return
+        }
+        if (pendingPermissionResult != null) {
+            // A dialog is already up; the answer to that one covers both.
+            result.success(false)
+            return
+        }
+        pendingPermissionResult = result
+        requestPermissions(
+            arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+            notificationPermissionRequest
+        )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != notificationPermissionRequest) return
+        val pending = pendingPermissionResult ?: return
+        pendingPermissionResult = null
+        val granted = grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED
+        pending.success(granted)
     }
 
     override fun onDestroy() {

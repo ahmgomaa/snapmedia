@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,6 +10,7 @@ import 'package:video_player/video_player.dart';
 import 'package:snapmedia/l10n/l10n.dart';
 import 'package:snapmedia/models/download_task.dart';
 import 'package:snapmedia/screens/full_player_screen.dart';
+import 'package:snapmedia/services/playback_notification_service.dart';
 import 'package:snapmedia/services/playback_position_store.dart';
 import 'package:snapmedia/services/player_controller_service.dart';
 import 'package:snapmedia/widgets/playback_seek_bar.dart';
@@ -527,6 +529,78 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(player.playbackSpeed, 1.5);
+    });
+  });
+
+  group('PlaybackNotificationService', () {
+    const channel = MethodChannel('snapmedia.test/playback');
+
+    Future<List<String>> recordCalls({required bool granted}) async {
+      final calls = <String>[];
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        if (call.method == 'requestNotificationPermission') return granted;
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      return calls;
+    }
+
+    Future<void> showOnce(PlaybackNotificationService service) {
+      return service.show(
+        title: 'Clip',
+        subtitle: 'M4A • Offline',
+        isPlaying: true,
+        position: const Duration(seconds: 10),
+        duration: const Duration(minutes: 2),
+        canSkipNext: false,
+        canSkipPrevious: false,
+      );
+    }
+
+    testWidgets('asks for the notification permission once, then shows',
+        (tester) async {
+      final calls = await recordCalls(granted: true);
+      final service = PlaybackNotificationService(
+        channel: channel,
+        supportedOverride: true,
+      );
+
+      await showOnce(service);
+      await showOnce(service);
+
+      expect(
+        calls,
+        ['requestNotificationPermission', 'show', 'show'],
+      );
+    });
+
+    testWidgets('still shows the notification when the permission is refused',
+        (tester) async {
+      final calls = await recordCalls(granted: false);
+      final service = PlaybackNotificationService(
+        channel: channel,
+        supportedOverride: true,
+      );
+
+      await showOnce(service);
+
+      expect(calls, ['requestNotificationPermission', 'show']);
+    });
+
+    testWidgets('does nothing where the platform side is absent',
+        (tester) async {
+      final calls = await recordCalls(granted: true);
+      final service = PlaybackNotificationService(
+        channel: channel,
+        supportedOverride: false,
+      );
+
+      await showOnce(service);
+
+      expect(calls, isEmpty);
     });
   });
 
