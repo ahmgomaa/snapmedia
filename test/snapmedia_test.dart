@@ -192,13 +192,16 @@ void main() {
         thumbnailUrl: 'https://example.test/thumb.jpg',
         sourceName: 'example.test',
         formats: [
+          // A real audio stream. An "extract the audio out of this video"
+          // option is not offered any more: the engine fetches streams, it
+          // cannot transcode one out of a video.
           MediaFormatOption(
-            id: 'bbb_extract_m4a',
-            label: 'Extract Audio (M4A)',
+            id: 'bbb_m4a',
+            label: 'Audio M4A',
             container: 'm4a',
             isAudio: true,
-            requiresAudioExtraction: true,
-            url: 'https://example.test/bbb.mp4',
+            requiresAudioExtraction: false,
+            url: 'https://example.test/bbb.m4a',
             sizeBytes: 8663000,
             qualityBadge: 'M4A',
           ),

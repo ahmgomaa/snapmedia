@@ -32,6 +32,10 @@ class MainActivity : FlutterActivity() {
         // never did, so a download started from the app had no notification
         // and its foreground service was killed for it.
         DownloadNotifications.requestIfNeeded(this)
+        // Below Android 10 the engine writes a plain file into Download/SnapMedia,
+        // which needs WRITE_EXTERNAL_STORAGE. Nothing asked for it, so a fresh
+        // install on those releases was refused at the first write.
+        StoragePermission.requestIfNeeded(this)
         val extractor = ExtractorBridge(applicationContext)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ExtractorBridge.CHANNEL)
             .setMethodCallHandler(extractor)
@@ -134,6 +138,7 @@ class MainActivity : FlutterActivity() {
         // both jobs: explain a denial, and answer the in-app request that is
         // waiting on the result.
         DownloadNotifications.explainIfDenied(this, requestCode, grantResults)
+        StoragePermission.explainIfDenied(this, requestCode, grantResults)
         if (requestCode != notificationPermissionRequest) return
         val pending = pendingPermissionResult ?: return
         pendingPermissionResult = null
