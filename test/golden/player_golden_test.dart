@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:snapmedia/l10n/l10n.dart';
 import 'package:snapmedia/models/download_task.dart';
 import 'package:snapmedia/screens/full_player_screen.dart';
 import 'package:snapmedia/services/player_controller_service.dart';
@@ -93,6 +94,8 @@ void main() {
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: AppTheme.darkTheme,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: const <Locale>[Locale('en'), Locale('ar')],
           home: const FullPlayerScreen(),
         ),
       ),
