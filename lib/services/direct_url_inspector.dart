@@ -39,6 +39,10 @@ class DirectUrlInspector {
     // Why the HEAD/Range probe failed, when it did: a request that never got
     // an answer is the network's fault, not a link the app cannot read.
     FailureCause? probeFailure;
+    // The probe accepts every status below 500 so a permissive host still
+    // answers, which means a 403/404/410 comes back as a response rather than
+    // an exception; it still says the link it was given is dead.
+    int? probeStatus;
 
     try {
       final headResp = await _dio.head<dynamic>(
@@ -47,6 +51,7 @@ class DirectUrlInspector {
           validateStatus: (s) => s != null && s < 500,
         ),
       );
+      probeStatus = headResp.statusCode;
       if (headResp.statusCode != null &&
           headResp.statusCode! >= 200 &&
           headResp.statusCode! < 400) {
@@ -63,6 +68,7 @@ class DirectUrlInspector {
             validateStatus: (s) => s != null && s < 500,
           ),
         );
+        probeStatus = rangeResp.statusCode ?? probeStatus;
         contentType =
             rangeResp.headers.value('content-type')?.toLowerCase() ?? '';
         final contentRange = rangeResp.headers.value('content-range') ?? '';
@@ -77,6 +83,10 @@ class DirectUrlInspector {
       probeFailure = classifyDownloadFailure(e);
     } catch (_) {
       // Fall back to extension inspection if HEAD/Range fails on permissive server.
+    }
+    if (probeFailure == null &&
+        (probeStatus == 403 || probeStatus == 404 || probeStatus == 410)) {
+      probeFailure = FailureCause.linkExpired;
     }
 
     final pathLower = uri.path.toLowerCase();
@@ -102,9 +112,11 @@ class DirectUrlInspector {
         ['mp4', 'webm', 'ogv'].contains(ext);
 
     if (!isAudio && !isVideo) {
-      // With no media extension and no answer from the host, the cause is why
-      // the probe failed; otherwise it is a link this app does not read.
-      if (ext.isEmpty && probeFailure != null) {
+      // Nothing here says this is media: no media extension, and no media
+      // content type. When the probe failed, the cause is why it failed; a
+      // suffix the app does not know (a .php endpoint, say) is no evidence
+      // that the link is unreadable, because the host never answered.
+      if (probeFailure != null) {
         throw CauseFailure(probeFailure);
       }
       throw const CauseFailure(FailureCause.unknownLink);

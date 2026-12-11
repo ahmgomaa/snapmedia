@@ -160,4 +160,37 @@ void main() {
     // The container stays Latin, wrapped so it reads correctly inside Arabic.
     expect(labels.first, contains('MP4'));
   });
+
+  test('a link the host says is gone is an expired link, not a mystery',
+      () async {
+    for (final status in [403, 404, 410]) {
+      final inspector = inspectorThat((_) => body(status));
+      Object? thrown;
+      try {
+        await inspector.inspectDirectUrl('https://example.test/watch', english);
+      } catch (e) {
+        thrown = e;
+      }
+      expect(causeOf(thrown!), FailureCause.linkExpired, reason: 'status $status');
+    }
+  });
+
+  test('a script suffix does not hide a network failure', () async {
+    final inspector = inspectorThat(
+      (request) => throw DioException.connectionError(
+        requestOptions: request,
+        reason: 'no route to host',
+      ),
+    );
+    Object? thrown;
+    try {
+      await inspector.inspectDirectUrl(
+        'https://example.test/download.php?id=7',
+        english,
+      );
+    } catch (e) {
+      thrown = e;
+    }
+    expect(causeOf(thrown!), FailureCause.network);
+  });
 }
