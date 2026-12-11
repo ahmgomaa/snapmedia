@@ -4,21 +4,27 @@ class FormatUtils {
   /// [unknown] is the localized label for a size the app does not know yet;
   /// the units stay in Latin script on purpose, since MB and GB read that way
   /// in Arabic too.
-  static String formatBytes(int? bytes, {String unknown = 'Unknown size'}) {
+  static String formatBytes(
+    int? bytes, {
+    String unknown = 'Unknown size',
+    bool approximate = false,
+  }) {
     if (bytes == null || bytes < 0) return unknown;
     if (bytes == 0) return '0 B';
+    // A size the site did not state is marked, so nobody plans around a guess.
+    final mark = approximate ? '~' : '';
     const kb = 1024.0;
     const mb = kb * 1024.0;
     const gb = mb * 1024.0;
 
     if (bytes >= gb) {
-      return '${(bytes / gb).toStringAsFixed(2)} GB';
+      return '$mark${(bytes / gb).toStringAsFixed(2)} GB';
     }
     if (bytes >= mb) {
-      return '${(bytes / mb).toStringAsFixed(1)} MB';
+      return '$mark${(bytes / mb).toStringAsFixed(1)} MB';
     }
     if (bytes >= kb) {
-      return '${(bytes / kb).toStringAsFixed(0)} KB';
+      return '$mark${(bytes / kb).toStringAsFixed(0)} KB';
     }
     return '$bytes B';
   }

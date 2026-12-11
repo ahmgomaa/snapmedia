@@ -5,17 +5,23 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 
-import com.snapmedia.snapmedia.extractor.ExtractorRegistry;
-import com.snapmedia.snapmedia.extractor.SiteExtractor;
-import com.snapmedia.snapmedia.extractor.SiteFormat;
-import com.snapmedia.snapmedia.extractor.VideoResult;
+import com.snapmedia.snapmedia.extractor.site.HttpFetcher;
+import com.snapmedia.snapmedia.extractor.site.Kind;
+import com.snapmedia.snapmedia.extractor.site.MediaFormat;
+import com.snapmedia.snapmedia.extractor.site.MediaResult;
+import com.snapmedia.snapmedia.extractor.site.Site;
+import com.snapmedia.snapmedia.extractor.site.SiteFailure;
+import com.snapmedia.snapmedia.extractor.site.Sites;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Works out what a link offers. yt-dlp answers first for every link; a direct media URL and a
- * page whose HTML shows the file are the fallbacks when the extractor cannot read it.
+ * Works out what a link offers.
+ *
+ * A link a site engine claims is answered by that engine and nothing else: if the engine fails, the
+ * person reads why, and no older code quietly tries instead. Only an ordinary page - one no engine
+ * claims - goes on to the direct-media and page-scan paths.
  */
 public final class FormatResolver {
 
@@ -35,41 +41,30 @@ public final class FormatResolver {
                 List<MediaItem> items = new ArrayList<>();
                 String error = "";
 
-                SiteExtractor site = ExtractorRegistry.find(link);
+                Site site = Sites.find(link);
+                boolean pending = false;
                 if (site != null) {
                     try {
-                        VideoResult found = site.extract(link);
-                        if (found != null && !found.isEmpty()) {
-                            if (!TextUtils.isEmpty(found.title)) {
-                                title = found.title;
-                            }
-                            for (SiteFormat format : found.formats) {
-                                MediaItem item = new MediaItem(format.url, link, title,
-                                        format.mime, format.extension,
-                                        format.kind == SiteFormat.AUDIO
-                                                ? MediaItem.KIND_AUDIO : MediaItem.KIND_VIDEO,
-                                        format.width, format.height, format.sizeBytes, site.name());
-                                item.headers.putAll(format.headers);
-                                // The audio stream the extractor paired with this video-only
-                                // format travels with it, so the picker can offer the joined
-                                // file and the engine has what it needs to fetch both halves.
-                                if (!TextUtils.isEmpty(format.audioUrl)) {
-                                    item.audioUrl = format.audioUrl;
-                                    item.audioMime = format.audioMime;
-                                    item.audioExtension = format.audioExtension;
-                                    item.audioHeaders.putAll(format.audioHeaders);
-                                }
-                                items.add(item);
-                            }
+                        MediaResult found = site.resolve(link, new HttpFetcher());
+                        if (!TextUtils.isEmpty(found.title)) {
+                            title = found.title;
                         }
+                        for (MediaFormat format : found.formats) {
+                            items.add(itemOf(format, link, title, Sites.displayName(found.site)));
+                        }
+                    } catch (SiteFailure failure) {
+                        error = failure.sentence;
                     } catch (Throwable t) {
-                        error = t.getMessage() == null ? "" : t.getMessage();
+                        error = "Something went wrong reading that link. Try again in a moment.";
                     }
-                }
-
-                if (items.isEmpty() && YtDlpEngine.isAvailable() && YtDlpEngine.awaitReady(3000)) {
+                } else if (Sites.isPending(link)) {
+                    // The site is known and its engine is not written yet. Say so rather than
+                    // letting another reader guess at the page.
+                    pending = true;
+                    error = Sites.pendingFailure().sentence;
+                } else if (YtDlpEngine.isAvailable() && YtDlpEngine.awaitReady(3000)) {
                     try {
-                        java.util.List<MediaItem> extracted = YtDlpEngine.formats(link);
+                        List<MediaItem> extracted = YtDlpEngine.formats(link);
                         if (extracted != null && !extracted.isEmpty()) {
                             items.addAll(extracted);
                             if (!TextUtils.isEmpty(extracted.get(0).title)) {
@@ -82,14 +77,14 @@ public final class FormatResolver {
                     }
                 }
 
-                if (items.isEmpty()) {
+                if (items.isEmpty() && !pending) {
                     MediaItem direct = MediaDetector.detect(link, link, null, null, "shared");
                     boolean hls = direct != null
                             && (MediaDetector.isHlsUrl(link) || MediaDetector.isDashUrl(link));
                     if (direct != null && (!direct.isStream() || hls)) {
                         items.add(direct);
                         error = "";
-                    } else {
+                    } else if (site == null) {
                         String html = PageMediaFinder.fetch(link);
                         if (!TextUtils.isEmpty(html)) {
                             List<MediaItem> fromPage = PageMediaFinder.find(html, link, title);
@@ -116,6 +111,24 @@ public final class FormatResolver {
                 });
             }
         }, "format-resolver").start();
+    }
+
+    /** One contract row as the picker's item. */
+    private static MediaItem itemOf(MediaFormat format, String link, String title, String siteName) {
+        MediaItem item = new MediaItem(format.url, link, title, format.mime, format.container,
+                format.kind == Kind.AUDIO ? MediaItem.KIND_AUDIO : MediaItem.KIND_VIDEO,
+                format.width, format.height, format.sizeBytes, siteName);
+        item.sizeApproximate = format.sizeApproximate;
+        item.headers.putAll(format.headers);
+        // The audio stream the site paired with this video-only row travels with it, so the picker
+        // can offer the joined file and the engine has what it needs to fetch both halves.
+        if (format.pair != null && !format.pair.isEmpty()) {
+            item.audioUrl = format.pair.url;
+            item.audioMime = format.pair.mime;
+            item.audioExtension = format.pair.container;
+            item.audioHeaders.putAll(format.pair.headers);
+        }
+        return item;
     }
 
     public static String hostOf(String link) {

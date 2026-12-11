@@ -270,7 +270,8 @@ class _LinkScreenState extends State<LinkScreen> {
                   title: Text(format.label),
                   subtitle: Text(
                     format.sizeBytes > 0
-                        ? FormatUtils.formatBytes(format.sizeBytes)
+                        ? FormatUtils.formatBytes(format.sizeBytes,
+                            approximate: format.sizeApproximate)
                         : format.container.toUpperCase(),
                   ),
                   trailing: IconButton(

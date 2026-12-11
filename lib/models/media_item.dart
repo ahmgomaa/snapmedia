@@ -8,6 +8,7 @@ class MediaFormatOption {
     this.isImage = false,
     required this.url,
     this.sizeBytes,
+    this.sizeApproximate = false,
     this.qualityBadge,
     this.headers = const {},
     this.height = 0,
@@ -28,6 +29,10 @@ class MediaFormatOption {
   final bool isImage;
   final String url;
   final int? sizeBytes;
+
+  /// True when [sizeBytes] was worked out from the stream's own numbers rather
+  /// than stated by the site, so the picker shows it as an estimate.
+  final bool sizeApproximate;
   final String? qualityBadge;
 
   /// Request headers the site needs for the file itself (Referer, User-Agent).
@@ -60,6 +65,7 @@ class MediaFormatOption {
     bool? isImage,
     String? url,
     int? sizeBytes,
+    bool? sizeApproximate,
     String? qualityBadge,
     Map<String, String>? headers,
     int? height,
@@ -79,6 +85,7 @@ class MediaFormatOption {
       isImage: isImage ?? this.isImage,
       url: url ?? this.url,
       sizeBytes: sizeBytes ?? this.sizeBytes,
+      sizeApproximate: sizeApproximate ?? this.sizeApproximate,
       qualityBadge: qualityBadge ?? this.qualityBadge,
       height: height ?? this.height,
       hasAudio: hasAudio ?? this.hasAudio,

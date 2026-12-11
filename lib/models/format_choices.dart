@@ -68,6 +68,12 @@ class FormatChoice {
     final audioSize = isPair ? (audioForPair?.sizeBytes ?? 0) : 0;
     return videoSize + audioSize;
   }
+
+  /// True when any part of that total was worked out rather than stated.
+  bool sizeIsApproximate(MediaFormatOption stream) {
+    if (stream.sizeApproximate) return true;
+    return isPair && (audioForPair?.sizeApproximate ?? false);
+  }
 }
 
 /// Everything the picker needs to render one item, worked out once.
@@ -273,5 +279,12 @@ class FormatPick {
     final choice = this.choice;
     if (choice == null) return stream.sizeBytes;
     return choice.sizeOf(stream);
+  }
+
+  /// True when the shown size is an estimate rather than a stated one.
+  bool get sizeApproximate {
+    final choice = this.choice;
+    if (choice == null) return stream.sizeApproximate;
+    return choice.sizeIsApproximate(stream);
   }
 }

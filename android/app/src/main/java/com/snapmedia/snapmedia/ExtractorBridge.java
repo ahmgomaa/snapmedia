@@ -5,6 +5,14 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
 
+import com.snapmedia.snapmedia.extractor.site.HttpFetcher;
+import com.snapmedia.snapmedia.extractor.site.Kind;
+import com.snapmedia.snapmedia.extractor.site.MediaFormat;
+import com.snapmedia.snapmedia.extractor.site.MediaResult;
+import com.snapmedia.snapmedia.extractor.site.Site;
+import com.snapmedia.snapmedia.extractor.site.SiteFailure;
+import com.snapmedia.snapmedia.extractor.site.Sites;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -14,7 +22,12 @@ import io.flutter.plugin.common.EventChannel;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
 
-/** Flutter side of the yt-dlp engine: format listing, download start, and a progress stream. */
+/**
+ * Flutter side of the extractors: format listing, download start, and a progress stream.
+ *
+ * Every site goes through {@link Sites} and the contract behind it. There is no second path: a link
+ * no engine claims comes back as a sentence, never as a result from older code.
+ */
 public final class ExtractorBridge implements MethodChannel.MethodCallHandler, EventChannel.StreamHandler {
 
     public static final String CHANNEL = "com.snapmedia.app/extractor";
@@ -27,7 +40,6 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
 
     public ExtractorBridge(Context context) {
         this.context = context.getApplicationContext();
-        com.snapmedia.snapmedia.extractor.PoTokenStore.attach(this.context);
         // Native flavor: isAvailable() is false and nothing starts. ytdlp flavor: this is the
         // call that used to be missing, which left the whole engine inert.
         if (YtDlpEngine.isAvailable()) {
@@ -81,7 +93,7 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
                 map.put("ready", true);
                 map.put("updating", false);
                 map.put("error", "");
-                map.put("extractors", com.snapmedia.snapmedia.extractor.ExtractorRegistry.names());
+                map.put("extractors", Sites.displayNames());
                 map.put("engine", YtDlpEngine.isAvailable() ? "ytdlp+native" : "native");
                 result.success(map);
                 return;
@@ -95,32 +107,27 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
                 new Thread(new Runnable() {
                     @Override
                     public void run() {
+                        final Site site = Sites.find(url);
+                        if (site == null) {
+                            fail(result, Sites.isPending(url)
+                                    ? Sites.pendingFailure() : Sites.unknownLinkFailure());
+                            return;
+                        }
                         try {
-                            com.snapmedia.snapmedia.extractor.SiteExtractor site =
-                                    com.snapmedia.snapmedia.extractor.ExtractorRegistry.find(url);
-                            if (site == null) {
-                                MAIN.post(new Runnable() {
-                                    @Override
-                                    public void run() {
-                                        result.error("NO_EXTRACTOR", "no extractor for that site", null);
-                                    }
-                                });
-                                return;
-                            }
-                            final com.snapmedia.snapmedia.extractor.VideoResult found = site.extract(url);
+                            MediaResult found = site.resolve(url, new HttpFetcher());
                             final Map<String, Object> payload = new HashMap<>();
                             payload.put("title", found.title);
                             payload.put("author", found.author);
                             payload.put("thumbnailUrl", found.thumbnailUrl);
                             payload.put("durationSeconds", found.durationSeconds);
-                            payload.put("site", found.site);
+                            payload.put("site", Sites.displayName(found.site));
                             payload.put("logLine", found.logLine);
                             List<Map<String, Object>> formats = new ArrayList<>();
-                            for (com.snapmedia.snapmedia.extractor.SiteFormat format : found.formats) {
+                            for (MediaFormat format : found.formats) {
                                 Map<String, Object> entry = new HashMap<>();
-                                entry.put("label", format.label());
-                                entry.put("quality", format.quality);
-                                entry.put("container", format.extension);
+                                entry.put("label", format.qualityLabel);
+                                entry.put("quality", format.qualityLabel);
+                                entry.put("container", format.container);
                                 entry.put("mime", format.mime);
                                 // The Dart side decides audio/image/video from this
                                 // string alone, so an image must never arrive as
@@ -129,17 +136,23 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
                                 entry.put("height", format.height);
                                 entry.put("width", format.width);
                                 entry.put("sizeBytes", format.sizeBytes);
+                                // A size worked out from the stream's own numbers, not stated by
+                                // the site, travels flagged so the picker can mark it as an estimate.
+                                entry.put("sizeApproximate", format.sizeApproximate);
                                 entry.put("bitrateKbps", format.bitrateKbps);
                                 entry.put("url", format.url);
                                 entry.put("hasAudio", format.hasAudio);
-                                entry.put("headers", format.headers);
-                                // The audio stream this video-only format should be muxed with,
-                                // and the headers its request needs. Empty when the extractor
-                                // could not find one it can be joined with.
-                                entry.put("audioUrl", format.audioUrl);
-                                entry.put("audioMime", format.audioMime);
-                                entry.put("audioExtension", format.audioExtension);
-                                entry.put("audioHeaders", format.audioHeaders);
+                                entry.put("headers", new HashMap<>(format.headers));
+                                // The audio stream this video-only format is joined with, and the
+                                // headers its request needs. Empty when the site found none it can
+                                // be joined with.
+                                entry.put("audioUrl", format.pair == null ? "" : format.pair.url);
+                                entry.put("audioMime", format.pair == null ? "" : format.pair.mime);
+                                entry.put("audioExtension",
+                                        format.pair == null ? "" : format.pair.container);
+                                entry.put("audioHeaders", format.pair == null
+                                        ? new HashMap<String, String>()
+                                        : new HashMap<>(format.pair.headers));
                                 formats.add(entry);
                             }
                             payload.put("formats", formats);
@@ -149,15 +162,12 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
                                     result.success(payload);
                                 }
                             });
+                        } catch (final SiteFailure failure) {
+                            fail(result, failure);
                         } catch (final Throwable t) {
-                            final String message = t.getMessage() == null
-                                    ? "could not read that link" : t.getMessage();
-                            MAIN.post(new Runnable() {
-                                @Override
-                                public void run() {
-                                    result.error("EXTRACT_FAILED", message, null);
-                                }
-                            });
+                            fail(result, new SiteFailure(SiteFailure.Cause.NETWORK,
+                                    "Something went wrong reading that link. Try again in a moment.",
+                                    String.valueOf(t)));
                         }
                     }
                 }, "extractor-resolve").start();
@@ -171,43 +181,29 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
         }
     }
 
+    /**
+     * Reports a failure to Flutter. The code is the cause, so the app can pick its own words; the
+     * message is the sentence written for a person, never a developer string.
+     */
+    private static void fail(MethodChannel.Result result, final SiteFailure failure) {
+        final String code = failure.cause.name();
+        final String message = failure.sentence;
+        MAIN.post(new Runnable() {
+            @Override
+            public void run() {
+                result.error(code, message, null);
+            }
+        });
+    }
+
     /** The kind the Flutter side maps to its own format flags. */
-    private static String kindOf(int kind) {
-        if (kind == com.snapmedia.snapmedia.extractor.SiteFormat.AUDIO) {
+    private static String kindOf(Kind kind) {
+        if (kind == Kind.AUDIO) {
             return "audio";
         }
-        if (kind == com.snapmedia.snapmedia.extractor.SiteFormat.IMAGE) {
+        if (kind == Kind.IMAGE) {
             return "image";
         }
         return "video";
-    }
-
-    @SuppressWarnings("unused")
-    private static String kindName(int kind) {
-        if (kind == com.snapmedia.snapmedia.extractor.SiteFormat.AUDIO) {
-            return "audio";
-        }
-        if (kind == com.snapmedia.snapmedia.extractor.SiteFormat.IMAGE) {
-            return "image";
-        }
-        return "video";
-    }
-
-    @SuppressWarnings("unused")
-    private static Map<String, Object> toMap(MediaItem item) {
-        Map<String, Object> map = new HashMap<>();
-        map.put("label", item.metaLine());
-        map.put("quality", item.qualityLabel());
-        map.put("container", item.extension == null ? "" : item.extension);
-        map.put("mime", item.mime == null ? "" : item.mime);
-        map.put("selector", item.formatSelector == null ? "" : item.formatSelector);
-        map.put("kind", item.kindLabel());
-        map.put("height", item.height);
-        map.put("width", item.width);
-        map.put("sizeBytes", item.sizeHint);
-        map.put("title", item.title == null ? "" : item.title);
-        map.put("url", item.url == null ? "" : item.url);
-        map.put("pageUrl", item.pageUrl == null ? "" : item.pageUrl);
-        return map;
     }
 }
