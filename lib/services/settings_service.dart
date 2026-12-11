@@ -6,7 +6,6 @@ class SettingsService extends ChangeNotifier {
   static const String _keyWifiOnly = 'snapmedia_wifi_only';
   static const String _keyMaxConcurrent = 'snapmedia_max_concurrent';
   static const String _keySpeedLimitKbps = 'snapmedia_speed_limit_kbps';
-  static const String _keySearchHistory = 'snapmedia_search_history';
 
   SharedPreferences? _prefs;
 
@@ -14,14 +13,12 @@ class SettingsService extends ChangeNotifier {
   bool _wifiOnly = false;
   int _maxConcurrentDownloads = 2;
   int _speedLimitKbps = 0;
-  List<String> _searchHistory = [];
 
   ThemeMode get themeMode => _themeMode;
   bool get isDarkMode => _themeMode == ThemeMode.dark;
   bool get wifiOnly => _wifiOnly;
   int get maxConcurrentDownloads => _maxConcurrentDownloads;
   int get speedLimitKbps => _speedLimitKbps;
-  List<String> get searchHistory => List.unmodifiable(_searchHistory);
 
   Future<void> init([SharedPreferences? prefs]) async {
     _prefs = prefs ?? await SharedPreferences.getInstance();
@@ -34,7 +31,6 @@ class SettingsService extends ChangeNotifier {
         (_prefs?.getInt(_keyMaxConcurrent) ?? 2).clamp(1, 4);
     _speedLimitKbps = _prefs?.getInt(_keySpeedLimitKbps) ?? 0;
 
-    _searchHistory = _prefs?.getStringList(_keySearchHistory) ?? [];
     notifyListeners();
   }
 
@@ -70,27 +66,4 @@ class SettingsService extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> addSearchQuery(String query) async {
-    final trimmed = query.trim();
-    if (trimmed.isEmpty) return;
-    final updated = [
-      trimmed,
-      ..._searchHistory.where((q) => q.toLowerCase() != trimmed.toLowerCase()),
-    ];
-    _searchHistory = updated.take(10).toList();
-    await _prefs?.setStringList(_keySearchHistory, _searchHistory);
-    notifyListeners();
-  }
-
-  Future<void> removeSearchQuery(String query) async {
-    _searchHistory = _searchHistory.where((q) => q != query).toList();
-    await _prefs?.setStringList(_keySearchHistory, _searchHistory);
-    notifyListeners();
-  }
-
-  Future<void> clearSearchHistory() async {
-    _searchHistory = [];
-    await _prefs?.remove(_keySearchHistory);
-    notifyListeners();
-  }
 }

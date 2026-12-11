@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:video_player/video_player.dart';
 import '../models/download_task.dart';
-import '../models/media_item.dart';
 
 class NowPlayingItem {
   const NowPlayingItem({
@@ -14,6 +13,7 @@ class NowPlayingItem {
     required this.isLocalFile,
     required this.isAudio,
     this.mediaItem,
+    this.downloadTask,
   });
 
   final String id;
@@ -24,6 +24,7 @@ class NowPlayingItem {
   final bool isLocalFile;
   final bool isAudio;
   final MediaItem? mediaItem;
+  final DownloadTask? downloadTask;
 }
 
 class PlayerControllerService extends ChangeNotifier {
@@ -53,67 +54,6 @@ class PlayerControllerService extends ChangeNotifier {
 
   bool get hasNext => _currentIndex < _queue.length - 1;
   bool get hasPrevious => _currentIndex > 0;
-
-  Future<void> playMediaItem(
-    MediaItem item, {
-    List<MediaItem>? playlist,
-    bool startMinimized = false,
-  }) async {
-    final streamUrl = item.previewStreamUrl ??
-        item.formats
-            .where((f) => !f.requiresAudioExtraction)
-            .firstOrNull
-            ?.url;
-    if (streamUrl == null || streamUrl.isEmpty) return;
-
-    final nowPlaying = NowPlayingItem(
-      id: item.id,
-      title: item.title,
-      subtitle: '${item.author} • ${item.sourceName}',
-      thumbnailUrl: item.thumbnailUrl,
-      sourceUrlOrPath: streamUrl,
-      isLocalFile: false,
-      isAudio: item.isAudioOnly ||
-          streamUrl.toLowerCase().endsWith('.mp3') ||
-          streamUrl.toLowerCase().endsWith('.ogg') ||
-          streamUrl.toLowerCase().endsWith('.m4a'),
-      mediaItem: item,
-    );
-
-    final mappedQueue = (playlist ?? [item])
-        .where((m) =>
-            (m.previewStreamUrl ??
-                m.formats
-                    .where((f) => !f.requiresAudioExtraction)
-                    .firstOrNull
-                    ?.url) !=
-            null)
-        .map((m) {
-      final url = m.previewStreamUrl ??
-          m.formats.where((f) => !f.requiresAudioExtraction).first.url;
-      return NowPlayingItem(
-        id: m.id,
-        title: m.title,
-        subtitle: '${m.author} • ${m.sourceName}',
-        thumbnailUrl: m.thumbnailUrl,
-        sourceUrlOrPath: url,
-        isLocalFile: false,
-        isAudio: m.isAudioOnly ||
-            url.toLowerCase().endsWith('.mp3') ||
-            url.toLowerCase().endsWith('.ogg') ||
-            url.toLowerCase().endsWith('.m4a'),
-        mediaItem: m,
-      );
-    }).toList();
-
-    final idx = mappedQueue.indexWhere((q) => q.id == nowPlaying.id);
-    await _loadAndPlay(
-      nowPlaying,
-      queue: mappedQueue.isEmpty ? [nowPlaying] : mappedQueue,
-      index: idx >= 0 ? idx : 0,
-      startMinimized: startMinimized,
-    );
-  }
 
   Future<void> playDownloadedTask(
     DownloadTask task, {

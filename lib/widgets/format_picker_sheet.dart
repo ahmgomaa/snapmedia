@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/media_item.dart';
 import '../services/download_manager_service.dart';
-import '../services/open_media_api_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import 'media_thumbnail.dart';
@@ -42,7 +41,6 @@ class FormatPickerSheet extends StatefulWidget {
 
 class _FormatPickerSheetState extends State<FormatPickerSheet> {
   late MediaItem _resolvedItem;
-  bool _loadingFormats = false;
   String? _selectedFormatId;
 
   @override
@@ -51,23 +49,7 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
     _resolvedItem = widget.item;
     if (_resolvedItem.formats.isNotEmpty) {
       _selectedFormatId = _resolvedItem.formats.first.id;
-    } else {
-      _resolveDynamicFormats();
     }
-  }
-
-  Future<void> _resolveDynamicFormats() async {
-    setState(() => _loadingFormats = true);
-    final api = context.read<OpenMediaApiService>();
-    final updated = await api.resolveFormats(widget.item);
-    if (!mounted) return;
-    setState(() {
-      _resolvedItem = updated;
-      _loadingFormats = false;
-      if (_resolvedItem.formats.isNotEmpty) {
-        _selectedFormatId = _resolvedItem.formats.first.id;
-      }
-    });
   }
 
   @override
@@ -141,31 +123,17 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
             ),
             const Divider(height: 1),
             Expanded(
-              child: _loadingFormats
+              child: _resolvedItem.formats.isEmpty
                   ? const Center(
                       child: Padding(
                         padding: EdgeInsets.all(24),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            CircularProgressIndicator(),
-                            SizedBox(height: 12),
-                            Text('Fetching available formats...'),
-                          ],
+                        child: Text(
+                          'No directly downloadable MP4/MP3/WebM streams were found for this item.',
+                          textAlign: TextAlign.center,
                         ),
                       ),
                     )
-                  : _resolvedItem.formats.isEmpty
-                      ? const Center(
-                          child: Padding(
-                            padding: EdgeInsets.all(24),
-                            child: Text(
-                              'No directly downloadable MP4/MP3/WebM streams were found for this item.',
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        )
-                      : ListView(
+                  : ListView(
                           controller: scrollController,
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                           children: [
