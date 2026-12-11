@@ -42,6 +42,20 @@ android {
         buildConfig = true
     }
 
+    flavorDimensions += "engine"
+    productFlavors {
+        // Own site extractors only. Lean APK.
+        create("native") {
+            dimension = "engine"
+            versionNameSuffix = "-native"
+        }
+        // Adds yt-dlp (youtubedl-android) and its ffmpeg module beside the own extractors.
+        create("ytdlp") {
+            dimension = "engine"
+            versionNameSuffix = "-ytdlp"
+        }
+    }
+
     buildTypes {
         release {
             // Signed with the debug key so a personal build installs over the previous one.
@@ -67,6 +81,9 @@ flutter {
 dependencies {
     // Rhino runs YouTube's own player JavaScript on the device for the signature and n parameters.
     implementation("org.mozilla:rhino:1.7.15")
+    // yt-dlp is compiled into the ytdlp flavor only; the native flavor has no Python runtime.
+    "ytdlpImplementation"("io.github.junkfood02.youtubedl-android:library:0.13.2")
+    "ytdlpImplementation"("io.github.junkfood02.youtubedl-android:ffmpeg:0.13.2")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.recyclerview:recyclerview:1.3.2")

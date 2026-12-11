@@ -76,6 +76,7 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
                 map.put("updating", false);
                 map.put("error", "");
                 map.put("extractors", com.snapmedia.snapmedia.extractor.ExtractorRegistry.names());
+                map.put("engine", YtDlpEngine.isAvailable() ? "ytdlp+native" : "native");
                 result.success(map);
                 return;
             }

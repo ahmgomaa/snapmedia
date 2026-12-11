@@ -25,8 +25,8 @@ public class YouTubeExtractor implements SiteExtractor {
     private static final Pattern ID_SHORTS = Pattern.compile("/(?:shorts|embed|live|v)/([A-Za-z0-9_-]{11})");
     private static final Pattern ID_BARE = Pattern.compile("youtu\\.be/([A-Za-z0-9_-]{11})");
 
-    private static final String KEY_WEB = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8";
-    private static final String KEY_ANDROID = "AIzaSyA8eiZmM1FaDVjRy-df2KTyQ_vz_yYM39w";
+    private static final String KEY_WEB = YouTubeClientKeys.WEB;
+    private static final String KEY_ANDROID = YouTubeClientKeys.ANDROID;
     private static final String PLAYER = "https://www.youtube.com/youtubei/v1/player";
 
     /** One InnerTube client. Order matters: cheapest and most permissive first. */
