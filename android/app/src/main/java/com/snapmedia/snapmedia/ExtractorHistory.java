@@ -36,6 +36,8 @@ public final class ExtractorHistory {
     private static Context appContext;
     private static JSONArray cache;
     private static boolean writePending;
+    /** A change arrived while a write was in flight; the writer loops once more for it. */
+    private static boolean dirty;
 
     private ExtractorHistory() {
     }
@@ -169,22 +171,41 @@ public final class ExtractorHistory {
     }
 
     private static void scheduleWriteLocked() {
-        if (writePending || appContext == null) {
+        if (appContext == null) {
+            return;
+        }
+        dirty = true;
+        if (writePending) {
+            // The writer is busy; it will pick this change up before it finishes.
             return;
         }
         writePending = true;
-        final String body = cache == null ? "[]" : cache.toString();
         final Context context = appContext;
-        WRITER.execute(() -> {
+        WRITER.execute(() -> writeLoop(context));
+    }
+
+    /**
+     * Writes until nothing is dirty. The old version dropped any change that landed while a write
+     * was in flight, which lost the final "done" state of a download.
+     */
+    private static void writeLoop(Context context) {
+        while (true) {
+            String body;
+            synchronized (LOCK) {
+                if (!dirty) {
+                    writePending = false;
+                    return;
+                }
+                dirty = false;
+                body = cache == null ? "[]" : cache.toString();
+            }
             try {
-                prefs(context).edit().putString(KEY, body).apply();
+                // commit, not apply: this runs on the writer thread and the last write of a
+                // finished download has to be on disk before the process can go away.
+                prefs(context).edit().putString(KEY, body).commit();
             } catch (Throwable t) {
                 Log.w(TAG, "could not save the download history", t);
-            } finally {
-                synchronized (LOCK) {
-                    writePending = false;
-                }
             }
-        });
+        }
     }
 }

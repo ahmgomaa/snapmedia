@@ -63,6 +63,8 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     /** The task the notification talks about, and the one its buttons act on. */
     private volatile DownloadTask primary;
     private volatile boolean foreground;
+    /** Set once onDestroy ran, so a late callback cannot post work to a dead executor. */
+    private volatile boolean destroyed;
     private PowerManager.WakeLock wakeLock;
     private ConnectivityManager.NetworkCallback networkCallback;
 
@@ -105,7 +107,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         final String action = intent == null || intent.getAction() == null
                 ? ACTION_START : intent.getAction();
         final String id = intent == null ? null : intent.getStringExtra(EXTRA_ID);
-        control.execute(() -> handle(action, id));
+        onControl(() -> handle(action, id));
         return START_STICKY;
     }
 
@@ -116,16 +118,34 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
 
     @Override
     public void onDestroy() {
-        control.execute(() -> {
+        onControl(() -> {
             for (DownloadEngine running : engines.values()) {
                 running.pause();
             }
             DownloadQueue.get(this).saveNow();
         });
+        destroyed = true;
         releaseWakeLock();
         unregisterNetworkCallback();
+        // shutdown() lets the save above finish; nothing new is accepted after this.
         control.shutdown();
         super.onDestroy();
+    }
+
+    /**
+     * Runs work on the control thread. A transfer thread can report its last state after the
+     * service was destroyed, and {@code execute} on a shut-down executor throws
+     * RejectedExecutionException on that thread.
+     */
+    private void onControl(Runnable work) {
+        if (destroyed) {
+            return;
+        }
+        try {
+            control.execute(work);
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            Log.w(TAG, "service is shutting down; dropping " + work);
+        }
     }
 
     // ---------------------------------------------------------------- commands
@@ -255,11 +275,18 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
             startTask(next);
         }
         refreshPendingCount();
-        if (engines.isEmpty()) {
-            if (!queue.hasQueued()) {
-                goIdle();
+        if (engines.isEmpty() && !queue.hasQueued()) {
+            DownloadTask parked = firstParked();
+            if (parked != null) {
+                // Keep the service, the notification and the network callback alive: this task is
+                // waiting for a connection or for an unmetered network, and nothing else will wake
+                // it if the callback is gone.
+                primary = parked;
+                updateNotification();
                 return;
             }
+            goIdle();
+            return;
         }
         updateNotification();
     }
@@ -276,6 +303,18 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
             return DownloadError.WAITING_WIFI;
         }
         return "";
+    }
+
+    /** The first task held for the network, or null. */
+    private DownloadTask firstParked() {
+        for (DownloadTask task : DownloadQueue.get(this).snapshot()) {
+            if (task.state == DownloadTask.STATE_PAUSED
+                    && (DownloadError.NETWORK.equals(task.errorCode)
+                    || DownloadError.WAITING_WIFI.equals(task.errorCode))) {
+                return task;
+            }
+        }
+        return null;
     }
 
     private void park(DownloadTask task, String code) {
@@ -337,7 +376,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
             main.post(this::updateNotification);
             return;
         }
-        control.execute(() -> finishTask(task));
+        onControl(() -> finishTask(task));
     }
 
     private void finishTask(DownloadTask task) {
@@ -631,7 +670,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         networkCallback = new ConnectivityManager.NetworkCallback() {
             @Override
             public void onAvailable(Network network) {
-                control.execute(DownloadService.this::resumeAfterNetwork);
+                onControl(DownloadService.this::resumeAfterNetwork);
             }
 
             @Override
@@ -639,7 +678,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
                 // Moving from mobile data to Wi-Fi is a capability change, not a new network.
                 if (capabilities != null
                         && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) {
-                    control.execute(DownloadService.this::resumeAfterNetwork);
+                    onControl(DownloadService.this::resumeAfterNetwork);
                 }
             }
         };

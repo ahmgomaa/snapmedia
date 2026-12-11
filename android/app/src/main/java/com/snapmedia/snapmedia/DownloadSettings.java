@@ -48,10 +48,53 @@ public final class DownloadSettings {
                 .getSharedPreferences(FLUTTER_PREFS, Context.MODE_PRIVATE);
     }
 
+    /**
+     * shared_preferences on Android stores a Dart int as a Long, so getInt() throws
+     * ClassCastException on a value the settings screen wrote. Read the raw object and narrow it.
+     */
+    private static long readLong(SharedPreferences prefs, String key, long fallback) {
+        Object value;
+        try {
+            value = prefs.getAll().get(key);
+        } catch (Exception e) {
+            return fallback;
+        }
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        if (value instanceof String) {
+            try {
+                return Long.parseLong(((String) value).trim());
+            } catch (NumberFormatException e) {
+                return fallback;
+            }
+        }
+        return fallback;
+    }
+
+    private static boolean readBoolean(SharedPreferences prefs, String key, boolean fallback) {
+        Object value;
+        try {
+            value = prefs.getAll().get(key);
+        } catch (Exception e) {
+            return fallback;
+        }
+        if (value instanceof Boolean) {
+            return (Boolean) value;
+        }
+        if (value instanceof String) {
+            return "true".equalsIgnoreCase(((String) value).trim());
+        }
+        if (value instanceof Number) {
+            return ((Number) value).longValue() != 0L;
+        }
+        return fallback;
+    }
+
     /** Parallel connections per file, 1 to 6. Servers without Range support get one. */
     public static int connections(Context context) {
-        int value = prefs(context).getInt(KEY_CONNECTIONS, DEFAULT_CONNECTIONS);
-        return Math.max(1, Math.min(MAX_CONNECTIONS, value));
+        long value = readLong(prefs(context), KEY_CONNECTIONS, DEFAULT_CONNECTIONS);
+        return (int) Math.max(1, Math.min(MAX_CONNECTIONS, value));
     }
 
     public static void setConnections(Context context, int value) {
@@ -61,11 +104,12 @@ public final class DownloadSettings {
 
     /** How many files transfer at the same time, 1 to 4. The settings screen offers the same range. */
     public static int maxConcurrent(Context context) {
-        int value = flutterPrefs(context).getInt(FLUTTER_PREFIX + KEY_MAX_CONCURRENT, -1);
-        if (value < 0) {
-            value = prefs(context).getInt(KEY_MAX_CONCURRENT, DEFAULT_MAX_CONCURRENT);
+        long value = readLong(flutterPrefs(context),
+                FLUTTER_PREFIX + KEY_MAX_CONCURRENT, Long.MIN_VALUE);
+        if (value == Long.MIN_VALUE) {
+            value = readLong(prefs(context), KEY_MAX_CONCURRENT, DEFAULT_MAX_CONCURRENT);
         }
-        return Math.max(1, Math.min(MAX_CONCURRENT, value));
+        return (int) Math.max(1, Math.min(MAX_CONCURRENT, value));
     }
 
     public static void setMaxConcurrent(Context context, int value) {
@@ -75,10 +119,11 @@ public final class DownloadSettings {
 
     /** When true, a download waits for an unmetered network instead of using mobile data. */
     public static boolean wifiOnly(Context context) {
-        if (flutterPrefs(context).contains(FLUTTER_PREFIX + KEY_WIFI_ONLY)) {
-            return flutterPrefs(context).getBoolean(FLUTTER_PREFIX + KEY_WIFI_ONLY, false);
+        SharedPreferences flutter = flutterPrefs(context);
+        if (flutter.contains(FLUTTER_PREFIX + KEY_WIFI_ONLY)) {
+            return readBoolean(flutter, FLUTTER_PREFIX + KEY_WIFI_ONLY, false);
         }
-        return prefs(context).getBoolean(KEY_WIFI_ONLY, false);
+        return readBoolean(prefs(context), KEY_WIFI_ONLY, false);
     }
 
     public static void setWifiOnly(Context context, boolean value) {
@@ -87,11 +132,12 @@ public final class DownloadSettings {
 
     /** Kilobytes per second, 0 for unlimited. Matches the "KB/s" and "MB/s" labels on the screen. */
     public static int speedLimitKbps(Context context) {
-        int value = flutterPrefs(context).getInt(FLUTTER_PREFIX + KEY_SPEED_LIMIT, -1);
-        if (value < 0) {
-            value = prefs(context).getInt(KEY_SPEED_LIMIT, DEFAULT_SPEED_LIMIT_KBPS);
+        long value = readLong(flutterPrefs(context),
+                FLUTTER_PREFIX + KEY_SPEED_LIMIT, Long.MIN_VALUE);
+        if (value == Long.MIN_VALUE) {
+            value = readLong(prefs(context), KEY_SPEED_LIMIT, DEFAULT_SPEED_LIMIT_KBPS);
         }
-        return Math.max(0, value);
+        return (int) Math.max(0, Math.min(Integer.MAX_VALUE, value));
     }
 
     public static void setSpeedLimitKbps(Context context, int kbps) {

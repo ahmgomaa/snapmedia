@@ -136,6 +136,25 @@ public final class SegmentPlan {
         return planned;
     }
 
+    /**
+     * Closes an open-ended segment (one the server gave no size for) at the bytes written so far.
+     * Only the server ending the stream proves the file is complete: if a pause or a cancel cut
+     * the connection, the segment stays open and the resume asks for bytes=(done)- instead of
+     * publishing a truncated file as finished.
+     *
+     * @return true when the segment is now closed and therefore complete.
+     */
+    public static boolean closeOpenEnded(Segment segment, boolean streamEnded) {
+        if (segment.end >= 0) {
+            return true;
+        }
+        if (!streamEnded) {
+            return false;
+        }
+        segment.end = segment.start + segment.done - 1;
+        return true;
+    }
+
     public static long totalDone(List<Segment> segments) {
         long done = 0;
         for (Segment segment : segments) {

@@ -400,11 +400,22 @@ public final class DownloadEngine {
                 conn = open(from, to);
                 int code = conn.getResponseCode();
                 if (code == HttpURLConnection.HTTP_PARTIAL) {
-                    long start = HttpRange.startFromContentRange(conn.getHeaderField("Content-Range"));
+                    String contentRange = conn.getHeaderField("Content-Range");
+                    long start = HttpRange.startFromContentRange(contentRange);
                     if (start >= 0 && start != from) {
                         // The server answered a different range than we asked for.
                         restartFromZero = true;
                         return true;
+                    }
+                    if (task.totalBytes <= 0 && segment.start == 0) {
+                        long total = HttpRange.totalFromContentRange(contentRange);
+                        if (total > 0) {
+                            // A 206 tells us the size even when the probe did not.
+                            task.totalBytes = total;
+                            if (segment.end < 0) {
+                                segment.end = total - 1;
+                            }
+                        }
                     }
                 } else if (code == HttpURLConnection.HTTP_OK) {
                     if (from > 0 || task.segments.size() > 1) {
@@ -424,10 +435,12 @@ public final class DownloadEngine {
                 }
                 long expected = segment.remaining();
                 long readThisRound = 0;
+                boolean streamEnded = false;
                 byte[] buffer = new byte[CHUNK];
                 while (!paused && !canceled && !restartFromZero) {
                     int read = in.read(buffer);
                     if (read < 0) {
+                        streamEnded = true;
                         break;
                     }
                     if (read == 0) {
@@ -444,9 +457,10 @@ public final class DownloadEngine {
                         break;
                     }
                 }
-                if (segment.end < 0) {
-                    // Unknown length: the stream ending is the end of the file.
-                    segment.end = segment.start + segment.done - 1;
+                if (segment.end < 0 && !SegmentPlan.closeOpenEnded(segment, streamEnded)) {
+                    // A pause or cancel interrupted an open-ended segment. Keep it open: the
+                    // resume asks for bytes=(done)- and the file is not published as truncated.
+                    return false;
                 }
                 return segment.complete();
             } finally {
@@ -531,6 +545,9 @@ public final class DownloadEngine {
 
     private void publish(File part) {
         setState(DownloadTask.STATE_SAVING);
+        // Read the size before the part file is deleted, or a download with no Content-Length
+        // reports 0 bytes after it lands.
+        long partLength = part.length();
         try {
             DownloadStorage.publish(context, task, part, (copied, total) -> {
                 task.doneBytes = copied;
@@ -538,7 +555,10 @@ public final class DownloadEngine {
                 listener.onProgress(task, 0L, -1L);
             });
             DownloadStorage.deletePart(task);
-            task.doneBytes = task.totalBytes > 0 ? task.totalBytes : part.length();
+            if (task.totalBytes <= 0) {
+                task.totalBytes = partLength;
+            }
+            task.doneBytes = task.totalBytes;
             task.state = DownloadTask.STATE_DONE;
             task.errorCode = "";
             task.errorMessage = "";

@@ -136,6 +136,17 @@ public final class DownloadLogicTest {
         // the new first segment, which is now 2MB.
         equal(1536L * 1024L, bigger.get(0).done, "written bytes still count after a size change");
 
+        // An open-ended segment (no Content-Length) may only be closed by the server ending the
+        // stream; a pause must leave it open so the resume continues instead of publishing a
+        // truncated file.
+        SegmentPlan.Segment open = new SegmentPlan.Segment(0, -1, 500);
+        check(!SegmentPlan.closeOpenEnded(open, false), "a pause keeps an open-ended segment open");
+        check(!open.complete(), "an interrupted open-ended segment is not complete");
+        equal("bytes=500-", open.rangeHeader(), "the resume asks for the rest of the stream");
+        check(SegmentPlan.closeOpenEnded(open, true), "the server ending the stream closes it");
+        equal(499L, open.end, "the closed segment ends at the last byte written");
+        check(open.complete(), "a stream that ended is complete");
+
         List<SegmentPlan.Segment> corrupt = SegmentPlan.split(1024 * 1024, 1);
         corrupt.get(0).done = 5L * 1024 * 1024;
         SegmentPlan.sanitize(corrupt, 1024 * 1024);
