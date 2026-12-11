@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8,6 +9,7 @@ import 'package:snapmedia/l10n/l10n.dart';
 import 'package:snapmedia/models/download_task.dart';
 import 'package:snapmedia/screens/downloads_screen.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
+import 'package:snapmedia/services/extractor_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
 import 'package:snapmedia/theme/app_theme.dart';
 import 'package:snapmedia/widgets/file_share.dart';
@@ -50,12 +52,62 @@ Map<String, Object?> storedTask({
 
 void main() {
   late DownloadManagerService manager;
+  final opened = <String>[];
+
+  /// What the native engine says it downloaded. The real channel is not there
+  /// in a widget test, so it is answered here.
+  void answerEngineHistory(List<Map<String, Object?>> entries) {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+      const MethodChannel('com.snapmedia.app/extractor'),
+      (call) async {
+        if (call.method == 'recentDownloads') return jsonEncode(entries);
+        return null;
+      },
+    );
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+        const MethodChannel('com.snapmedia.app/extractor'),
+        null,
+      );
+    });
+  }
+
+  Map<String, Object?> engineEntry({
+    String id = 'engine-1',
+    String title = 'Saved From The Share Sheet',
+    String mime = 'video/mp4',
+    String path = '/storage/emulated/0/Download/SnapMedia/saved.mp4',
+    int size = 7340032,
+    int finishedAt = 1796976000000,
+    String status = 'done',
+  }) {
+    return {
+      'id': id,
+      'title': title,
+      'pageUrl': 'https://example.invalid/watch',
+      'url': 'https://example.invalid/watch.mp4',
+      'mime': mime,
+      'status': status,
+      'path': path,
+      'sizeBytes': size,
+      'doneBytes': size,
+      'totalBytes': size,
+      'percent': 100,
+      'createdAt': finishedAt - 60000,
+      'finishedAt': finishedAt,
+    };
+  }
 
   Future<void> pumpScreen(
     WidgetTester tester, {
     List<Map<String, Object?>> tasks = const [],
     Map<String, Object> prefs = const {},
+    List<Map<String, Object?>> engine = const [],
   }) async {
+    opened.clear();
+    answerEngineHistory(engine);
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
@@ -80,13 +132,16 @@ void main() {
         providers: [
           ChangeNotifierProvider<SettingsService>.value(value: settings),
           ChangeNotifierProvider<DownloadManagerService>.value(value: manager),
+          Provider<ExtractorService>(create: (_) => ExtractorService()),
         ],
         child: MaterialApp(
           debugShowCheckedModeBanner: false,
           theme: AppTheme.darkTheme,
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: DownloadsScreen(onPlayTask: (_, _) {}),
+          home: DownloadsScreen(
+            onPlayTask: (task, _) => opened.add(task.savePath),
+          ),
         ),
       ),
     );
@@ -266,6 +321,80 @@ void main() {
 
     expect(manager.completedTasks.length, 2);
     expect(find.text('Fresh Clip'), findsNothing);
+  });
+
+  testWidgets('a file the native engine saved shows up in the library',
+      (tester) async {
+    await pumpScreen(tester, engine: [engineEntry()]);
+
+    expect(find.text('Saved From The Share Sheet'), findsOneWidget);
+    expect(find.textContaining('Video • 7.0 MB • '), findsOneWidget);
+    expect(find.text('1 file • 7.0 MB'), findsOneWidget);
+  });
+
+  testWidgets('an engine file opens from the library like any other',
+      (tester) async {
+    await pumpScreen(tester, engine: [engineEntry()]);
+
+    await tester.tap(find.text('Saved From The Share Sheet'));
+    await tester.pumpAndSettle();
+
+    expect(
+      opened,
+      ['/storage/emulated/0/Download/SnapMedia/saved.mp4'],
+    );
+  });
+
+  testWidgets('deleting an engine file says the file itself stays',
+      (tester) async {
+    await pumpScreen(tester, engine: [engineEntry()]);
+
+    await tester.longPress(find.text('Saved From The Share Sheet'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Saved From The Share Sheet'), findsNothing);
+    expect(
+      find.text('Removed "Saved From The Share Sheet" from My Files. '
+          'The file stays in Downloads.'),
+      findsOneWidget,
+    );
+
+    // The engine still has it; the app must not show it again on the next read.
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getStringList('snapmedia_files_hidden_engine'), ['engine-1']);
+  });
+
+  testWidgets('an engine file that is still downloading is not listed',
+      (tester) async {
+    await pumpScreen(
+      tester,
+      engine: [engineEntry(status: 'running', path: '')],
+    );
+
+    expect(find.text('Saved From The Share Sheet'), findsNothing);
+    expect(find.text('No files yet'), findsOneWidget);
+  });
+
+  test('an engine entry maps into the app model', () {
+    final task = downloadTaskFromEngineEntry(engineEntry(
+      mime: 'audio/mp4',
+      path: '/storage/emulated/0/Download/SnapMedia/track.m4a',
+      size: 4194304,
+    ));
+
+    expect(task, isNotNull);
+    expect(task!.mediaTitle, 'Saved From The Share Sheet');
+    expect(task.container, 'm4a');
+    expect(task.isAudio, isTrue);
+    expect(task.isImage, isFalse);
+    expect(task.totalBytes, 4194304);
+    expect(task.status, DownloadStatus.completed);
+    expect(task.sourceName, 'example.invalid');
+
+    expect(downloadTaskFromEngineEntry(engineEntry(status: 'running')), isNull);
+    expect(downloadTaskFromEngineEntry(engineEntry(path: '')), isNull);
   });
 
   test('a file is shared as what it actually is', () {

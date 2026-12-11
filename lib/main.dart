@@ -6,6 +6,7 @@ import 'screens/app_shell.dart';
 import 'screens/browser_screen.dart';
 import 'services/download_manager_service.dart';
 import 'services/direct_url_inspector.dart';
+import 'services/extractor_service.dart';
 import 'services/player_controller_service.dart';
 import 'services/settings_service.dart';
 import 'theme/app_theme.dart';
@@ -56,6 +57,11 @@ class SnapMediaApp extends StatelessWidget {
         ),
         Provider<DirectUrlInspector>(
           create: (_) => DirectUrlInspector(),
+        ),
+        // My Files reads the engine's own download history through this, so a
+        // file the share sheet saved shows up beside the app's own downloads.
+        Provider<ExtractorService>(
+          create: (_) => ExtractorService(),
         ),
       ],
       child: Consumer<SettingsService>(

@@ -462,5 +462,21 @@
   "showEveryFile": "Show every file",
   "shareSheetFailed": "Could not open the share sheet",
   "closeSearch": "Close search",
-  "filterAudio": "Audio"
+  "filterAudio": "Audio",
+  "removedFromLibrary": "Removed \"{title}\" from My Files. The file stays in Downloads.",
+  "@removedFromLibrary": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "removedFromLibraryMany": "Removed {count} files from My Files. The ones in Downloads stay on your phone.",
+  "@removedFromLibraryMany": {
+    "placeholders": {
+      "count": {
+        "type": "num"
+      }
+    }
+  }
 }

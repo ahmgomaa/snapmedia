@@ -1180,6 +1180,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Audio'**
   String get filterAudio;
+
+  /// No description provided for @removedFromLibrary.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed \"{title}\" from My Files. The file stays in Downloads.'**
+  String removedFromLibrary(String title);
+
+  /// No description provided for @removedFromLibraryMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {count} files from My Files. The ones in Downloads stay on your phone.'**
+  String removedFromLibraryMany(num count);
 }
 
 class _AppLocalizationsDelegate
