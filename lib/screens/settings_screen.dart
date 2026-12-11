@@ -170,7 +170,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsService>();
     final vault = context.watch<VaultService>();
-    context.watch<DownloadManagerService>();
     final theme = Theme.of(context);
 
     final pubBytes = _stats?.publicBytes ?? 0;

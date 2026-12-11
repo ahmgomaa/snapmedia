@@ -60,14 +60,6 @@ class DownloadTask {
     return ratio;
   }
 
-  bool get isActive =>
-      status == DownloadStatus.queued ||
-      status == DownloadStatus.waitingForWifi ||
-      status == DownloadStatus.downloading ||
-      status == DownloadStatus.paused ||
-      status == DownloadStatus.extractingAudio ||
-      status == DownloadStatus.failed;
-
   DownloadTask copyWith({
     String? id,
     String? mediaTitle,
