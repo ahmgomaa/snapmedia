@@ -33,7 +33,7 @@
     <string name="download_error_waiting_wifi">Waiting for Wi-Fi. Turn off Wi-Fi only in Settings, or connect to Wi-Fi, and the download continues where it stopped.</string>
 
     <!-- Notification. -->
-    <string name="dl_notif_channel">Downloads</string>
+    <string name="dl_notif_channel">SnapMedia downloads</string>
     <string name="dl_notif_channel_desc">Progress and controls for downloads running in the background.</string>
     <string name="dl_notif_title_one">Downloading %1$s</string>
     <string name="dl_notif_title_many">Downloading %1$d files</string>
