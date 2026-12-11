@@ -1,4 +1,4 @@
-name: Build APK
+name: Build APKs
 
 on:
   push:
@@ -35,18 +35,25 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      # The release build type in android/app/build.gradle.kts signs with the
-      # debug keystore, so this APK is debug-signed: installable on a phone,
-      # not for store upload. Swap in a real keystore later when he decides.
-      - name: Build release APK
-        run: flutter build apk --release
+      # Two flavors, one UI: "native" carries only the own site extractors,
+      # "ytdlp" adds youtubedl-android plus ffmpeg. Both release builds are
+      # debug-signed (see android/app/build.gradle.kts), so they install on a
+      # phone but are not for store upload.
+      - name: Build native flavor
+        run: flutter build apk --release --flavor native --target-platform android-arm64
 
-      - name: Attach the APK to a release
+      - name: Build ytdlp flavor
+        run: flutter build apk --release --flavor ytdlp --target-platform android-arm64
+
+      - name: Attach both APKs to a release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="build-${{ github.run_number }}-${{ github.run_attempt }}"
-          gh release create "$TAG" \
-            build/app/outputs/flutter-apk/app-release.apk \
+          mkdir -p out
+          cp build/app/outputs/flutter-apk/app-native-release.apk "out/SnapMedia-$TAG-native-arm64.apk"
+          cp build/app/outputs/flutter-apk/app-ytdlp-release.apk "out/SnapMedia-$TAG-ytdlp-arm64.apk"
+          ls -l out
+          gh release create "$TAG" out/*.apk \
             --title "SnapMedia build ${{ github.run_number }}" \
-            --notes "Debug-signed APK built from ${{ github.sha }} on ${{ github.ref_name }}. For installing on a phone; not for store upload."
+            --notes "Two flavors from ${{ github.sha }} on ${{ github.ref_name }}. native = own site extractors only. ytdlp = same UI plus yt-dlp and ffmpeg. Both arm64, debug-signed, for installing on a phone; not for store upload."

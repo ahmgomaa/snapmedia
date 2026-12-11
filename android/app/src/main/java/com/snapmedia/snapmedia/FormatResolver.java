@@ -58,6 +58,21 @@ public final class FormatResolver {
                     }
                 }
 
+                if (items.isEmpty() && YtDlpEngine.isAvailable() && YtDlpEngine.awaitReady(3000)) {
+                    try {
+                        java.util.List<MediaItem> extracted = YtDlpEngine.formats(link);
+                        if (extracted != null && !extracted.isEmpty()) {
+                            items.addAll(extracted);
+                            if (!TextUtils.isEmpty(extracted.get(0).title)) {
+                                title = extracted.get(0).title;
+                            }
+                            error = "";
+                        }
+                    } catch (Throwable t) {
+                        error = YtDlpEngine.friendlyError(context, t);
+                    }
+                }
+
                 if (items.isEmpty()) {
                     MediaItem direct = MediaDetector.detect(link, link, null, null, "shared");
                     if (direct != null && !direct.isStream()) {
