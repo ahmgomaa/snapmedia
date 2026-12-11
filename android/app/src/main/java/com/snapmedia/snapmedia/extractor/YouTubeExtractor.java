@@ -428,7 +428,13 @@ public class YouTubeExtractor implements SiteExtractor {
         if (token.length() == 0 || link.contains("pot=")) {
             return link;
         }
-        return link + "&pot=" + token;
+        try {
+            // The token is URL-safe base64, but padding and any future change of alphabet would
+            // still have to survive the query string, and a misread token is a 403 on the media.
+            return link + "&pot=" + java.net.URLEncoder.encode(token, "UTF-8");
+        } catch (java.io.UnsupportedEncodingException e) {
+            return link;
+        }
     }
 
     private static String decipherUrl(JSONObject entry, YouTubeJs js) {
