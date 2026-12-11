@@ -5,7 +5,6 @@ import 'package:snapmedia/main.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
 import 'package:snapmedia/services/open_media_api_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
-import 'package:snapmedia/services/vault_service.dart';
 
 void main() {
   group('OpenMediaApiService parsers', () {
@@ -96,45 +95,9 @@ void main() {
     });
   });
 
-  group('VaultService', () {
-    test('supports PIN setup, lock/unlock, rejection, and recovery reset',
-        () async {
-      SharedPreferences.setMockInitialValues({});
-      final prefs = await SharedPreferences.getInstance();
-      final vault = VaultService();
-      await vault.init(prefs);
-
-      expect(vault.isPinConfigured, isFalse);
-      expect(vault.isUnlocked, isFalse);
-
-      final created = await vault.setupPin('4829', recoveryAnswer: 'Cairo');
-      expect(created, isTrue);
-      expect(vault.isPinConfigured, isTrue);
-      expect(vault.isUnlocked, isTrue);
-
-      vault.lock();
-      expect(vault.isUnlocked, isFalse);
-
-      expect(vault.verifyAndUnlock('0000'), isFalse);
-      expect(vault.isUnlocked, isFalse);
-
-      expect(vault.verifyAndUnlock('4829'), isTrue);
-      expect(vault.isUnlocked, isTrue);
-
-      vault.lock();
-      expect(await vault.resetWithRecovery('wrong', '1357'), isFalse);
-      expect(await vault.resetWithRecovery('cairo', '1357'), isTrue);
-      expect(vault.isUnlocked, isTrue);
-
-      vault.lock();
-      expect(vault.verifyAndUnlock('4829'), isFalse);
-      expect(vault.verifyAndUnlock('1357'), isTrue);
-    });
-  });
-
   group('SnapMediaApp widget tests', () {
     testWidgets(
-      'renders tabs, curated cards, format picker sheet, PIN vault setup, and theme toggle',
+      'renders tabs, curated cards, format picker sheet, and theme toggle',
       (tester) async {
         tester.view.physicalSize = const Size(412, 915);
         tester.view.devicePixelRatio = 1.0;
@@ -146,19 +109,14 @@ void main() {
         final settings = SettingsService();
         await settings.init(prefs);
 
-        final vault = VaultService();
-        await vault.init(prefs);
-
         final downloads = DownloadManagerService(
           settingsService: settings,
-          vaultService: vault,
         );
         await downloads.init(prefs);
 
         await tester.pumpWidget(
           SnapMediaApp(
             settingsService: settings,
-            vaultService: vault,
             downloadManager: downloads,
           ),
         );
@@ -193,13 +151,13 @@ void main() {
         Navigator.of(tester.element(find.text('Video Resolution'))).pop();
         await tester.pumpAndSettle();
 
-        // Navigate to My Files -> Private Folder tab.
+        // My Files keeps its two tabs, and the private folder is gone.
         await tester.tap(find.text('My Files'));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Private Folder'));
-        await tester.pumpAndSettle();
-
-        expect(find.text('Set Private Folder PIN'), findsOneWidget);
+        expect(find.text('Downloading (0)'), findsOneWidget);
+        expect(find.text('Downloaded (0)'), findsOneWidget);
+        expect(find.text('Private Folder'), findsNothing);
+        expect(find.text('No active downloads'), findsOneWidget);
 
         // Navigate to Me tab and toggle Night Mode -> Standard Light Mode.
         await tester.tap(find.text('Me'));
