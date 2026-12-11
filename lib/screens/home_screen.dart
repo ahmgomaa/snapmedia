@@ -1,27 +1,44 @@
+import 'package:flutter/services.dart' show Clipboard;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+import '../models/download_task.dart';
 import '../services/direct_url_inspector.dart';
+import '../services/download_manager_service.dart';
+import '../services/extractor_service.dart';
 import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/download_task_card.dart';
+import '../widgets/empty_state.dart';
 import '../widgets/format_picker_sheet.dart';
+import '../widgets/section_header.dart';
 
+bool _looksLikeHttpUrl(String input) {
+  final trimmed = input.trim().toLowerCase();
+  return trimmed.startsWith('http://') || trimmed.startsWith('https://');
+}
+
+/// Home: what this app does, in the order a person needs it. Paste a link,
+/// watch what is downloading, and see which sites resolve themselves.
+/// Everything below the paste field is real app state.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.onOpenUrlInBrowser,
     required this.onDownloadQueued,
+    required this.onOpenDownloads,
+    required this.onPlayTask,
   });
 
   final void Function(String url) onOpenUrlInBrowser;
   final VoidCallback onDownloadQueued;
+  final VoidCallback onOpenDownloads;
+
+  /// Plays a finished download, or previews it when it is a photo. The shell
+  /// owns this: it is the same handler My Files uses.
+  final void Function(DownloadTask task, List<DownloadTask> playlist) onPlayTask;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
-}
-
-bool _looksLikeHttpUrl(String input) {
-  final trimmed = input.trim().toLowerCase();
-  return trimmed.startsWith('http://') || trimmed.startsWith('https://');
 }
 
 class _HomeScreenState extends State<HomeScreen> {
@@ -37,18 +54,41 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
+  // ------------------------------------------------------------- intake
+
+  Future<void> _pasteFromClipboard() async {
+    String text = '';
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      text = (data?.text ?? '').trim();
+    } catch (_) {
+      text = '';
+    }
+    if (!mounted) return;
+    if (text.isEmpty) {
+      _snack('Nothing to paste. Copy a video or audio link first.');
+      return;
+    }
+    if (!_looksLikeHttpUrl(text)) {
+      _snack('That is not a link. Copy a URL that starts with http:// or https://.');
+      return;
+    }
+    _urlController.text = text;
+    await _inspectPastedUrl(text);
+  }
+
+  void _snack(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   Future<void> _submitUrl(String raw) async {
     final url = raw.trim();
     if (url.isEmpty) return;
 
     if (!_looksLikeHttpUrl(url)) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Paste a link that starts with http:// or https://',
-          ),
-        ),
-      );
+      _snack('Paste a link that starts with http:// or https://');
       return;
     }
 
@@ -59,8 +99,8 @@ class _HomeScreenState extends State<HomeScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _inspectingUrl = true);
     try {
-      final api = context.read<DirectUrlInspector>();
-      final item = await api.inspectDirectUrl(url);
+      final inspector = context.read<DirectUrlInspector>();
+      final item = await inspector.inspectDirectUrl(url);
       if (!mounted) return;
       await FormatPickerSheet.show(
         context,
@@ -72,19 +112,19 @@ class _HomeScreenState extends State<HomeScreen> {
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Direct URL Notice'),
+          title: const Text('That link did not resolve'),
           content: Text(e.toString()),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
+              child: const Text('Close'),
             ),
             FilledButton(
               onPressed: () {
                 Navigator.of(ctx).pop();
                 widget.onOpenUrlInBrowser(url);
               },
-              child: const Text('Open in Browser'),
+              child: const Text('Open in the in-app browser'),
             ),
           ],
         ),
@@ -96,169 +136,339 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  // -------------------------------------------------------------- build
+
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final settings = context.watch<SettingsService>();
-
-    final typedText = _urlController.text.trim();
-    final showDirectUrlBanner = _looksLikeHttpUrl(typedText);
+    final downloads = context.watch<DownloadManagerService>();
+    final activeTasks = downloads.activeQueueTasks;
+    final completedTasks = downloads.completedTasks;
 
     return Scaffold(
       body: SafeArea(
+        bottom: false,
         child: CustomScrollView(
           slivers: [
-            SliverToBoxAdapter(
+            _header(context, settings),
+            _pasteField(context),
+            _urlBanner(context),
+            ..._downloadsSection(context, activeTasks, completedTasks),
+            _extractorsSection(context),
+            const SliverToBoxAdapter(child: SizedBox(height: AppTheme.space24)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _header(BuildContext context, SettingsService settings) {
+    final theme = Theme.of(context);
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppTheme.gutter,
+          AppTheme.space8,
+          AppTheme.space8,
+          AppTheme.space4,
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [AppTheme.primaryRed, AppTheme.accentGold],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+              ),
+              child: const Icon(
+                Icons.arrow_downward_rounded,
+                color: Colors.white,
+                size: 19,
+              ),
+            ),
+            const SizedBox(width: AppTheme.space8),
+            Expanded(
+              child: Text(
+                'SnapMedia',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.3,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: settings.isDarkMode
+                  ? 'Switch to light mode'
+                  : 'Switch to night mode',
+              onPressed: settings.toggleThemeMode,
+              icon: Icon(
+                settings.isDarkMode
+                    ? Icons.light_mode_rounded
+                    : Icons.dark_mode_rounded,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The field rebuilds itself through a [ValueListenableBuilder] on the
+  /// controller, so typing repaints the suffix buttons and the banner only,
+  /// never the whole scroll view.
+  Widget _pasteField(BuildContext context) {
+    return SliverToBoxAdapter(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppTheme.gutter,
+          AppTheme.space8,
+          AppTheme.gutter,
+          AppTheme.space4,
+        ),
+        child: TextField(
+          controller: _urlController,
+          focusNode: _urlFocus,
+          keyboardType: TextInputType.url,
+          textInputAction: TextInputAction.go,
+          onSubmitted: _submitUrl,
+          decoration: InputDecoration(
+            hintText: 'Paste a video or audio link',
+            prefixIcon: const Icon(Icons.link_rounded),
+            suffixIcon: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _urlController,
+              builder: (context, value, _) {
+                final typed = value.text.trim();
+                if (typed.isEmpty) {
+                  return IconButton(
+                    tooltip: 'Paste a link from the clipboard',
+                    onPressed: _pasteFromClipboard,
+                    icon: const Icon(Icons.content_paste_rounded, size: 20),
+                  );
+                }
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Clear',
+                      onPressed: () => _urlController.clear(),
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                    ),
+                    IconButton(
+                      tooltip: 'Get this file',
+                      onPressed: () => _submitUrl(typed),
+                      icon: const Icon(
+                        Icons.arrow_forward_rounded,
+                        color: AppTheme.primaryRed,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _urlBanner(BuildContext context) {
+    final theme = Theme.of(context);
+    return SliverToBoxAdapter(
+      child: ValueListenableBuilder<TextEditingValue>(
+        valueListenable: _urlController,
+        builder: (context, value, _) {
+          final typed = value.text.trim();
+          if (!_looksLikeHttpUrl(typed)) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppTheme.gutter,
+              AppTheme.space4,
+              AppTheme.gutter,
+              AppTheme.space4,
+            ),
+            child: Card(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                padding: const EdgeInsets.all(AppTheme.space12),
                 child: Row(
                   children: [
-                    Container(
-                      width: 34,
-                      height: 34,
-                      decoration: BoxDecoration(
-                        gradient: const LinearGradient(
-                          colors: [AppTheme.primaryRed, AppTheme.accentGold],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        ),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: const Icon(
-                        Icons.arrow_downward_rounded,
-                        color: Colors.white,
-                        size: 20,
+                    Icon(
+                      _inspectingUrl
+                          ? Icons.hourglass_top_rounded
+                          : Icons.link_rounded,
+                      color: AppTheme.primaryRed,
+                    ),
+                    const SizedBox(width: AppTheme.space12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Direct link detected',
+                            style: theme.textTheme.titleSmall,
+                          ),
+                          Text(
+                            typed,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall,
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(width: 10),
-                    Text(
-                      'SnapMedia',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-                    const Spacer(),
-                    IconButton(
-                      tooltip: settings.isDarkMode
-                          ? 'Switch to Standard Light Mode'
-                          : 'Switch to Night Mode',
-                      onPressed: settings.toggleThemeMode,
-                      icon: Icon(
-                        settings.isDarkMode
-                            ? Icons.light_mode_rounded
-                            : Icons.dark_mode_rounded,
-                      ),
+                    const SizedBox(width: AppTheme.space8),
+                    FilledButton(
+                      onPressed: _inspectingUrl
+                          ? null
+                          : () => _inspectPastedUrl(typed),
+                      child: const Text('Get file'),
                     ),
                   ],
                 ),
               ),
             ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                child: TextField(
-                  controller: _urlController,
-                  focusNode: _urlFocus,
-                  keyboardType: TextInputType.url,
-                  textInputAction: TextInputAction.go,
-                  onChanged: (_) => setState(() {}),
-                  onSubmitted: _submitUrl,
-                  decoration: InputDecoration(
-                    hintText: 'Paste a direct video or audio URL',
-                    prefixIcon: const Icon(Icons.link_rounded),
-                    suffixIcon: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_urlController.text.isNotEmpty)
-                          IconButton(
-                            tooltip: 'Clear',
-                            onPressed: () {
-                              setState(() => _urlController.clear());
-                            },
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                          ),
-                        IconButton(
-                          tooltip: 'Download',
-                          onPressed: () => _submitUrl(_urlController.text),
-                          icon: const Icon(
-                            Icons.arrow_forward_rounded,
-                            color: AppTheme.primaryRed,
-                          ),
-                        ),
-                      ],
-                    ),
-                    filled: true,
-                    fillColor: theme.cardColor,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(28),
-                      borderSide: BorderSide(
-                        color: theme.dividerColor.withValues(alpha: 0.16),
-                      ),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(28),
-                      borderSide: BorderSide(
-                        color: theme.dividerColor.withValues(alpha: 0.16),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+          );
+        },
+      ),
+    );
+  }
+
+  List<Widget> _downloadsSection(
+    BuildContext context,
+    List<DownloadTask> activeTasks,
+    List<DownloadTask> completedTasks,
+  ) {
+    if (activeTasks.isEmpty && completedTasks.isEmpty) {
+      return [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: AppTheme.space12),
+            child: EmptyState(
+              compact: true,
+              icon: Icons.download_rounded,
+              title: 'Nothing downloading yet',
+              message:
+                  'Paste a link above, or open any page in the in-app browser '
+                  'and download what it finds. Saved files appear here and in '
+                  'My Files.',
+              actionLabel: 'Paste a link',
+              onAction: _pasteFromClipboard,
             ),
-            if (showDirectUrlBanner)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-                  child: Card(
-                    color: AppTheme.primaryRed.withValues(alpha: 0.12),
-                    elevation: 0,
-                    child: ListTile(
-                      leading: _inspectingUrl
-                          ? const SizedBox(
-                              width: 24,
-                              height: 24,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.link_rounded,
-                              color: AppTheme.primaryRed),
-                      title: const Text(
-                        'Inspect & Download Direct URL',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                      subtitle: Text(
-                        typedText,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: const Icon(Icons.download_rounded,
-                          color: AppTheme.primaryRed),
-                      onTap: _inspectingUrl
-                          ? null
-                          : () => _inspectPastedUrl(typedText),
-                    ),
-                  ),
-                ),
+          ),
+        ),
+      ];
+    }
+
+    final manager = context.read<DownloadManagerService>();
+    final anythingRunning = activeTasks.any(
+      (t) => t.status == DownloadStatus.downloading,
+    );
+
+    return [
+      SliverToBoxAdapter(
+        child: SectionHeader(
+          title: anythingRunning
+              ? 'Downloading (${activeTasks.length})'
+              : 'Downloads (${activeTasks.length})',
+          icon: Icons.downloading_rounded,
+          actionLabel: 'See all',
+          onAction: widget.onOpenDownloads,
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: Column(
+          children: [
+            for (final task in activeTasks.take(3))
+              DownloadTaskCard(
+                task: task,
+                onTogglePause: () {
+                  if (task.status == DownloadStatus.downloading ||
+                      task.status == DownloadStatus.queued ||
+                      task.status == DownloadStatus.waitingForWifi) {
+                    manager.pauseTask(task.id);
+                  } else {
+                    manager.resumeTask(task.id);
+                  }
+                },
+                onCancel: () => manager.cancelAndDeleteTask(task.id),
               ),
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'Paste a link to a direct video or audio file to pick a format and download it, or open any page in the Browser tab and download what it finds.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.textTheme.bodyMedium?.color
-                          ?.withValues(alpha: 0.75),
-                    ),
-                  ),
-                ),
-              ),
-            ),
           ],
         ),
+      ),
+      if (completedTasks.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: SectionHeader(
+            title: 'Recently saved',
+            icon: Icons.check_circle_rounded,
+            actionLabel: 'See all',
+            onAction: widget.onOpenDownloads,
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Column(
+            children: [
+              for (final task in completedTasks.take(2))
+                DownloadTaskCard(
+                  task: task,
+                  onPlay: () => widget.onPlayTask(task, completedTasks),
+                ),
+            ],
+          ),
+        ),
+      ],
+    ];
+  }
+
+  Widget _extractorsSection(BuildContext context) {
+    final theme = Theme.of(context);
+    return SliverToBoxAdapter(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SectionHeader(
+            title: 'Sites SnapMedia can read',
+            subtitle:
+                'The Link tab asks these sites for their real formats instead '
+                'of looking for a plain video file.',
+            icon: Icons.bolt_rounded,
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppTheme.gutter),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(AppTheme.space12),
+                child: Wrap(
+                  spacing: AppTheme.space8,
+                  runSpacing: AppTheme.space8,
+                  children: [
+                    for (final site in ExtractorSites.all)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppTheme.space12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.surfaceContainerHighest
+                              .withValues(alpha: 0.6),
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusPill),
+                          border: Border.all(color: theme.dividerColor),
+                        ),
+                        child: Text(
+                          site.name,
+                          style: theme.textTheme.labelMedium,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
