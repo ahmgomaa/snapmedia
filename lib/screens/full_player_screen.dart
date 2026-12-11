@@ -198,6 +198,9 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    // Loop and speed sit on their own row: five transport
+                    // targets plus these two needed 342dp in a 328dp column at
+                    // 360dp wide, so they wrapped and squeezed the play button.
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
@@ -211,6 +214,26 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                                 : Colors.white54,
                           ),
                         ),
+                        TextButton(
+                          onPressed: () {
+                            final idx = _speeds.indexOf(player.playbackSpeed);
+                            final next = _speeds[(idx + 1) % _speeds.length];
+                            player.setPlaybackSpeed(next);
+                          },
+                          child: Text(
+                            '${player.playbackSpeed}x',
+                            style: const TextStyle(
+                              color: AppTheme.accentGold,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppTheme.space4),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                      children: [
                         IconButton(
                           tooltip: 'Previous',
                           onPressed:
@@ -264,20 +287,6 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                             Icons.skip_next_rounded,
                             color: Colors.white,
                             size: 30,
-                          ),
-                        ),
-                        TextButton(
-                          onPressed: () {
-                            final idx = _speeds.indexOf(player.playbackSpeed);
-                            final next = _speeds[(idx + 1) % _speeds.length];
-                            player.setPlaybackSpeed(next);
-                          },
-                          child: Text(
-                            '${player.playbackSpeed}x',
-                            style: const TextStyle(
-                              color: AppTheme.accentGold,
-                              fontWeight: FontWeight.w800,
-                            ),
                           ),
                         ),
                       ],

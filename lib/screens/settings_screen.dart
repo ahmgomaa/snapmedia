@@ -250,7 +250,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         label,
         style: Theme.of(context).textTheme.labelLarge?.copyWith(
               fontWeight: FontWeight.w800,
-              color: AppTheme.primaryRed,
+              color: Theme.of(context).colorScheme.primary,
             ),
       ),
     );

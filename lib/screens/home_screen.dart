@@ -99,6 +99,29 @@ class _HomeScreenState extends State<HomeScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _inspectingUrl = true);
     try {
+      // A site page carries no plain media URL, so ask the site's own extractor
+      // first, the same path the Link tab takes. Only a link that is not a
+      // known site goes to the direct-file inspector.
+      final site = ExtractorSites.match(url);
+      if (site != null) {
+        final result = await ExtractorService().resolve(url);
+        final item = result.toMediaItem(siteName: site.name, url: url);
+        if (!mounted) return;
+        if (item == null) {
+          await _showUnresolved(
+            url,
+            '${site.name} reported no downloadable format for that page.',
+          );
+          return;
+        }
+        await FormatPickerSheet.show(
+          context,
+          item: item,
+          onDownloadStarted: widget.onDownloadQueued,
+        );
+        return;
+      }
+
       final inspector = context.read<DirectUrlInspector>();
       final item = await inspector.inspectDirectUrl(url);
       if (!mounted) return;
@@ -107,33 +130,45 @@ class _HomeScreenState extends State<HomeScreen> {
         item: item,
         onDownloadStarted: widget.onDownloadQueued,
       );
-    } catch (e) {
+    } on ExtractorException catch (error) {
       if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('That link did not resolve'),
-          content: Text(e.toString()),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Close'),
-            ),
-            FilledButton(
-              onPressed: () {
-                Navigator.of(ctx).pop();
-                widget.onOpenUrlInBrowser(url);
-              },
-              child: const Text('Open in the in-app browser'),
-            ),
-          ],
-        ),
+      await _showUnresolved(url, error.message);
+    } catch (_) {
+      if (!mounted) return;
+      await _showUnresolved(
+        url,
+        'SnapMedia could not read a media file from that link.',
       );
     } finally {
       if (mounted) {
         setState(() => _inspectingUrl = false);
       }
     }
+  }
+
+  /// Says what went wrong in words, not with an exception name, and offers the
+  /// in-app browser where the page can still be played.
+  Future<void> _showUnresolved(String url, String message) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('That link did not resolve'),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Close'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              widget.onOpenUrlInBrowser(url);
+            },
+            child: const Text('Open in the in-app browser'),
+          ),
+        ],
+      ),
+    );
   }
 
   // -------------------------------------------------------------- build

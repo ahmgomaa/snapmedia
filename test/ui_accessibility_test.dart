@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:snapmedia/models/download_task.dart';
@@ -118,6 +120,74 @@ void main() {
           reason: '$name is ${ratio.toStringAsFixed(2)}:1, below 3:1',
         );
       });
+    });
+  });
+
+
+  group('the colours the app actually ships', () {
+    // These read the built theme rather than the token constants, so a screen
+    // that switches to colorScheme.primary is covered by what it renders with.
+    for (final entry in {
+      'dark': AppTheme.darkTheme,
+      'light': AppTheme.lightTheme,
+    }.entries) {
+      test('${entry.key}: accent text on the page background passes AA', () {
+        final theme = entry.value;
+        final ratio = _contrast(
+          theme.colorScheme.primary,
+          theme.scaffoldBackgroundColor,
+        );
+        expect(
+          ratio,
+          greaterThanOrEqualTo(4.5),
+          reason:
+              'My Files tab labels and the Me section headings use '
+              'colorScheme.primary; it is ${ratio.toStringAsFixed(2)}:1 on '
+              '${entry.key}',
+        );
+      });
+
+      test('${entry.key}: the picker button is readable', () {
+        final theme = entry.value;
+        final ratio = _contrast(Colors.white, AppTheme.primaryRedDeep);
+        expect(ratio, greaterThanOrEqualTo(4.5));
+        expect(theme.colorScheme.primary, isNot(Colors.transparent));
+      });
+    }
+
+    test('the bright accent is why light mode uses the deeper red', () {
+      // Documents the reason for primaryRedDeep: white on the bright accent
+      // cannot carry text, so a filled button must not use it.
+      final onBright = _contrast(Colors.white, AppTheme.primaryRed);
+      expect(onBright, lessThan(4.5));
+      final onDeep = _contrast(Colors.white, AppTheme.primaryRedDeep);
+      expect(onDeep, greaterThanOrEqualTo(4.5));
+    });
+
+    test('no screen paints small text with the bright accent', () {
+      // The bright accent is fine for icons, borders and indicators, but not
+      // for label text on a light background.
+      final sources = {
+        'lib/screens/downloads_screen.dart': 'labelColor: AppTheme.primaryRed',
+        'lib/screens/settings_screen.dart': 'color: AppTheme.primaryRed,\n            ),',
+      };
+      sources.forEach((path, forbidden) {
+        final source = File(path).readAsStringSync();
+        expect(
+          source.contains(forbidden),
+          isFalse,
+          reason: '$path must use colorScheme.primary for label text',
+        );
+      });
+
+      final picker =
+          File('lib/widgets/format_picker_sheet.dart').readAsStringSync();
+      expect(
+        picker.contains('backgroundColor: AppTheme.primaryRed,'),
+        isFalse,
+        reason: 'the download button carries white text: use primaryRedDeep',
+      );
+      expect(picker.contains('backgroundColor: AppTheme.primaryRedDeep'), isTrue);
     });
   });
 

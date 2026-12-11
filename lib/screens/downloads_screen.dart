@@ -71,8 +71,8 @@ class _DownloadsScreenState extends State<DownloadsScreen>
         ),
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: AppTheme.primaryRed,
-          labelColor: AppTheme.primaryRed,
+          indicatorColor: Theme.of(context).colorScheme.primary,
+          labelColor: Theme.of(context).colorScheme.primary,
           tabs: [
             Tab(text: 'Downloading (${activeTasks.length})'),
             Tab(text: 'Downloaded (${completedTasks.length})'),
@@ -331,16 +331,27 @@ class _ActiveDownloadCardBody extends StatelessWidget {
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      Text(
-                        task.formatLabel,
-                        style: theme.textTheme.bodySmall,
+                      Flexible(
+                        flex: 3,
+                        child: Text(
+                          task.formatLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
                       ),
-                      const Spacer(),
-                      Text(
-                        task.totalBytes > 0
-                            ? '${FormatUtils.formatBytes(task.downloadedBytes)} / ${FormatUtils.formatBytes(task.totalBytes)}'
-                            : FormatUtils.formatBytes(task.downloadedBytes),
-                        style: theme.textTheme.bodySmall,
+                      const SizedBox(width: AppTheme.space8),
+                      Flexible(
+                        flex: 2,
+                        child: Text(
+                          task.totalBytes > 0
+                              ? '${FormatUtils.formatBytes(task.downloadedBytes)} / ${FormatUtils.formatBytes(task.totalBytes)}'
+                              : FormatUtils.formatBytes(task.downloadedBytes),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: theme.textTheme.bodySmall,
+                        ),
                       ),
                     ],
                   ),

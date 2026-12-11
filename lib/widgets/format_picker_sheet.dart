@@ -250,7 +250,8 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                   child: FilledButton.icon(
                     key: const Key('format_picker_download'),
                     style: FilledButton.styleFrom(
-                      backgroundColor: AppTheme.primaryRed,
+                      // The deeper red: white on the bright accent is 3.55:1.
+                      backgroundColor: AppTheme.primaryRedDeep,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(AppTheme.radiusMd),
@@ -414,21 +415,36 @@ class _VideoRow extends StatelessWidget {
             children: [
               Row(
                 children: [
-                  Text(
-                    choice.label,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
+                  Flexible(
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            choice.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                        if (recommended) ...[
+                          const SizedBox(width: AppTheme.space8),
+                          const _Badge(
+                            text: 'Recommended',
+                            color: AppTheme.successGreen,
+                          ),
+                        ],
+                      ],
                     ),
                   ),
-                  if (recommended) ...[
-                    const SizedBox(width: AppTheme.space8),
-                    _Badge(text: 'Recommended', color: AppTheme.successGreen),
-                  ],
-                  const Spacer(),
+                  const SizedBox(width: AppTheme.space8),
                   Text(
                     size != null && size > 0
                         ? FormatUtils.formatBytes(size)
                         : '',
+                    maxLines: 1,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                     ),
