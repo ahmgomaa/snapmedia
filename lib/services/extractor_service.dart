@@ -14,6 +14,9 @@ class ExtractorFormat {
     required this.headers,
     this.height = 0,
     this.hasAudio = true,
+    this.audioUrl = '',
+    this.audioMime = '',
+    this.audioExtension = '',
   });
 
   final String label;
@@ -30,6 +33,15 @@ class ExtractorFormat {
 
   /// False for a DASH video stream with no audio track of its own.
   final bool hasAudio;
+
+  /// The audio stream to join onto this video-only format, chosen by the
+  /// extractor because it knows which codecs the muxer can take. Empty when
+  /// there is no pair, which is the extractor saying "hide this row".
+  final String audioUrl;
+  final String audioMime;
+  final String audioExtension;
+
+  bool get hasAudioPair => audioUrl.isNotEmpty;
 
   factory ExtractorFormat.fromMap(Map<dynamic, dynamic> map) {
     final headers = <String, String>{};
@@ -50,6 +62,9 @@ class ExtractorFormat {
       headers: headers,
       height: (map['height'] as num?)?.toInt() ?? 0,
       hasAudio: map['hasAudio'] != false,
+      audioUrl: '${map['audioUrl'] ?? ''}',
+      audioMime: '${map['audioMime'] ?? ''}',
+      audioExtension: '${map['audioExtension'] ?? ''}',
     );
   }
 }
@@ -217,6 +232,9 @@ extension ExtractorResultMedia on ExtractorResult {
           height: format.height,
           hasAudio: format.hasAudio,
           isImage: format.isImage,
+          audioUrl: format.audioUrl,
+          audioMime: format.audioMime,
+          audioExtension: format.audioExtension,
         ),
       );
     }

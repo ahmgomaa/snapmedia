@@ -27,6 +27,10 @@ const List<MediaFormatOption> _youtubeFormats = [
     hasAudio: false,
     sizeBytes: 46137344,
     qualityBadge: '1080p',
+    // What the extractor attaches: the AAC stream this row is joined with.
+    audioUrl: 'https://example.invalid/140.m4a',
+    audioMime: 'audio/mp4',
+    audioExtension: 'm4a',
   ),
   MediaFormatOption(
     id: '22',
@@ -209,14 +213,13 @@ void main() {
     test('offers a resolution as one row when the engine can join streams', () {
       final choices = FormatChoices.from(_youtubeFormats, canMux: true);
 
-      expect(
-        choices.video.map((c) => c.height),
-        [1080, 720, 480, 360, 240, 144],
-      );
-      // 1080p is a pair: its own video stream plus the best audio stream.
+      // Only the rows the extractor gave a pair for appear, plus the muxed
+      // ones: 480p, 240p and 144p carry no pair in this fixture.
+      expect(choices.video.map((c) => c.height), [1080, 720, 360]);
+      // 1080p is a pair: its own video stream plus the attached audio stream.
       final row1080 = choices.video.firstWhere((c) => c.height == 1080);
       expect(row1080.isPair, isTrue);
-      expect(row1080.audioForPair?.id, '140');
+      expect(row1080.audioForPair?.url, 'https://example.invalid/140.m4a');
       // The size is what the finished file will weigh, both streams together.
       expect(
         row1080.sizeOf(row1080.streamIn(null)),
@@ -224,7 +227,7 @@ void main() {
       );
     });
 
-    test('pairs a resolution only with audio the muxer can take', () {
+    test('pairs a row with the stream the extractor attached, not the biggest', () {
       // Opus in a WebM box is the largest audio here but cannot be joined, so
       // the pair must fall back to the AAC stream.
       const opus = MediaFormatOption(
@@ -242,11 +245,11 @@ void main() {
         canMux: true,
       );
       final row1080 = choices.video.firstWhere((c) => c.height == 1080);
-      expect(row1080.audioForPair?.id, '140');
-      expect(FormatChoices.canJoin(row1080.streamIn(null), opus), isFalse);
+      expect(row1080.audioForPair?.url, 'https://example.invalid/140.m4a');
+      expect(row1080.audioForPair?.container, 'm4a');
     });
 
-    test('does not offer a resolution whose video the muxer cannot take', () {
+    test('does not offer a resolution the extractor left without a pair', () {
       const webmOnly = [
         MediaFormatOption(
           id: 'vp9',
