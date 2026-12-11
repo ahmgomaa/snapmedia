@@ -31,7 +31,6 @@ dependencies:
   flutter:
     sdk: flutter
   material_ui: ^1.1.0
-  cupertino_icons: ^1.0.8
   provider: ^6.1.2
   dio: ^5.7.0
   shared_preferences: ^2.3.3
@@ -40,7 +39,6 @@ dependencies:
   connectivity_plus: ^6.1.0
   video_player: ^2.9.2
   webview_flutter: ^4.10.0
-  crypto: ^3.0.6
 
 dev_dependencies:
   flutter_test:
