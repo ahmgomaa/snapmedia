@@ -143,12 +143,14 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
     final selected = _selected;
     assert(l10n.chooseQuality.isNotEmpty);
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.8,
-      minChildSize: 0.5,
-      maxChildSize: 0.94,
-      expand: false,
-      builder: (context, scrollController) {
+    // Sized to its content, capped at most of the screen, so a short list does
+    // not leave a sheet full of empty space below the last row.
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+      ),
+      child: Builder(
+        builder: (context) {
         return DecoratedBox(
           decoration: BoxDecoration(
             color: theme.colorScheme.surface,
@@ -157,6 +159,7 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
             ),
           ),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
               const SizedBox(height: AppTheme.space8),
               Container(
@@ -189,7 +192,7 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                   ),
                 ),
               ),
-              Expanded(
+              Flexible(
                 child: _choices.isEmpty
                     ? Center(
                         child: Padding(
@@ -201,7 +204,7 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                         ),
                       )
                     : ListView(
-                        controller: scrollController,
+                        shrinkWrap: true,
                         padding: const EdgeInsets.fromLTRB(
                           AppTheme.space16,
                           0,
@@ -241,7 +244,8 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
             ],
           ),
         );
-      },
+        },
+      ),
     );
   }
 

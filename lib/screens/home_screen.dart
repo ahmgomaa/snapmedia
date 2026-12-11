@@ -276,48 +276,55 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Padding(
         padding: const EdgeInsetsDirectional.fromSTEB(
           AppTheme.gutter,
-          AppTheme.space8,
-          AppTheme.space8,
+          AppTheme.space12,
+          AppTheme.gutter,
           AppTheme.space4,
         ),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                  colors: [AppTheme.primaryRed, AppTheme.accentGold],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(AppTheme.radiusSm),
-              ),
-              child: const Icon(
-                Icons.arrow_downward_rounded,
-                color: Colors.white,
-                size: 19,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    context.l10n.homeTitle,
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      letterSpacing: -0.7,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    context.l10n.homeSubtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(width: AppTheme.space8),
-            Expanded(
-              child: Text(
-                'SnapMedia',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -0.3,
+            SizedBox(
+              width: AppTheme.minTouchTarget,
+              height: AppTheme.minTouchTarget,
+              child: IconButton(
+                tooltip: settings.isDarkMode
+                    ? context.l10n.switchToLightMode
+                    : context.l10n.switchToNightMode,
+                onPressed: settings.toggleThemeMode,
+                style: IconButton.styleFrom(
+                  backgroundColor: theme.colorScheme.surface,
+                  side: BorderSide(color: theme.dividerColor),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppTheme.radiusSm),
+                  ),
                 ),
-              ),
-            ),
-            IconButton(
-              tooltip: settings.isDarkMode
-                  ? context.l10n.switchToLightMode
-                  : context.l10n.switchToNightMode,
-              onPressed: settings.toggleThemeMode,
-              icon: Icon(
-                settings.isDarkMode
-                    ? Icons.light_mode_rounded
-                    : Icons.dark_mode_rounded,
+                icon: Icon(
+                  settings.isDarkMode
+                      ? Icons.light_mode_rounded
+                      : Icons.dark_mode_rounded,
+                  size: 20,
+                ),
               ),
             ),
           ],
@@ -338,48 +345,106 @@ class _HomeScreenState extends State<HomeScreen> {
           AppTheme.gutter,
           AppTheme.space4,
         ),
-        child: TextField(
-          controller: _urlController,
-          focusNode: _urlFocus,
-          keyboardType: TextInputType.url,
-          textInputAction: TextInputAction.go,
-          onSubmitted: _submitUrl,
-          // A pasted address reads left to right even in Arabic.
-          textDirection: TextDirection.ltr,
-          decoration: InputDecoration(
-            hintText: context.l10n.urlFieldHint,
-            prefixIcon: const Icon(Icons.link_rounded),
-            suffixIcon: ValueListenableBuilder<TextEditingValue>(
-              valueListenable: _urlController,
-              builder: (context, value, _) {
-                final typed = value.text.trim();
-                if (typed.isEmpty) {
-                  return IconButton(
-                    tooltip: context.l10n.pasteFromClipboard,
-                    onPressed: _pasteFromClipboard,
-                    icon: const Icon(Icons.content_paste_rounded, size: 20),
-                  );
-                }
-                return Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: context.l10n.clear,
-                      onPressed: () => _urlController.clear(),
-                      icon: const Icon(Icons.close_rounded, size: 20),
-                    ),
-                    IconButton(
-                      tooltip: context.l10n.getThisFile,
-                      onPressed: () => _submitUrl(typed),
-                      icon: const Icon(
-                        Icons.arrow_forward_rounded,
-                        color: AppTheme.primaryRed,
-                      ),
-                    ),
-                  ],
-                );
-              },
+        child: Container(
+          padding: const EdgeInsetsDirectional.fromSTEB(
+            AppTheme.space16,
+            AppTheme.space4,
+            AppTheme.space8,
+            AppTheme.space4,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppTheme.radiusLg),
+            gradient: LinearGradient(
+              begin: AlignmentDirectional.centerStart,
+              end: AlignmentDirectional.centerEnd,
+              colors: [
+                AppTheme.primaryRed.withValues(alpha: 0.10),
+                Theme.of(context).colorScheme.surface,
+              ],
             ),
+            border: Border.all(
+              color: AppTheme.primaryRed.withValues(alpha: 0.35),
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.link_rounded,
+                color: AppTheme.primaryRed,
+                size: 20,
+              ),
+              const SizedBox(width: AppTheme.space12),
+              Expanded(
+                child: TextField(
+                  controller: _urlController,
+                  focusNode: _urlFocus,
+                  keyboardType: TextInputType.url,
+                  textInputAction: TextInputAction.go,
+                  onSubmitted: _submitUrl,
+                  // A pasted address reads left to right even in Arabic.
+                  textDirection: TextDirection.ltr,
+                  decoration: InputDecoration(
+                    hintText: context.l10n.urlFieldHint,
+                    border: InputBorder.none,
+                    filled: false,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      vertical: AppTheme.space12,
+                    ),
+                  ),
+                ),
+              ),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _urlController,
+                builder: (context, value, _) {
+                  final typed = value.text.trim();
+                  if (typed.isEmpty) {
+                    return Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        start: AppTheme.space8,
+                      ),
+                      child: SizedBox(
+                        height: 42,
+                        child: FilledButton(
+                          onPressed: _pasteFromClipboard,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppTheme.primaryRedDeep,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            shape: const StadiumBorder(),
+                          ),
+                          child: Text(
+                            context.l10n.paste,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: context.l10n.clear,
+                        onPressed: () => _urlController.clear(),
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                      ),
+                      IconButton(
+                        tooltip: context.l10n.getThisFile,
+                        onPressed: () => _submitUrl(typed),
+                        icon: const Icon(
+                          Icons.arrow_forward_rounded,
+                          color: AppTheme.primaryRed,
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ],
           ),
         ),
       ),

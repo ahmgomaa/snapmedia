@@ -114,7 +114,8 @@ void main() {
       );
 
       expect(item, isNotNull);
-      expect(item!.title, 'A clip');
+      // The handle leads, then the caption: a title, not the post.
+      expect(item!.title, '@someone · A clip');
       expect(item.author, 'someone');
       expect(item.sourceName, 'TikTok');
       expect(item.durationSeconds, 42);
@@ -148,7 +149,8 @@ void main() {
       }).toMediaItem(siteName: 'YouTube', url: 'https://youtu.be/x');
 
       expect(item, isNotNull);
-      expect(item!.title, 'YouTube');
+      // Nothing usable from the site, so the row says what it is.
+      expect(item!.title, 'Video from YouTube');
       expect(item.author, 'YouTube');
       expect(item.sourceName, 'YouTube');
       expect(item.durationSeconds, isNull);
@@ -245,18 +247,8 @@ void main() {
       expect(find.byKey(const Key('format_row_720')), findsOneWidget);
       expect(find.text('Audio only'), findsOneWidget);
       expect(find.text('video only, no sound'), findsNothing);
-      // The button isolates the Latin description, so match past the marks.
-      expect(
-        find.byWidgetPredicate(
-          (widget) =>
-              widget is Text &&
-              (widget.data ?? '')
-                  .replaceAll('\u2066', '')
-                  .replaceAll('\u2069', '')
-                  .contains('Download 720p MP4'),
-        ),
-        findsOneWidget,
-      );
+      // The footer names the selection beside the button.
+      expect(find.text('720p MP4'), findsOneWidget);
     });
   });
 

@@ -488,6 +488,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get chooseQuality => 'Choose quality';
 
   @override
+  String get homeTitle => 'Download';
+
+  @override
+  String get homeSubtitle => 'Paste, pick a quality, done';
+
+  @override
+  String get paste => 'Paste';
+
+  @override
   String get withSound => 'with sound';
 
   @override

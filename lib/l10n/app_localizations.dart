@@ -883,6 +883,24 @@ abstract class AppLocalizations {
   /// **'Choose quality'**
   String get chooseQuality;
 
+  /// No description provided for @homeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get homeTitle;
+
+  /// No description provided for @homeSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste, pick a quality, done'**
+  String get homeSubtitle;
+
+  /// No description provided for @paste.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get paste;
+
   /// No description provided for @withSound.
   ///
   /// In en, this message translates to:
