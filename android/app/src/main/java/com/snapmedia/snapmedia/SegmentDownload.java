@@ -337,9 +337,20 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
             try {
                 connection = open(url, range);
                 int code = connection.getResponseCode();
+                if (code == 401 || code == 403) {
+                    // Refused, not missing: the site does not want this request. Retrying will not
+                    // change that, and calling it a dead link sends the user looking in the wrong
+                    // place.
+                    throw new StreamException(DownloadError.FORBIDDEN,
+                            context.getString(R.string.download_error_forbidden));
+                }
                 if (code == 404 || code == 410) {
                     throw new StreamException(DownloadError.SOURCE,
                             context.getString(R.string.download_error_source));
+                }
+                if (code == 416) {
+                    // Our range does not fit the object any more: start this segment again.
+                    throw new StreamException(DownloadError.RANGE_REJECTED, "");
                 }
                 if (code != HttpURLConnection.HTTP_OK && code != 206) {
                     throw new IOException("HTTP " + code);
@@ -358,6 +369,21 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
                     }
                 }
                 return;
+            } catch (StreamException e) {
+                if (DownloadError.RANGE_REJECTED.equals(e.code)) {
+                    // Trim back to the start of this segment and fetch it whole.
+                    try {
+                        file.setLength(start);
+                    } catch (IOException ignored) {
+                    }
+                    failures++;
+                    if (failures > MAX_RETRIES) {
+                        throw new StreamException(DownloadError.NETWORK,
+                                context.getString(R.string.download_error_cut_short));
+                    }
+                    continue;
+                }
+                throw e;
             } catch (IOException e) {
                 if (paused || canceled) {
                     return;

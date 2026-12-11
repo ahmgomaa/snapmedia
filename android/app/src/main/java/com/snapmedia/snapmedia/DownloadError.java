@@ -23,6 +23,8 @@ public final class DownloadError {
     /** A stream playlist that could not be read, was empty, or is live. */
     /** The transfer moved no bytes for long enough that something is wrong. */
     public static final String STALL = "stalled";
+    /** The server refused the byte range we asked for; the segment restarts from zero. */
+    public static final String RANGE_REJECTED = "range_rejected";
     public static final String STREAM_MANIFEST = "stream_manifest";
     public static final String STREAM_EMPTY = "stream_empty";
     public static final String STREAM_LIVE = "stream_live";
