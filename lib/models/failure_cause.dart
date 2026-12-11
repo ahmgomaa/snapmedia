@@ -32,6 +32,20 @@ enum FailureCause {
   unknown,
 }
 
+/// A failure that already knows its cause.
+///
+/// Thrown where the failure is recognised, so the UI reads the cause from the
+/// failure itself instead of guessing from an exception type, and so no
+/// English sentence has to travel up from a service as the message.
+class CauseFailure implements Exception {
+  const CauseFailure(this.cause);
+
+  final FailureCause cause;
+
+  @override
+  String toString() => 'CauseFailure(${cause.name})';
+}
+
 /// Classifies a failure thrown while downloading a file.
 FailureCause classifyDownloadFailure(Object error) {
   if (error is DioException) {
