@@ -124,8 +124,9 @@ class _LinkScreenState extends State<LinkScreen> {
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            'Paste a link from X, TikTok, Facebook or YouTube. SnapMedia reads the '
-            'formats the site itself reports, then downloads the one you pick.',
+            'Paste a link from X, TikTok or Facebook. SnapMedia reads the '
+            'formats the site itself reports, then downloads the one you pick. '
+            'YouTube links do not resolve yet.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
