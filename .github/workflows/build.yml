@@ -16,11 +16,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Java 17
+      # JDK 21, not 17: the Android lint task that runs for release builds
+      # (lintVitalAnalyzeRelease on the webview_flutter_android plugin) calls
+      # List.removeLast(), which only exists from Java 21. On 17 the build
+      # dies with NoSuchMethodError. The app still compiles to Java 17 bytecode.
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
