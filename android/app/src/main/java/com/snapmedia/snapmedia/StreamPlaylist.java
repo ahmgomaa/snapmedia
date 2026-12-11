@@ -18,6 +18,8 @@ public final class StreamPlaylist {
         public int width;
         public int height;
         public String codecs = "";
+        /** AUDIO group this variant belongs to (EXT-X-MEDIA GROUP-ID). */
+        public String audioGroup = "";
 
         public String qualityLabel() {
             return height > 0 ? height + "p" : (bandwidth > 0 ? (bandwidth / 1000) + "k" : "");
@@ -27,6 +29,60 @@ public final class StreamPlaylist {
     public static final class Segment {
         public String uri = "";
         public double duration;
+        /** Byte range inside {@link #uri} (EXT-X-BYTERANGE), or -1 for the whole object. */
+        public long offset = -1;
+        public long length = -1;
+
+        public boolean ranged() {
+            return offset >= 0 && length > 0;
+        }
+
+        /** What the queue stores: the URL, plus the range when the segment is a slice. */
+        public String encode() {
+            if (!ranged()) {
+                return uri;
+            }
+            return uri + RANGE_SEPARATOR + offset + "-" + length;
+        }
+    }
+
+    /** Separator between a URL and its byte range in the encoded segment list. */
+    public static final String RANGE_SEPARATOR = "|br=";
+
+    /** The URL half of an encoded segment. */
+    public static String urlOf(String encoded) {
+        int at = encoded.indexOf(RANGE_SEPARATOR);
+        return at < 0 ? encoded : encoded.substring(0, at);
+    }
+
+    /** The Range header an encoded segment needs, or null when it is the whole object. */
+    public static String rangeOf(String encoded) {
+        int at = encoded.indexOf(RANGE_SEPARATOR);
+        if (at < 0) {
+            return null;
+        }
+        String spec = encoded.substring(at + RANGE_SEPARATOR.length());
+        int dash = spec.indexOf('-');
+        if (dash <= 0) {
+            return null;
+        }
+        try {
+            long offset = Long.parseLong(spec.substring(0, dash).trim());
+            long length = Long.parseLong(spec.substring(dash + 1).trim());
+            if (length <= 0) {
+                return null;
+            }
+            return "bytes=" + offset + "-" + (offset + length - 1);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    /** One EXT-X-MEDIA audio rendition. A rendition with no URI is muxed into the variant. */
+    public static final class AudioRendition {
+        public String group = "";
+        public String uri = "";
+        public String codecs = "";
     }
 
     public static final class Playlist {
@@ -40,6 +96,47 @@ public final class StreamPlaylist {
         /** EXT-X-MEDIA audio rendition, when the master points at a separate audio track. */
         public String audioUri = "";
         public String audioCodecs = "";
+        /** Every audio rendition, by group id, so a variant can be told muxed audio from split. */
+        public final java.util.Map<String, List<AudioRendition>> audioGroups =
+                new java.util.LinkedHashMap<>();
+
+        /** The audio playlist for this variant when its audio is separate, else "". */
+        public String audioRenditionFor(Variant variant) {
+            if (!splitAudio(variant)) {
+                return "";
+            }
+            List<AudioRendition> renditions = audioGroups.get(variant.audioGroup);
+            if (renditions == null) {
+                return "";
+            }
+            for (AudioRendition rendition : renditions) {
+                if (!rendition.uri.isEmpty()) {
+                    return rendition.uri;
+                }
+            }
+            return "";
+        }
+
+        /**
+         * True when this variant's audio lives in a separate playlist, which would make the
+         * download silent. A group that has a rendition without a URI carries its audio inside
+         * the variant (Apple's bipbop ladder is exactly that), so it is not split.
+         */
+        public boolean splitAudio(Variant variant) {
+            if (variant == null || variant.audioGroup == null || variant.audioGroup.isEmpty()) {
+                return false;
+            }
+            List<AudioRendition> renditions = audioGroups.get(variant.audioGroup);
+            if (renditions == null || renditions.isEmpty()) {
+                return false;
+            }
+            for (AudioRendition rendition : renditions) {
+                if (rendition.uri.isEmpty()) {
+                    return false;
+                }
+            }
+            return true;
+        }
         /** EXT-X-KEY with a real method: the segments are ciphertext. */
         public boolean encrypted;
         /** EXT-X-BYTERANGE: several segments share one object. */
@@ -71,6 +168,8 @@ public final class StreamPlaylist {
         Variant pendingVariant = null;
         String pendingAudio = "";
         String pendingAudioCodecs = "";
+        String pendingRange = null;
+        long lastRangeEnd = -1;
 
         for (String raw : lines) {
             String line = raw.trim();
@@ -90,16 +189,31 @@ public final class StreamPlaylist {
                 }
                 String codecs = value(attributes, "CODECS");
                 pendingVariant.codecs = codecs == null ? "" : codecs.replace("\"", "");
+                String audio = value(attributes, "AUDIO");
+                pendingVariant.audioGroup = audio == null ? "" : audio;
                 continue;
             }
             if (line.startsWith("#EXT-X-MEDIA")) {
                 String attributes = attributesOf(line);
                 String type = value(attributes, "TYPE");
                 String uri = value(attributes, "URI");
-                if (uri != null && "AUDIO".equalsIgnoreCase(type)) {
-                    pendingAudio = resolve(baseUrl, uri);
+                if ("AUDIO".equalsIgnoreCase(type)) {
+                    AudioRendition rendition = new AudioRendition();
+                    String group = value(attributes, "GROUP-ID");
+                    rendition.group = group == null ? "" : group;
+                    rendition.uri = uri == null ? "" : resolve(baseUrl, uri);
                     String codecs = value(attributes, "CODECS");
-                    pendingAudioCodecs = codecs == null ? "" : codecs.replace("\"", "");
+                    rendition.codecs = codecs == null ? "" : codecs.replace("\"", "");
+                    List<AudioRendition> list = playlist.audioGroups.get(rendition.group);
+                    if (list == null) {
+                        list = new ArrayList<>();
+                        playlist.audioGroups.put(rendition.group, list);
+                    }
+                    list.add(rendition);
+                    if (!rendition.uri.isEmpty() && pendingAudio.isEmpty()) {
+                        pendingAudio = rendition.uri;
+                        pendingAudioCodecs = rendition.codecs;
+                    }
                 }
                 continue;
             }
@@ -107,7 +221,13 @@ public final class StreamPlaylist {
                 String attributes = attributesOf(line);
                 String uri = value(attributes, "URI");
                 if (uri != null) {
-                    playlist.initUri = resolve(baseUrl, uri);
+                    String resolved = resolve(baseUrl, uri);
+                    String range = value(attributes, "BYTERANGE");
+                    if (range != null && range.length() > 0) {
+                        playlist.initUri = encodeRange(resolved, range, -1);
+                    } else {
+                        playlist.initUri = resolved;
+                    }
                 }
                 continue;
             }
@@ -120,7 +240,8 @@ public final class StreamPlaylist {
                 continue;
             }
             if (line.startsWith("#EXT-X-BYTERANGE")) {
-                playlist.byteRanges = true;
+                // Applies to the next URI line; a missing offset continues the previous object.
+                pendingRange = line.substring(line.indexOf(':') + 1).trim();
                 continue;
             }
             if (line.startsWith("#EXT-X-ENDLIST")) {
@@ -155,7 +276,16 @@ public final class StreamPlaylist {
                 pendingVariantUri = "";
             } else if (!playlist.segments.isEmpty()
                     && playlist.segments.get(playlist.segments.size() - 1).uri.isEmpty()) {
-                playlist.segments.get(playlist.segments.size() - 1).uri = resolve(baseUrl, line);
+                Segment last = playlist.segments.get(playlist.segments.size() - 1);
+                last.uri = resolve(baseUrl, line);
+                if (pendingRange != null) {
+                    long previousEnd = lastRangeEnd;
+                    applyRange(last, pendingRange, previousEnd);
+                    if (last.ranged()) {
+                        lastRangeEnd = last.offset + last.length;
+                    }
+                    pendingRange = null;
+                }
             }
         }
         playlist.audioUri = pendingAudio;
@@ -167,6 +297,12 @@ public final class StreamPlaylist {
             playlist.variants.add(variant);
         }
         playlist.segments.removeIf(segment -> segment.uri.isEmpty());
+        for (Segment segment : playlist.segments) {
+            if (segment.ranged()) {
+                playlist.byteRanges = true;
+                break;
+            }
+        }
         playlist.variants.removeIf(variant -> variant.uri.isEmpty());
         return playlist;
     }
@@ -193,6 +329,31 @@ public final class StreamPlaylist {
             }
         }
         return best;
+    }
+
+    private static void applyRange(Segment segment, String spec, long previousEnd) {
+        String value = spec.trim();
+        int at = value.indexOf('@');
+        try {
+            if (at >= 0) {
+                segment.length = Long.parseLong(value.substring(0, at).trim());
+                segment.offset = Long.parseLong(value.substring(at + 1).trim());
+            } else {
+                segment.length = Long.parseLong(value);
+                // Without an offset the range continues the previous segment of the same object.
+                segment.offset = previousEnd >= 0 ? previousEnd : 0;
+            }
+        } catch (NumberFormatException e) {
+            segment.offset = -1;
+            segment.length = -1;
+        }
+    }
+
+    private static String encodeRange(String url, String spec, long previousEnd) {
+        Segment holder = new Segment();
+        holder.uri = url;
+        applyRange(holder, spec, previousEnd);
+        return holder.encode();
     }
 
     /** Absolute URL for a relative one, using the playlist's own URL as the base. */

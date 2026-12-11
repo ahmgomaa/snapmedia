@@ -71,6 +71,23 @@ public final class HttpRange {
         return value.contains("bytes");
     }
 
+    /**
+     * True when the URL itself carries a {@code range=} query parameter. Google's media URLs for a
+     * DASH segment do: the URL serves one fixed byte range, and asking for a different one with a
+     * Range header is refused with a 403. Those URLs have to be fetched as they are.
+     */
+    public static boolean hasFixedRange(String url) {
+        if (url == null || url.length() == 0) {
+            return false;
+        }
+        int query = url.indexOf('?');
+        if (query < 0) {
+            return false;
+        }
+        String search = url.substring(query + 1).toLowerCase(Locale.US);
+        return search.contains("range=") || search.contains("&range=");
+    }
+
     public static String header(long from, long to) {
         if (to < 0) {
             return "bytes=" + from + "-";

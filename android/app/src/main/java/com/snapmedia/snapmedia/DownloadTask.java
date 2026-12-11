@@ -59,6 +59,10 @@ public final class DownloadTask {
     public int segmentDone = 0;
     /** Byte length of the part file when the current segment started, for a clean pause. */
     public long segmentStartOffset = 0L;
+    /** This task is the audio side of a stream (an HLS audio rendition or a DASH audio set). */
+    public boolean audioTrackOnly = false;
+    /** A sibling track carries the audio, so this one may be a video-only stream. */
+    public boolean allowSplitAudio = false;
     /** True when this task's file is an intermediate that must never be published on its own. */
     public boolean temporary = false;
     /** Runtime only: the muxer publishes the finished file, not the transfer. */
@@ -181,6 +185,8 @@ public final class DownloadTask {
         object.put("initUrl", initUrl);
         object.put("segmentDone", segmentDone);
         object.put("segmentStartOffset", segmentStartOffset);
+        object.put("audioTrackOnly", audioTrackOnly);
+        object.put("allowSplitAudio", allowSplitAudio);
         object.put("temporary", temporary);
         object.put("pendingUri", pendingUri);
         object.put("savedPath", savedPath);
@@ -253,6 +259,8 @@ public final class DownloadTask {
         task.initUrl = object.optString("initUrl", "");
         task.segmentDone = object.optInt("segmentDone", 0);
         task.segmentStartOffset = object.optLong("segmentStartOffset", 0L);
+        task.audioTrackOnly = object.optBoolean("audioTrackOnly", false);
+        task.allowSplitAudio = object.optBoolean("allowSplitAudio", false);
         task.temporary = object.optBoolean("temporary", false);
         task.pendingUri = object.optString("pendingUri", "");
         task.savedPath = object.optString("savedPath", "");

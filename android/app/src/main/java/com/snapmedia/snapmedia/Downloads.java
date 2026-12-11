@@ -64,9 +64,8 @@ public final class Downloads {
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
             return new Result("", app.getString(R.string.download_error_bad_url), null);
         }
-        boolean hls = isHls(item);
+        boolean hls = isStreamPlaylist(item);
         if (item.isStream() && !hls) {
-            // DASH (.mpd) is not read yet: say so instead of saving a playlist file.
             return new Result("", app.getString(R.string.stream_not_supported), null);
         }
         if (item.extractor && TextUtils.isEmpty(item.formatSelector) && TextUtils.isEmpty(item.url)) {
@@ -116,11 +115,51 @@ public final class Downloads {
 
         final DownloadTask task = newTask(resolved, fileName, partPath);
         if (hls) {
+            // A stream becomes two tracks under one task: the video manifest and, when the stream
+            // keeps its audio apart, the audio rendition. Both are resumable; the muxer joins
+            // them. If the video turns out to carry its own audio, the audio track reports
+            // finished with no file and the video is published as it is.
+            boolean dash = isDash(item.url);
+            DownloadTask video = new DownloadTask();
+            video.id = task.id + "_v";
+            video.url = item.url;
+            video.pageUrl = task.pageUrl;
+            video.title = task.title;
+            video.manifestUrl = item.url;
+            video.height = item.height;
+            video.extension = dash ? "mp4" : "ts";
+            video.mime = dash ? "video/mp4" : "video/mp2t";
+            video.headers = new java.util.LinkedHashMap<>(task.headers);
+            video.fileName = task.fileName;
+            video.partPath = DownloadStorage.partPath(app, task.fileName, video.id);
+            video.temporary = true;
+            video.allowSplitAudio = true;
+            video.createdAt = task.createdAt;
+            video.updatedAt = task.createdAt;
+
+            DownloadTask audio = new DownloadTask();
+            audio.id = task.id + "_a";
+            audio.url = item.url;
+            audio.pageUrl = task.pageUrl;
+            audio.title = task.title;
+            audio.manifestUrl = item.url;
+            audio.height = item.height;
+            audio.audioTrackOnly = true;
+            audio.extension = "m4a";
+            audio.mime = "audio/mp4";
+            audio.headers = new java.util.LinkedHashMap<>(task.headers);
+            audio.fileName = task.fileName + ".audio";
+            audio.partPath = DownloadStorage.partPath(app, task.fileName + ".audio", audio.id);
+            audio.temporary = true;
+            audio.createdAt = task.createdAt;
+            audio.updatedAt = task.createdAt;
+
+            task.video = video;
+            task.audio = audio;
+            task.partPath = "";
             task.manifestUrl = item.url;
-            task.extension = "ts";
-            task.mime = "video/mp2t";
-            task.fileName = NameAllocator.buildName(Downloader.titleWithQuality(item), "ts");
-            task.partPath = DownloadStorage.partPath(app, task.fileName, task.id);
+            task.extension = video.extension;
+            task.mime = video.mime;
             task.height = item.height;
         }
         if (item.hasAudioTrack()) {
@@ -158,22 +197,24 @@ public final class Downloads {
             task.audio = audio;
         }
         final Context serviceContext = app;
-        WORKER.execute(() -> {
-            try {
-                DownloadQueue queue = DownloadQueue.get(serviceContext);
-                List<String> reserved = queue.reservedNames(task.id);
-                task.fileName = NameAllocator.unique(task.fileName, reserved);
-                task.partPath = DownloadStorage.partPath(serviceContext, task.fileName, task.id);
-                queue.add(task);
-                queue.save();
-                ExtractorHistory.add(serviceContext, task.id, task.title, task.pageUrl, task.url,
-                        task.mime, "queued");
-                DownloadService.start(serviceContext, task.id);
-            } catch (Throwable t) {
-                Log.e(TAG, "could not enqueue the download", t);
-            }
-        });
+        // Start the service here, on the caller's thread, while the activity that asked for the
+        // download is still visible. Doing it later from a worker is how a share-sheet download
+        // ended up saying "started" and then never running: Android 12+ refuses a foreground
+        // service start from the background, and the exception was only logged.
+        String startError = DownloadService.addTask(app, task);
+        if (!startError.isEmpty()) {
+            return new Result("", startError, task);
+        }
         return new Result(task.id, "", task);
+    }
+
+    private static boolean isDash(String url) {
+        return url != null && url.toLowerCase(Locale.US).contains(".mpd");
+    }
+
+    /** True for a manifest the segment downloader can read: HLS or DASH. */
+    private static boolean isStreamPlaylist(MediaItem item) {
+        return isHls(item) || (item != null && isDash(item.url));
     }
 
     private static boolean isHls(MediaItem item) {

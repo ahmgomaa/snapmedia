@@ -34,6 +34,7 @@ public final class DownloadLogicTest {
         taskJson();
         muxPolicy();
         hlsPlaylist();
+        dashManifest();
         System.out.println("OK: " + checks + " checks passed");
     }
 
@@ -214,6 +215,15 @@ public final class DownloadLogicTest {
         check(!HttpRange.acceptsRanges("none"), "accept-ranges: none");
         equal("bytes=100-", HttpRange.header(100, -1), "open-ended range header");
         equal("bytes=100-199", HttpRange.header(100, 199), "closed range header");
+
+        // Google's DASH media URLs carry their own byte range; a Range header breaks them.
+        check(HttpRange.hasFixedRange(
+                "https://rr3---sn-abc.googlevideo.com/videoplayback?expire=1&range=0-913841&sig=x"),
+                "a fixed range parameter is recognised");
+        check(HttpRange.hasFixedRange("https://host/v?itag=137&range=0-99"), "range in the middle");
+        check(!HttpRange.hasFixedRange("https://host/video.mp4"), "a plain URL has no fixed range");
+        check(!HttpRange.hasFixedRange("https://host/v?itag=137&signature=abc"),
+                "a URL without the parameter is left alone");
     }
 
     // ------------------------------------------------------------------ mux policy
@@ -305,13 +315,102 @@ public final class DownloadLogicTest {
         check(encrypted.encrypted, "an AES-128 key is noticed");
         check(!StreamPlaylist.parse("#EXTM3U\n#EXT-X-KEY:METHOD=NONE\n#EXTINF:4.0,\nseg0.ts\n#EXT-X-ENDLIST\n",
                 "https://cdn.example/x.m3u8").encrypted, "METHOD=NONE is not encryption");
-        check(StreamPlaylist.parse("#EXTM3U\n#EXTINF:4.0,\n#EXT-X-BYTERANGE:1000@0\nseg.ts\n#EXT-X-ENDLIST\n",
-                "https://cdn.example/r.m3u8").byteRanges, "byte-range segments are noticed");
+        StreamPlaylist.Playlist ranged = StreamPlaylist.parse(
+                "#EXTM3U\n#EXTINF:4.0,\n#EXT-X-BYTERANGE:1000@0\nmain.ts\n"
+                        + "#EXTINF:4.0,\n#EXT-X-BYTERANGE:500\nmain.ts\n#EXT-X-ENDLIST\n",
+                "https://cdn.example/r.m3u8");
+        check(ranged.byteRanges, "byte-range segments are noticed");
+        equal(2, ranged.segments.size(), "both ranged segments are read");
+        equal(0L, ranged.segments.get(0).offset, "the first range starts where it says");
+        equal(1000L, ranged.segments.get(0).length, "the first range has its length");
+        equal(1000L, ranged.segments.get(1).offset, "a range without an offset continues the object");
+        equal(500L, ranged.segments.get(1).length, "the second range has its length");
+        equal("bytes=1000-1499", StreamPlaylist.rangeOf(ranged.segments.get(1).encode()),
+                "the encoded segment carries its Range header");
+        equal("https://cdn.example/main.ts", StreamPlaylist.urlOf(ranged.segments.get(1).encode()),
+                "the URL survives the encoding");
+        equal(null, StreamPlaylist.rangeOf("https://cdn.example/plain.ts"),
+                "a plain segment needs no Range");
 
         StreamPlaylist.Playlist live = StreamPlaylist.parse(
                 "#EXTM3U\n#EXTINF:4.0,\nseg0.ts\n", "https://cdn.example/live.m3u8");
         check(!live.ended, "a playlist without ENDLIST is live");
         equal(1, live.segments.size(), "a live playlist still parses");
+    }
+
+    // ------------------------------------------------------------------ DASH manifests
+
+    private static void dashManifest() {
+        equal(3723.5, DashManifest.parseDuration("PT1H2M3.5S"), "ISO 8601 duration");
+        equal(0.0, DashManifest.parseDuration(null), "missing duration is zero");
+        equal("seg-007.m4s", DashManifest.expand("seg-$Number%03d$.m4s", "v1", 900000, 7, 0),
+                "padded $Number$ expansion");
+        equal("seg-7.m4s", DashManifest.expand("seg-$Number$.m4s", "v1", 900000, 7, 0),
+                "plain $Number$ expansion");
+        equal("v1/t7.m4s", DashManifest.expand("$RepresentationID$/t$Time$.m4s", "v1", 1, 1, 7),
+                "time and representation placeholders");
+
+        String template = "<?xml version=\"1.0\"?>\n"
+                + "<MPD xmlns=\"urn:mpeg:dash:schema:mpd:2011\" type=\"static\" "
+                + "mediaPresentationDuration=\"PT0H0M20S\">\n"
+                + " <Period>\n"
+                + "  <AdaptationSet mimeType=\"video/mp4\" contentType=\"video\">\n"
+                + "   <SegmentTemplate media=\"$RepresentationID$/seg-$Number$.m4s\" "
+                + "initialization=\"$RepresentationID$/init.mp4\" timescale=\"1\" duration=\"10\" "
+                + "startNumber=\"1\"/>\n"
+                + "   <Representation id=\"v720\" bandwidth=\"2000000\" width=\"1280\" height=\"720\" "
+                + "codecs=\"avc1.4d401f\"/>\n"
+                + "   <Representation id=\"v1080\" bandwidth=\"5000000\" width=\"1920\" height=\"1080\" "
+                + "codecs=\"avc1.640028\"/>\n"
+                + "  </AdaptationSet>\n"
+                + " </Period>\n"
+                + "</MPD>\n";
+        DashManifest.Plan plan = DashManifest.parse(template, "https://cdn.example/manifest.mpd");
+        check(!plan.dynamic, "a static manifest is not live");
+        check(!plan.encrypted, "no ContentProtection means no DRM");
+        equal(2, plan.videoTracks.size(), "both representations are read");
+        DashManifest.Track chosen = plan.pickVideo(720);
+        equal("v720", chosen.id, "the wanted height wins");
+        equal("https://cdn.example/v720/init.mp4", chosen.initUrl, "init segment resolves");
+        equal(2, chosen.segmentUrls.size(), "20s of 10s segments is two segments");
+        equal("https://cdn.example/v720/seg-1.m4s", chosen.segmentUrls.get(0), "first segment");
+        equal("https://cdn.example/v720/seg-2.m4s", chosen.segmentUrls.get(1), "second segment");
+
+        String timeline = "<MPD type=\"static\"><Period><AdaptationSet mimeType=\"video/mp4\">"
+                + "<SegmentTemplate media=\"seg-$Number$.m4s\" timescale=\"1000\">"
+                + "<SegmentTimeline><S t=\"0\" d=\"2000\" r=\"1\"/><S d=\"1000\"/></SegmentTimeline>"
+                + "</SegmentTemplate><Representation id=\"v1\" bandwidth=\"1\"/>"
+                + "</AdaptationSet></Period></MPD>";
+        DashManifest.Track timed = DashManifest.parse(timeline, "https://cdn.example/m.mpd")
+                .videoTracks.get(0);
+        equal(3, timed.segmentUrls.size(), "timeline with a repeat gives three segments");
+        equal("https://cdn.example/seg-1.m4s", timed.segmentUrls.get(0), "timeline numbering");
+
+        String list = "<MPD type=\"static\"><Period><AdaptationSet mimeType=\"video/mp4\">"
+                + "<SegmentList><Initialization sourceURL=\"init.mp4\"/>"
+                + "<SegmentURL media=\"a.m4s\"/><SegmentURL media=\"b.m4s\"/></SegmentList>"
+                + "<Representation id=\"v1\" bandwidth=\"1\"/></AdaptationSet></Period></MPD>";
+        DashManifest.Track listed = DashManifest.parse(list, "https://cdn.example/m.mpd")
+                .videoTracks.get(0);
+        equal(2, listed.segmentUrls.size(), "SegmentList gives its segments");
+        equal("https://cdn.example/init.mp4", listed.initUrl, "SegmentList init");
+
+        String live = "<MPD type=\"dynamic\"><Period><AdaptationSet mimeType=\"video/mp4\">"
+                + "<Representation id=\"v1\"/></AdaptationSet></Period></MPD>";
+        check(DashManifest.parse(live, "https://cdn.example/m.mpd").dynamic, "dynamic is live");
+
+        String drm = "<MPD type=\"static\"><Period><AdaptationSet mimeType=\"video/mp4\">"
+                + "<ContentProtection schemeIdUri=\"urn:uuid:edef8ba9\"/>"
+                + "<Representation id=\"v1\"/></AdaptationSet></Period></MPD>";
+        check(DashManifest.parse(drm, "https://cdn.example/m.mpd").encrypted, "DRM is noticed");
+
+        String split = "<MPD type=\"static\"><Period>"
+                + "<AdaptationSet mimeType=\"video/mp4\"><Representation id=\"v1\" bandwidth=\"1\"/>"
+                + "</AdaptationSet>"
+                + "<AdaptationSet mimeType=\"audio/mp4\"><Representation id=\"a1\" bandwidth=\"1\"/>"
+                + "</AdaptationSet></Period></MPD>";
+        check(DashManifest.parse(split, "https://cdn.example/m.mpd").hasSeparateAudio(),
+                "a separate audio AdaptationSet is noticed");
     }
 
     // ------------------------------------------------------------------ queue model
