@@ -50,7 +50,9 @@ class LinkUrls {
     if (trimmed.contains(RegExp(r'\s')) || !trimmed.contains('.')) return '';
     final candidate = Uri.tryParse('https://$trimmed');
     if (candidate == null) return '';
-    if (!RegExp(r'^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$').hasMatch(candidate.host)) {
+    // A host, not a version number: the last label has to be letters.
+    if (!RegExp(r'^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$')
+        .hasMatch(candidate.host)) {
       return '';
     }
     return 'https://$trimmed';

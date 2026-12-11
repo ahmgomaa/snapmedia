@@ -1,8 +1,6 @@
 package com.snapmedia.snapmedia;
 
-import android.content.ClipData;
 import android.content.Intent;
-import android.net.Uri;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.View;
@@ -21,6 +19,9 @@ import java.util.List;
 /**
  * The share target. Takes a link from any app, works out what it offers, shows a compact
  * quality picker, and starts the download in the background. The main app UI never opens.
+ *
+ * <p>The link itself is found by {@link IntentLinks}, the same parser the deep-link entry point
+ * uses, so a link shared to the app and a link opened with it are read the same way.
  */
 public class ShareReceiverActivity extends AppCompatActivity {
 
@@ -68,7 +69,7 @@ public class ShareReceiverActivity extends AppCompatActivity {
             }
         });
 
-        final String link = linkFrom(getIntent());
+        final String link = IntentLinks.from(this, getIntent(), EXTRA_LINK);
         if (TextUtils.isEmpty(link)) {
             showError(getString(R.string.share_no_link));
             return;
@@ -96,72 +97,5 @@ public class ShareReceiverActivity extends AppCompatActivity {
         list.setVisibility(View.GONE);
         message.setVisibility(View.VISIBLE);
         message.setText(text);
-    }
-
-    /**
-     * Digs a link out of whatever the sending app put in the intent. Clients that hand a link
-     * to an external downloader are not consistent: the URL can be the text, the subject, the
-     * data URI, a clip item, or a custom extra such as "url".
-     */
-    private String linkFrom(Intent intent) {
-        if (intent == null) {
-            return "";
-        }
-        String direct = intent.getStringExtra(EXTRA_LINK);
-        if (direct != null && isHttp(direct)) {
-            return direct;
-        }
-        String found = PageMediaFinder.firstUrlIn(charSequence(intent, Intent.EXTRA_TEXT));
-        if (!found.isEmpty()) {
-            return found;
-        }
-        found = PageMediaFinder.firstUrlIn(charSequence(intent, Intent.EXTRA_SUBJECT));
-        if (!found.isEmpty()) {
-            return found;
-        }
-        Uri data = intent.getData();
-        if (data != null && isHttp(data.toString())) {
-            return data.toString();
-        }
-        String dataString = intent.getDataString();
-        if (dataString != null && isHttp(dataString)) {
-            return dataString;
-        }
-        ClipData clip = intent.getClipData();
-        if (clip != null) {
-            for (int i = 0; i < clip.getItemCount(); i++) {
-                ClipData.Item item = clip.getItemAt(i);
-                if (item.getUri() != null && isHttp(item.getUri().toString())) {
-                    return item.getUri().toString();
-                }
-                CharSequence text = item.coerceToText(this);
-                found = PageMediaFinder.firstUrlIn(text == null ? "" : text.toString());
-                if (!found.isEmpty()) {
-                    return found;
-                }
-            }
-        }
-        Bundle extras = intent.getExtras();
-        if (extras != null) {
-            for (String key : extras.keySet()) {
-                Object value = extras.get(key);
-                if (value instanceof CharSequence) {
-                    found = PageMediaFinder.firstUrlIn(value.toString());
-                    if (!found.isEmpty()) {
-                        return found;
-                    }
-                }
-            }
-        }
-        return "";
-    }
-
-    private String charSequence(Intent intent, String key) {
-        CharSequence value = intent.getCharSequenceExtra(key);
-        return value == null ? "" : value.toString();
-    }
-
-    private boolean isHttp(String value) {
-        return value != null && (value.startsWith("http://") || value.startsWith("https://"));
     }
 }
