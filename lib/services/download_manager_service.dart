@@ -98,7 +98,7 @@ class DownloadManagerService extends ChangeNotifier {
       try {
         _connectivitySub = Connectivity().onConnectivityChanged.listen((results) {
           if (!_settings.wifiOnly || _hasWifiOrEthernet(results)) {
-            _promoteWaitingForWifiTasks();
+            resumeWaitingForWifiTasks();
           }
         });
       } catch (_) {
@@ -123,7 +123,11 @@ class DownloadManagerService extends ChangeNotifier {
     }
   }
 
-  void _promoteWaitingForWifiTasks() {
+  /// Moves tasks parked in [DownloadStatus.waitingForWifi] back into the queue.
+  ///
+  /// Called when Wi-Fi appears, and by the settings screen when the user turns
+  /// Wi-Fi-only off while downloads are parked.
+  void resumeWaitingForWifiTasks() {
     var changed = false;
     for (var i = 0; i < _tasks.length; i++) {
       if (_tasks[i].status == DownloadStatus.waitingForWifi) {
