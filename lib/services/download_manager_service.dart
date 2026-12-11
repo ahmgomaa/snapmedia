@@ -359,6 +359,12 @@ class DownloadManagerService extends ChangeNotifier {
       final task = _tasks[i];
       if (task.status != DownloadStatus.queued) continue;
 
+      // A transfer still unwinding from a pause holds the claim. Leave the
+      // task queued and let the frame that releases the claim pump again: a
+      // resume that lands in that window must not be marked downloading and
+      // then dropped.
+      if (_runningClaims.containsKey(task.id)) continue;
+
       if (!wifiReady) {
         _tasks[i] = task.copyWith(status: DownloadStatus.waitingForWifi);
         parked = true;
@@ -366,9 +372,9 @@ class DownloadManagerService extends ChangeNotifier {
       }
 
       availableSlots--;
-      // Claim the slot and the task synchronously, before the first await
-      // inside _executeDownload, so a concurrent pump sees both.
-      _tasks[i] = task.copyWith(status: DownloadStatus.downloading);
+      // _executeDownload takes the claim synchronously before its first await,
+      // so a concurrent pump sees the slot taken even though the status change
+      // lands a moment later.
       unawaited(_executeDownload(task.id));
     }
 
