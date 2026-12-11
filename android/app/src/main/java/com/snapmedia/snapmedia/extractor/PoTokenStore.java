@@ -1,5 +1,7 @@
 package com.snapmedia.snapmedia.extractor;
 
+import android.content.Context;
+
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -16,11 +18,13 @@ public final class PoTokenStore {
     private static final long TTL_MS = 6L * 60L * 60L * 1000L;
     private static final int MAX_VIDEO_TOKENS = 8;
 
+    private static volatile Context appContext;
+
     private static final Object LOCK = new Object();
-    private static final Map<String, Entry> VIDEO_TOKENS =
-            new LinkedHashMap<String, Entry>(MAX_VIDEO_TOKENS, 0.75f, true) {
+    private static final Map<String, PoTokenStore.Entry> VIDEO_TOKENS =
+            new LinkedHashMap<String, PoTokenStore.Entry>(MAX_VIDEO_TOKENS, 0.75f, true) {
                 @Override
-                protected boolean removeEldestEntry(Map.Entry<String, Entry> eldest) {
+                protected boolean removeEldestEntry(Map.Entry<String, PoTokenStore.Entry> eldest) {
                     return size() > MAX_VIDEO_TOKENS;
                 }
             };
@@ -30,6 +34,17 @@ public final class PoTokenStore {
     private static volatile long visitorTokenAt;
 
     private PoTokenStore() {
+    }
+
+    /** Handed the application context once at start-up, so the token minter needs no reflection. */
+    public static void attach(Context context) {
+        if (context != null) {
+            appContext = context.getApplicationContext();
+        }
+    }
+
+    public static Context context() {
+        return appContext;
     }
 
     /** Kept so an existing caller can still hand over a token and visitorData in one go. */

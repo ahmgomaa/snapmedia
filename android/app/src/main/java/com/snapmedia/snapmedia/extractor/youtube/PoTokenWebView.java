@@ -72,7 +72,7 @@ public final class PoTokenWebView {
      * mint fails; callers treat a token as an optimisation, never a requirement.
      */
     public static Minted mint(String videoId, String visitorData) {
-        Context context = YouTubeAppContext.get();
+        Context context = com.snapmedia.snapmedia.extractor.PoTokenStore.context();
         if (context == null || videoId == null || videoId.length() == 0) {
             return null;
         }

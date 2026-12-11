@@ -27,6 +27,7 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
 
     public ExtractorBridge(Context context) {
         this.context = context.getApplicationContext();
+        com.snapmedia.snapmedia.extractor.PoTokenStore.attach(this.context);
     }
 
     @Override
