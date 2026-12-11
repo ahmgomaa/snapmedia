@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/download_task.dart';
-import '../models/media_item.dart';
 import '../services/download_manager_service.dart';
 import '../services/player_controller_service.dart';
 import '../theme/app_theme.dart';
@@ -53,13 +52,6 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
-  Future<void> _playMediaItem(MediaItem item, List<MediaItem> playlist) async {
-    final player = context.read<PlayerControllerService>();
-    await player.playMediaItem(item, playlist: playlist, startMinimized: false);
-    if (!mounted) return;
-    await FullPlayerScreen.open(context);
-  }
-
   Future<void> _playDownloadedTask(
     DownloadTask task,
     List<DownloadTask> playlist,
@@ -92,7 +84,6 @@ class _AppShellState extends State<AppShell> {
         children: [
           HomeScreen(
             onOpenUrlInBrowser: _openUrlInBrowser,
-            onPlayItem: _playMediaItem,
             onDownloadQueued: _onDownloadQueued,
           ),
           LinkScreen(onOpenDownloads: () => _showDownloadsTab()),

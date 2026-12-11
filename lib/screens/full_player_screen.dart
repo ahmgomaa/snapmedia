@@ -5,7 +5,6 @@ import 'package:video_player/video_player.dart';
 import '../services/player_controller_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
-import '../widgets/format_picker_sheet.dart';
 import '../widgets/media_thumbnail.dart';
 
 class FullPlayerScreen extends StatefulWidget {
@@ -113,17 +112,6 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
             ],
           ),
           actions: [
-            if (item.mediaItem != null)
-              IconButton(
-                tooltip: 'Download',
-                onPressed: () {
-                  FormatPickerSheet.show(
-                    context,
-                    item: item.mediaItem!,
-                  );
-                },
-                icon: const Icon(Icons.download_rounded, color: AppTheme.accentGold),
-              ),
             IconButton(
               tooltip: 'Toggle rotation',
               onPressed: _toggleOrientation,

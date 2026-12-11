@@ -222,29 +222,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          _sectionLabel(context, 'Data'),
-          Card(
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(color: theme.dividerColor.withValues(alpha: 0.14)),
-            ),
-            child: ListTile(
-              leading: const Icon(Icons.history_toggle_off_rounded),
-              title: const Text('Clear Search History'),
-              subtitle: Text(
-                '${settings.searchHistory.length} saved search term(s)',
-              ),
-              onTap: () async {
-                await settings.clearSearchHistory();
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Search history cleared')),
-                );
-              },
-            ),
-          ),
-          const SizedBox(height: 14),
           _sectionLabel(context, 'About'),
           Card(
             elevation: 0,

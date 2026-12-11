@@ -1,22 +1,18 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import '../models/media_item.dart';
 import '../services/open_media_api_service.dart';
 import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/format_picker_sheet.dart';
-import '../widgets/media_card.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.onOpenUrlInBrowser,
-    required this.onPlayItem,
     required this.onDownloadQueued,
   });
 
   final void Function(String url) onOpenUrlInBrowser;
-  final void Function(MediaItem item, List<MediaItem> playlist) onPlayItem;
   final VoidCallback onDownloadQueued;
 
   @override
@@ -29,52 +25,34 @@ bool _looksLikeHttpUrl(String input) {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  final TextEditingController _searchController = TextEditingController();
-  final FocusNode _searchFocus = FocusNode();
+  final TextEditingController _urlController = TextEditingController();
+  final FocusNode _urlFocus = FocusNode();
 
-  bool _isSearching = false;
   bool _inspectingUrl = false;
-  String _activeQuery = '';
-  List<MediaItem>? _searchResults;
 
   @override
   void dispose() {
-    _searchController.dispose();
-    _searchFocus.dispose();
+    _urlController.dispose();
+    _urlFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _submitSearch(String raw) async {
-    final query = raw.trim();
-    if (query.isEmpty) {
-      setState(() {
-        _activeQuery = '';
-        _searchResults = null;
-        _isSearching = false;
-      });
+  Future<void> _submitUrl(String raw) async {
+    final url = raw.trim();
+    if (url.isEmpty) return;
+
+    if (!_looksLikeHttpUrl(url)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Paste a link that starts with http:// or https://',
+          ),
+        ),
+      );
       return;
     }
 
-    if (_looksLikeHttpUrl(query)) {
-      await _inspectPastedUrl(query);
-      return;
-    }
-
-    FocusScope.of(context).unfocus();
-    setState(() {
-      _activeQuery = query;
-      _isSearching = true;
-    });
-
-    await context.read<SettingsService>().addSearchQuery(query);
-    if (!mounted) return;
-    final api = context.read<OpenMediaApiService>();
-    final items = await api.search(query);
-    if (!mounted) return;
-    setState(() {
-      _searchResults = items;
-      _isSearching = false;
-    });
+    await _inspectPastedUrl(url);
   }
 
   Future<void> _inspectPastedUrl(String url) async {
@@ -122,9 +100,8 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final settings = context.watch<SettingsService>();
-    final displayItems = _searchResults ?? const <MediaItem>[];
 
-    final typedText = _searchController.text.trim();
+    final typedText = _urlController.text.trim();
     final showDirectUrlBanner = _looksLikeHttpUrl(typedText);
 
     return Scaffold(
@@ -181,30 +158,29 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                 child: TextField(
-                  controller: _searchController,
-                  focusNode: _searchFocus,
-                  textInputAction: TextInputAction.search,
+                  controller: _urlController,
+                  focusNode: _urlFocus,
+                  keyboardType: TextInputType.url,
+                  textInputAction: TextInputAction.go,
                   onChanged: (_) => setState(() {}),
-                  onSubmitted: _submitSearch,
+                  onSubmitted: _submitUrl,
                   decoration: InputDecoration(
-                    hintText: 'Search videos, music, or paste direct media URL',
-                    prefixIcon: const Icon(Icons.search_rounded),
+                    hintText: 'Paste a direct video or audio URL',
+                    prefixIcon: const Icon(Icons.link_rounded),
                     suffixIcon: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (_searchController.text.isNotEmpty)
+                        if (_urlController.text.isNotEmpty)
                           IconButton(
                             tooltip: 'Clear',
                             onPressed: () {
-                              _searchController.clear();
-                              _submitSearch('');
+                              setState(() => _urlController.clear());
                             },
                             icon: const Icon(Icons.close_rounded, size: 18),
                           ),
                         IconButton(
-                          tooltip: 'Go',
-                          onPressed: () =>
-                              _submitSearch(_searchController.text),
+                          tooltip: 'Download',
+                          onPressed: () => _submitUrl(_urlController.text),
                           icon: const Icon(
                             Icons.arrow_forward_rounded,
                             color: AppTheme.primaryRed,
@@ -265,116 +241,25 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ),
-            if (settings.searchHistory.isNotEmpty && _activeQuery.isEmpty)
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 40,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    children: settings.searchHistory.map((q) {
-                      return Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: ActionChip(
-                          avatar: const Icon(Icons.history_rounded, size: 15),
-                          label: Text(q),
-                          onPressed: () {
-                            _searchController.text = q;
-                            _submitSearch(q);
-                          },
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
-              ),
-            if (_searchResults != null)
-              SliverToBoxAdapter(
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Results for "$_activeQuery" (${displayItems.length})',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () {
-                          _searchController.clear();
-                          _submitSearch('');
-                        },
-                        child: const Text('Reset'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            if (_isSearching)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(32),
-                    child: CircularProgressIndicator(),
-                  ),
-                ),
-              )
-            else if (displayItems.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Text(
-                      'No matching open media found. Try another keyword, or open a page in the Browser tab.',
-                      textAlign: TextAlign.center,
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'Paste a link to a direct video or audio file to pick a format and download it, or open any page in the Browser tab and download what it finds.',
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.textTheme.bodyMedium?.color
+                          ?.withValues(alpha: 0.75),
                     ),
                   ),
                 ),
-              )
-            else
-              SliverList.builder(
-                itemCount: displayItems.length,
-                itemBuilder: (context, index) {
-                  final item = displayItems[index];
-                  return MediaCard(
-                    item: item,
-                    onTapPlay: () => _handlePlayItem(item, displayItems),
-                    onTapDownload: () {
-                      FormatPickerSheet.show(
-                        context,
-                        item: item,
-                        onDownloadStarted: widget.onDownloadQueued,
-                      );
-                    },
-                  );
-                },
               ),
-            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+            ),
           ],
         ),
       ),
     );
-  }
-
-  Future<void> _handlePlayItem(MediaItem item, List<MediaItem> list) async {
-    var playable = item;
-    if (playable.previewStreamUrl == null && playable.formats.isEmpty) {
-      playable = await context.read<OpenMediaApiService>().resolveFormats(item);
-      if (!mounted) return;
-    }
-    if (playable.previewStreamUrl == null && playable.formats.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No playable stream available for this item.'),
-        ),
-      );
-      return;
-    }
-    widget.onPlayItem(playable, list);
   }
 }
