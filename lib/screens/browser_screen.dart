@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../models/media_item.dart';
+import '../services/extractor_service.dart';
 import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/format_picker_sheet.dart';
@@ -63,6 +64,7 @@ class BrowserScreen extends StatefulWidget {
 
 class _BrowserScreenState extends State<BrowserScreen> {
   final TextEditingController _urlController = TextEditingController();
+  final ExtractorService _extractor = ExtractorService();
   WebViewController? _webController;
 
   int _lastHandledNonce = -1;
@@ -71,6 +73,15 @@ class _BrowserScreenState extends State<BrowserScreen> {
   bool _canGoForward = false;
   String _pageTitle = 'Open Media Browser';
   List<MediaFormatOption> _detectedFormats = [];
+
+  /// Set while the page belongs to a site whose extractor has to read it, since
+  /// those pages play through MSE and never expose an HTML5 source.
+  ExtractorSite? _site;
+  ExtractorResult? _siteResult;
+  String? _siteError;
+  bool _resolvingSite = false;
+  String? _handledUrl;
+  String? _sheetUrl;
 
   static const String _jsDetectorScript = r'''
     (function() {
@@ -136,7 +147,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
             if (!mounted) return;
             _onUrlChanged(url);
             await _refreshNavigationState();
-            await _scanCurrentPageForMedia();
+            await _handlePage(url);
           },
         ),
       )
@@ -148,6 +159,198 @@ class _BrowserScreenState extends State<BrowserScreen> {
   void _onUrlChanged(String url) {
     _urlController.text = url;
     context.read<BrowserCoordinator>().updateCurrentUrl(url);
+    if (url == _handledUrl) return;
+    // New page: drop the previous page's extractor state.
+    final site = ExtractorSites.match(url);
+    if (site == null && _site == null && _siteError == null) return;
+    setState(() {
+      _site = site;
+      _siteResult = null;
+      _siteError = null;
+      _resolvingSite = false;
+    });
+  }
+
+  /// Reads the page: the site extractor for the sites that need one, the HTML5
+  /// scan for everything else.
+  Future<void> _handlePage(String url) async {
+    final site = ExtractorSites.match(url);
+    if (site != null) {
+      await _resolveWithExtractor(site, url);
+      return;
+    }
+    await _scanCurrentPageForMedia();
+  }
+
+  Future<void> _resolveWithExtractor(ExtractorSite site, String url) async {
+    if (_handledUrl == url && (_siteResult != null || _siteError != null)) {
+      return;
+    }
+    _handledUrl = url;
+    setState(() {
+      _site = site;
+      _siteResult = null;
+      _siteError = null;
+      _resolvingSite = true;
+      _detectedFormats = [];
+    });
+    context.read<BrowserCoordinator>().updateDetectedCount(0);
+
+    try {
+      final result = await _extractor.resolve(url);
+      if (!mounted) return;
+      setState(() {
+        _siteResult = result;
+        _resolvingSite = false;
+      });
+      context
+          .read<BrowserCoordinator>()
+          .updateDetectedCount(result.formats.length);
+      if (_sheetUrl != url) {
+        _sheetUrl = url;
+        _showSiteFormatsSheet(site, url, result);
+      }
+    } on ExtractorException catch (error) {
+      if (!mounted) return;
+      if (error.code == 'NO_EXTRACTOR') {
+        // Not a single-video page: leave the HTML5 scan in charge of it.
+        setState(() {
+          _resolvingSite = false;
+          _site = null;
+        });
+        await _scanCurrentPageForMedia();
+        return;
+      }
+      setState(() {
+        _resolvingSite = false;
+        _siteError =
+            '${site.name} needs the extractor, which failed: ${error.message}';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _resolvingSite = false;
+        _siteError = '${site.name} needs the extractor, which failed: $error';
+      });
+    }
+  }
+
+  void _retrySite() {
+    final site = _site;
+    if (site == null) return;
+    final url = context.read<BrowserCoordinator>().currentUrl;
+    _handledUrl = null;
+    _sheetUrl = null;
+    _resolveWithExtractor(site, url);
+  }
+
+  void _onScanPressed() {
+    if (_site != null) {
+      _retrySite();
+      return;
+    }
+    _scanCurrentPageForMedia();
+  }
+
+  /// Turns what the extractor returned into the same sheet the Link tab uses.
+  void _showSiteFormatsSheet(
+    ExtractorSite site,
+    String url,
+    ExtractorResult result,
+  ) {
+    final item = result.toMediaItem(siteName: site.name, url: url);
+    if (item == null) {
+      setState(
+        () => _siteError = '${site.name} returned no downloadable formats.',
+      );
+      return;
+    }
+    FormatPickerSheet.show(
+      context,
+      item: item,
+      onDownloadStarted: widget.onDownloadQueued,
+    );
+  }
+
+  void _onDownloadPressed() {
+    final site = _site;
+    if (site == null) {
+      _openDetectedMediaSheet();
+      return;
+    }
+    final result = _siteResult;
+    if (result != null) {
+      _showSiteFormatsSheet(
+        site,
+        context.read<BrowserCoordinator>().currentUrl,
+        result,
+      );
+      return;
+    }
+    _retrySite();
+  }
+
+  Widget _buildSiteBanner(ThemeData theme) {
+    final site = _site;
+    if (site == null) return const SizedBox.shrink();
+
+    if (_resolvingSite) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Reading ${site.name} formats with the extractor',
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final error = _siteError;
+    if (error == null) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+      child: Card(
+        elevation: 0,
+        color: theme.colorScheme.errorContainer,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+          child: Row(
+            children: [
+              Icon(
+                Icons.error_outline_rounded,
+                size: 18,
+                color: theme.colorScheme.onErrorContainer,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  error,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onErrorContainer,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: _retrySite,
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _refreshNavigationState() async {
@@ -297,6 +500,52 @@ class _BrowserScreenState extends State<BrowserScreen> {
     );
   }
 
+  Widget _buildDownloadButton(ThemeData theme) {
+    final site = _site;
+    if (site != null) {
+      final result = _siteResult;
+      final ready = result != null;
+      return FloatingActionButton.extended(
+        onPressed: _resolvingSite ? null : _onDownloadPressed,
+        backgroundColor: ready
+            ? AppTheme.primaryRed
+            : theme.colorScheme.surfaceContainerHighest,
+        foregroundColor:
+            ready ? Colors.white : theme.textTheme.bodyLarge?.color,
+        icon: _resolvingSite
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : Icon(ready ? Icons.arrow_downward_rounded : Icons.refresh_rounded),
+        label: Text(
+          _resolvingSite
+              ? 'Reading ${site.name}'
+              : ready
+                  ? 'Download (${result.formats.length})'
+                  : 'Retry',
+        ),
+      );
+    }
+
+    return FloatingActionButton.extended(
+      onPressed: _openDetectedMediaSheet,
+      backgroundColor: _detectedFormats.isNotEmpty
+          ? AppTheme.primaryRed
+          : theme.colorScheme.surfaceContainerHighest,
+      foregroundColor: _detectedFormats.isNotEmpty
+          ? Colors.white
+          : theme.textTheme.bodyLarge?.color,
+      icon: const Icon(Icons.arrow_downward_rounded),
+      label: Text(
+        _detectedFormats.isNotEmpty
+            ? 'Download (${_detectedFormats.length})'
+            : 'Scan Media',
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _urlController.dispose();
@@ -370,7 +619,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
                   ),
                   IconButton(
                     tooltip: 'Scan page for media',
-                    onPressed: _scanCurrentPageForMedia,
+                    onPressed: _onScanPressed,
                     icon: const Icon(Icons.radar_rounded, size: 20),
                   ),
                   IconButton(
@@ -405,6 +654,8 @@ class _BrowserScreenState extends State<BrowserScreen> {
               )
             else
               const Divider(height: 1),
+            if (_site != null && (_resolvingSite || _siteError != null))
+              _buildSiteBanner(theme),
             Expanded(
               child: _webController != null
                   ? WebViewWidget(controller: _webController!)
@@ -428,21 +679,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
           ],
         ),
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _openDetectedMediaSheet,
-        backgroundColor: _detectedFormats.isNotEmpty
-            ? AppTheme.primaryRed
-            : theme.colorScheme.surfaceContainerHighest,
-        foregroundColor: _detectedFormats.isNotEmpty
-            ? Colors.white
-            : theme.textTheme.bodyLarge?.color,
-        icon: const Icon(Icons.arrow_downward_rounded),
-        label: Text(
-          _detectedFormats.isNotEmpty
-              ? 'Download (${_detectedFormats.length})'
-              : 'Scan Media',
-        ),
-      ),
+      floatingActionButton: _buildDownloadButton(theme),
     );
   }
 }
