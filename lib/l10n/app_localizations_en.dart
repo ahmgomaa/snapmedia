@@ -282,7 +282,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get linkIntro =>
-      'Paste a link from X, TikTok or Facebook. SnapMedia reads the formats the site itself reports, then downloads the one you pick. YouTube links do not resolve yet.';
+      'Paste a link from YouTube, X, TikTok or Facebook. SnapMedia reads the formats the site itself reports, then downloads the one you pick. Some YouTube videos ask you to sign in before they will hand over their streams, and SnapMedia says so instead of downloading.';
 
   @override
   String get pasteLinkFirst => 'Paste a link first.';

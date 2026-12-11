@@ -4,9 +4,9 @@ SnapMedia downloads video and audio files to your phone from links you paste. It
 
 ## What works
 
-TikTok, X and Facebook links, and direct links to media files such as MP4, WEBM or an audio file.
+YouTube, TikTok, X and Facebook links, and direct links to media files such as MP4, WEBM or an audio file.
 
-YouTube does not resolve yet. Paste a YouTube link and SnapMedia tells you it cannot read it, and offers to open the page in its own browser.
+Some YouTube videos ask you to sign in before YouTube will hand over their streams. SnapMedia says so when that happens instead of downloading, and the page can be opened in the in-app browser.
 
 Not supported: DRM-protected content, live streams, and sites with no supported extractor. Support is conditional, not a guarantee for every link. A site can change and stop links resolving until SnapMedia is updated, and an expired link can make a download fail.
 
