@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.nio.ByteBuffer
@@ -20,6 +21,11 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        val extractor = ExtractorBridge(applicationContext)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ExtractorBridge.CHANNEL)
+            .setMethodCallHandler(extractor)
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, ExtractorBridge.EVENTS)
+            .setStreamHandler(extractor)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 if (call.method == "extractAudio") {

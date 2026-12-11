@@ -4,7 +4,6 @@ import '../models/media_item.dart';
 import '../models/site_bookmark.dart';
 import '../services/curated_catalog.dart';
 import '../services/open_media_api_service.dart';
-import '../services/restricted_domain_policy.dart';
 import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/format_picker_sheet.dart';
@@ -24,6 +23,11 @@ class HomeScreen extends StatefulWidget {
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
+}
+
+bool _looksLikeHttpUrl(String input) {
+  final trimmed = input.trim().toLowerCase();
+  return trimmed.startsWith('http://') || trimmed.startsWith('https://');
 }
 
 class _HomeScreenState extends State<HomeScreen> {
@@ -55,7 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
       return;
     }
 
-    if (RestrictedDomainPolicy.looksLikeHttpUrl(query)) {
+    if (_looksLikeHttpUrl(query)) {
       await _inspectPastedUrl(query);
       return;
     }
@@ -89,9 +93,6 @@ class _HomeScreenState extends State<HomeScreen> {
         item: item,
         onDownloadStarted: widget.onDownloadQueued,
       );
-    } on RestrictedUrlException catch (e) {
-      if (!mounted) return;
-      await _showInfoDialog('Unsupported Platform', e.message);
     } catch (e) {
       if (!mounted) return;
       await showDialog<void>(
@@ -200,7 +201,7 @@ class _HomeScreenState extends State<HomeScreen> {
         CuratedCatalog.filterByCategory(_selectedCategory);
 
     final typedText = _searchController.text.trim();
-    final showDirectUrlBanner = RestrictedDomainPolicy.looksLikeHttpUrl(typedText);
+    final showDirectUrlBanner = _looksLikeHttpUrl(typedText);
 
     return Scaffold(
       body: SafeArea(

@@ -2,7 +2,6 @@ import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
 import 'curated_catalog.dart';
 import '../models/media_item.dart';
-import 'restricted_domain_policy.dart';
 
 class OpenMediaApiService {
   OpenMediaApiService({Dio? dio})
@@ -137,12 +136,6 @@ class OpenMediaApiService {
     var trimmed = rawUrl.trim();
     if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://')) {
       trimmed = 'https://$trimmed';
-    }
-
-    if (RestrictedDomainPolicy.isRestrictedUrl(trimmed)) {
-      throw const RestrictedUrlException(
-        RestrictedDomainPolicy.restrictionMessage,
-      );
     }
 
     final uri = Uri.tryParse(trimmed);

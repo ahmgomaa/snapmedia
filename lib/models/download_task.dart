@@ -23,6 +23,7 @@ class DownloadTask {
     required this.savePath,
     required this.isPrivate,
     required this.status,
+    this.headers = const {},
     this.downloadedBytes = 0,
     this.totalBytes = 0,
     this.speedBytesPerSec = 0,
@@ -42,6 +43,8 @@ class DownloadTask {
   final String savePath;
   final bool isPrivate;
   final DownloadStatus status;
+  /// Extra request headers the site needs (Referer, User-Agent).
+  final Map<String, String> headers;
   final int downloadedBytes;
   final int totalBytes;
   final int speedBytesPerSec;
@@ -84,6 +87,7 @@ class DownloadTask {
     String? errorMessage,
     bool clearErrorMessage = false,
     DateTime? createdAt,
+    Map<String, String>? headers,
   }) {
     return DownloadTask(
       id: id ?? this.id,
@@ -99,6 +103,7 @@ class DownloadTask {
       savePath: savePath ?? this.savePath,
       isPrivate: isPrivate ?? this.isPrivate,
       status: status ?? this.status,
+      headers: headers ?? this.headers,
       downloadedBytes: downloadedBytes ?? this.downloadedBytes,
       totalBytes: totalBytes ?? this.totalBytes,
       speedBytesPerSec: speedBytesPerSec ?? this.speedBytesPerSec,
@@ -122,6 +127,7 @@ class DownloadTask {
       'savePath': savePath,
       'isPrivate': isPrivate,
       'status': status.name,
+      'headers': headers,
       'downloadedBytes': downloadedBytes,
       'totalBytes': totalBytes,
       'speedBytesPerSec': speedBytesPerSec,
@@ -149,6 +155,10 @@ class DownloadTask {
       savePath: json['savePath']?.toString() ?? '',
       isPrivate: json['isPrivate'] == true,
       status: parsedStatus,
+      headers: (json['headers'] as Map?)?.map(
+            (key, value) => MapEntry('$key', '$value'),
+          ) ??
+          const {},
       downloadedBytes: (json['downloadedBytes'] as num?)?.toInt() ?? 0,
       totalBytes: (json['totalBytes'] as num?)?.toInt() ?? 0,
       speedBytesPerSec: (json['speedBytesPerSec'] as num?)?.toInt() ?? 0,

@@ -10,6 +10,7 @@ import 'browser_screen.dart';
 import 'downloads_screen.dart';
 import 'full_player_screen.dart';
 import 'home_screen.dart';
+import 'link_screen.dart';
 import 'settings_screen.dart';
 
 class AppShell extends StatefulWidget {
@@ -29,7 +30,7 @@ class _AppShellState extends State<AppShell> {
     context.read<BrowserCoordinator>().openUrl(url);
     setState(() {
       _hasOpenedBrowser = true;
-      _selectedIndex = 1;
+      _selectedIndex = 2;
     });
   }
 
@@ -44,7 +45,7 @@ class _AppShellState extends State<AppShell> {
             setState(() {
               _downloadsInitialTab = 0;
               _downloadsTabNonce++;
-              _selectedIndex = 2;
+              _selectedIndex = 3;
             });
           },
         ),
@@ -94,6 +95,7 @@ class _AppShellState extends State<AppShell> {
             onPlayItem: _playMediaItem,
             onDownloadQueued: _onDownloadQueued,
           ),
+          const LinkScreen(),
           _hasOpenedBrowser
               ? BrowserScreen(onDownloadQueued: _onDownloadQueued)
               : const SizedBox.shrink(),
@@ -107,7 +109,7 @@ class _AppShellState extends State<AppShell> {
               setState(() {
                 _downloadsInitialTab = 2;
                 _downloadsTabNonce++;
-                _selectedIndex = 2;
+                _selectedIndex = 3;
               });
             },
           ),
@@ -121,7 +123,7 @@ class _AppShellState extends State<AppShell> {
             selectedIndex: _selectedIndex,
             onDestinationSelected: (index) {
               setState(() {
-                if (index == 1) {
+                if (index == 2) {
                   _hasOpenedBrowser = true;
                 }
                 _selectedIndex = index;
@@ -133,6 +135,11 @@ class _AppShellState extends State<AppShell> {
                 selectedIcon:
                     Icon(Icons.home_rounded, color: AppTheme.primaryRed),
                 label: 'Home',
+              ),
+              const NavigationDestination(
+                icon: Icon(Icons.link_rounded),
+                selectedIcon: Icon(Icons.link_rounded, color: AppTheme.primaryRed),
+                label: 'Link',
               ),
               NavigationDestination(
                 icon: Badge(

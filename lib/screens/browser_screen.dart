@@ -5,7 +5,6 @@ import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import '../models/media_item.dart';
-import '../services/restricted_domain_policy.dart';
 import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/format_picker_sheet.dart';
@@ -114,7 +113,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
     super.initState();
     final coord = context.read<BrowserCoordinator>();
     _urlController.text = coord.currentUrl;
-    _isRestricted = RestrictedDomainPolicy.isRestrictedUrl(coord.currentUrl);
+    _isRestricted = false;
     _initWebViewIfSupported(coord.currentUrl);
   }
 
@@ -150,7 +149,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
 
   void _onUrlChanged(String url) {
     _urlController.text = url;
-    final restricted = RestrictedDomainPolicy.isRestrictedUrl(url);
+    final restricted = false;
     context.read<BrowserCoordinator>().updateCurrentUrl(url);
     setState(() {
       _isRestricted = restricted;
@@ -180,7 +179,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
   }
 
   Future<void> _scanCurrentPageForMedia(String url) async {
-    if (RestrictedDomainPolicy.isRestrictedUrl(url)) {
+    if (false) {
       setState(() {
         _isRestricted = true;
         _detectedFormats = [];
@@ -210,7 +209,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
         final mediaUrl = entry['url']?.toString() ?? '';
         final kind = entry['kind']?.toString() ?? 'video';
         if (mediaUrl.isEmpty ||
-            RestrictedDomainPolicy.isRestrictedUrl(mediaUrl)) {
+            false) {
           continue;
         }
 
@@ -311,7 +310,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            const Text(RestrictedDomainPolicy.restrictionMessage),
+            const Text('Downloads are handled by the extractors and the share target.'),
             const SizedBox(height: 16),
             Wrap(
               spacing: 8,

@@ -4,61 +4,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snapmedia/main.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
 import 'package:snapmedia/services/open_media_api_service.dart';
-import 'package:snapmedia/services/restricted_domain_policy.dart';
 import 'package:snapmedia/services/settings_service.dart';
 import 'package:snapmedia/services/vault_service.dart';
 
 void main() {
-  group('RestrictedDomainPolicy', () {
-    test('blocks DRM and download-restricted platforms', () {
-      const restrictedUrls = [
-        'https://youtube.com/watch?v=dQw4w9WgXcQ',
-        'https://www.youtube.com/shorts/abc',
-        'https://youtu.be/dQw4w9WgXcQ',
-        'https://www.netflix.com/title/80057281',
-        'https://open.spotify.com/track/123',
-        'https://www.tiktok.com/@user/video/1',
-        'https://www.instagram.com/reel/xyz',
-        'https://www.facebook.com/watch/?v=123',
-        'https://www.twitch.tv/videos/123',
-      ];
-      for (final url in restrictedUrls) {
-        expect(
-          RestrictedDomainPolicy.isRestrictedUrl(url),
-          isTrue,
-          reason: 'Expected $url to be marked restricted',
-        );
-      }
-    });
-
-    test('permits open media archives and direct non-DRM URLs', () {
-      const allowedUrls = [
-        'https://archive.org/details/BigBuckBunny_124',
-        'https://commons.wikimedia.org/wiki/Category:Videos',
-        'https://example.com/media/clip.mp4',
-        'https://www.nasa.gov/multimedia/',
-      ];
-      for (final url in allowedUrls) {
-        expect(
-          RestrictedDomainPolicy.isRestrictedUrl(url),
-          isFalse,
-          reason: 'Expected $url to be permitted',
-        );
-      }
-
-      expect(
-        RestrictedDomainPolicy.isDirectMediaUrl(
-            'https://example.com/sample/song.mp3'),
-        isTrue,
-      );
-      expect(
-        RestrictedDomainPolicy.isDirectMediaUrl(
-            'https://example.com/page.html'),
-        isFalse,
-      );
-    });
-  });
-
   group('OpenMediaApiService parsers', () {
     test('parses Archive.org metadata with string numbers and subdirs', () {
       final doc = OpenMediaApiService.parseArchiveSearchDoc({

@@ -1,78 +1,89 @@
-# SnapMedia — Open Media Downloader & Offline Player
+# SnapMedia
 
-**SnapMedia** is a Snaptube-inspired Android media discovery, open-catalog browser, multi-format downloader, and offline media player built with **Flutter** (`com.snapmedia.snapmedia`) and native Android **MediaExtractor / MediaMuxer** audio extraction.
+An Android downloader and offline player for video links, built with Flutter. Paste a link or
+share one from another app, pick a real format the site reports, and the file lands in
+`Download/SnapMedia` with a player and a downloads list built in.
 
----
+Android only. There is no web target and no browser inside the app: links come in through the
+share sheet or the **Link** tab.
 
-## Features
+## What works today
 
-- **Open-Media Discovery (`HomeScreen`)**
-  - Curated public-domain and Creative Commons feed (Blender Open Movies, NASA media, Internet Archive, Wikimedia Commons).
-  - Live multi-source search across **Internet Archive** (`archive.org/advancedsearch.php` & `/metadata/<id>`) and **Wikimedia Commons** (`commons.wikimedia.org/w/api.php`).
-  - Direct non-DRM media URL inspector (`HEAD` / `Range` probe) with instant format selection.
-  - Customizable **Open Media Sites** bookmarks grid with built-in portals and user-added websites.
-  - Category tabs (`For You`, `Trending`, `Music`, `Short Clips`, `Animation`, `Nature & HD`, `Science & Space`) and search history chips.
+| Site | Status |
+| --- | --- |
+| TikTok | Resolves. The public page ships the whole item as JSON, so the picker lists the real bitrate ladder with sizes. Verified against live pages. |
+| X (Twitter) | Resolves through the guest-token path; formats come from the mp4 variants. Endpoint verified live. |
+| Facebook | Written (page HTML scrape for `hd_src` / `sd_src` / `playable_url`). Not yet verified against a live video. |
+| YouTube | InnerTube client ladder, response parsing and the signature/`n` decipher in Rhino are written. It does **not** resolve yet: YouTube wants a PoToken, and the hidden-WebView token minter is not built. |
 
-- **Built-In Open Media Browser (`BrowserScreen`)**
-  - Embedded Android `WebView` with Back/Forward/Reload controls, URL/search bar, loading progress indicator, and one-tap bookmarking.
-  - JavaScript HTML5 `<video>`, `<audio>`, `<source>`, and direct media link detector (ignoring EME/DRM-protected `mediaKeys` streams) feeding a floating **Download FAB** with detected stream count.
+Anything else falls back to the direct-media and page-HTML detection that ships with the app.
 
-- **Multi-Format Picker & Native Audio Extraction (`FormatPickerSheet` + `MainActivity.kt`)**
-  - Grouped **Music & Audio** (`MP3`, `OGG`, `Extract Audio (M4A)`) and **Video Resolution** (`240p`–`1080p HD` MP4/WebM) cards with file sizes.
-  - Native Android `MediaExtractor` + `MediaMuxer` `MethodChannel` (`com.snapmedia.app/audio_extractor`) to demux `.m4a` audio tracks cleanly from permitted `.mp4` downloads off the UI thread.
+## How the extraction is built
 
-- **Download Queue & Offline Library (`DownloadsScreen` & `DownloadManagerService`)**
-  - Concurrent queue scheduling (`1–4` simultaneous downloads), **Wi-Fi Only** guard via `connectivity_plus`, and configurable speed throttling (`Unlimited`, `512 KB/s`–`5 MB/s`).
-  - True HTTP `Range` byte-offset **Pause / Resume** across partial `.part` files and persistent queue restoration across restarts.
-  - **Downloaded** library with `All`, `Video`, and `Music` filters.
+One class per site behind a single interface, on the Android side:
 
-- **PIN-Locked Private Folder Vault (`PrivateVaultView` & `VaultService`)**
-  - 4-digit PIN security backed by salted **SHA-256** hashing (`crypto`) and optional recovery word reset.
-  - Stores private files in `<appDocDir>/.private_vault/` with a `.nomedia` file to hide private media from external Android media scanners.
-  - Move completed files seamlessly between public downloads and the Private Vault.
-
-- **Full-Screen Player & Floating Mini-Player (`FullPlayerScreen` & `MiniPlayerBar`)**
-  - Plays both offline local files and online open-media previews with seek bar, `-10s` / `+10s`, Next/Previous queue controls, Loop toggle, `0.75x–2.0x` playback speed, and landscape rotation toggle.
-  - Minimizes into a persistent **Floating Mini-Player** bar docked above the bottom navigation bar across all tabs.
-
-- **Dark / Light Theme & Storage Meter (`SettingsScreen`)**
-  - Snaptube-inspired crimson (`#FF3B30`) & gold (`#FFB800`) Material 3 design in **Night Mode** (dark obsidian) and **Standard Light Mode**.
-
----
-
-## Open-Media Scope & Compliance
-
-SnapMedia enforces [`RestrictedDomainPolicy`](lib/services/restricted_domain_policy.dart) across direct URL inspection and the built-in browser. It intentionally does **not** support DRM circumvention or downloading from download-restricted streaming/social platforms (such as YouTube, Netflix, Spotify, TikTok, Instagram, Facebook, or Twitch), and supports Creative Commons, public-domain archives, and direct non-DRM HTML5 media URLs only.
-
----
-
-## Project Structure
-
-```text
-snapmedia/
-├── android/app/src/main/
-│   ├── AndroidManifest.xml
-│   └── kotlin/com/snapmedia/snapmedia/MainActivity.kt   # MediaExtractor + MediaMuxer MethodChannel
-├── lib/
-│   ├── main.dart                                        # Provider bootstrap & SnapMediaApp
-│   ├── models/                                          # MediaItem, DownloadTask, SiteBookmark
-│   ├── screens/                                         # AppShell, Home, Browser, Downloads, FullPlayer, Settings
-│   ├── services/                                        # APIs, CuratedCatalog, DownloadManager, Vault, Player, Settings, Policy
-│   ├── theme/app_theme.dart                             # Dark & Light Material 3 themes
-│   ├── utils/format_utils.dart                          # Size, speed, duration, filename helpers
-│   └── widgets/                                         # MediaCard, FormatPickerSheet, MiniPlayerBar, PrivateVaultView
-└── test/snapmedia_test.dart                             # Unit & widget test suite
+```
+android/app/src/main/java/com/snapmedia/snapmedia/extractor/
+├── SiteExtractor.java     # name(), matches(url), extract(url) -> VideoResult
+├── SiteFormat.java        # one choice: url, container, mime, size, bitrate, headers
+├── VideoResult.java       # title, author, thumbnail, duration, formats, log line
+├── ExtractorRegistry.java # picks the extractor for a link
+├── TwitterExtractor.java
+├── TikTokExtractor.java
+├── FacebookExtractor.java
+├── YouTubeExtractor.java  # InnerTube client ladder
+├── YouTubeJs.java         # runs the player JS in Rhino for sig / n
+├── PoTokenStore.java      # holds the token the hidden WebView mints
+└── Http.java              # small gzip-aware HTTP helper
 ```
 
----
+Adding or repairing a site means adding or editing one class. The picker, the share target and
+the download service do not change.
 
-## Development & Build Commands
+Every resolution writes a per-site log line (`tiktok: 5 formats from page JSON`,
+`youtube: ... via client ANDROID [...]`), which is what the Link screen shows under the title.
+
+Flutter talks to this layer over one method channel, `com.snapmedia.app/extractor`:
+
+- `resolve` - link in, formats out
+- `status` - which extractors are compiled in
+- `download` - hand a resolved format to the Android download manager
+
+## Requirements
+
+- Flutter 3.50.x with Dart 3.14 (the project's `environment` asks for `^3.14.0`).
+- **The UI depends on `material_ui`, the split-out Material library, which needs Flutter >= 3.47
+  and Dart >= 3.13.** Do not downgrade the SDK without replacing `package:material_ui` imports
+  with `package:flutter/material.dart` first, or the build breaks.
+- JDK 17 for local builds. CI uses JDK 21 because the release lint task of
+  `webview_flutter_android` calls a Java 21 method.
+- Android SDK 36, build-tools 36, CMake 3.22.1 and Ninja (a transitive `jni` plugin compiles
+  native code), and the NDK the Flutter tool pins.
+
+## Build
 
 ```bash
 flutter pub get
 flutter analyze
-flutter test -r expanded
-flutter build apk --release
+flutter build apk --release --target-platform android-arm64
 ```
 
-The release APK is generated at `build/app/outputs/flutter-apk/app-release.apk`.
+The APK lands in `build/app/outputs/flutter-apk/`. Release builds are signed with the debug
+keystore so a personal build installs over the previous one; swap in a real keystore before
+publishing anywhere.
+
+`.github/workflows/build.yml` builds the APK on every push to `main` and attaches it to a
+GitHub release.
+
+## What is not done yet
+
+- YouTube PoToken: needs a hidden WebView that runs BotGuard and mints the token on device.
+- Facebook verification, and TikTok / X repair as their pages change.
+- Separate audio-track, subtitle and language pickers.
+- HLS and DASH assembly; a plain `.m3u8` is detected but not merged into one file.
+- Instagram and the rest of the long tail.
+
+## Not part of this app
+
+No ad gate before a download, no cross-promo that installs or launches another app, and no
+default site list of adult or pirate-streaming sources.

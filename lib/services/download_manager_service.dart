@@ -177,6 +177,50 @@ class DownloadManagerService extends ChangeNotifier {
     return task;
   }
 
+  /// Queues a direct media URL (what a site extractor returns) as a normal task.
+  Future<DownloadTask> enqueueDirect({
+    required String title,
+    required String url,
+    required String container,
+    required String mime,
+    required bool isAudio,
+    required int sizeBytes,
+    required String sourceName,
+    required Map<String, String> headers,
+    String thumbnailUrl = '',
+    bool isPrivate = false,
+  }) async {
+    final targetDir = isPrivate
+        ? await _vault.ensureVaultDirectory()
+        : await _vault.ensurePublicDownloadsDirectory();
+    final baseName = FormatUtils.sanitizeFileName(title);
+    final suffix = DateTime.now().millisecondsSinceEpoch % 100000;
+    final ext = container.isEmpty ? 'mp4' : container.toLowerCase();
+    final savePath = p.join(targetDir.path, '${baseName}_$suffix.$ext');
+    final task = DownloadTask(
+      id: 'dl_${DateTime.now().microsecondsSinceEpoch}',
+      mediaTitle: title,
+      thumbnailUrl: thumbnailUrl,
+      sourceName: sourceName,
+      formatLabel: isAudio ? 'audio' : 'video',
+      container: ext,
+      isAudio: isAudio,
+      requiresAudioExtraction: false,
+      url: url,
+      savePath: savePath,
+      isPrivate: isPrivate,
+      status: DownloadStatus.queued,
+      totalBytes: sizeBytes,
+      createdAt: DateTime.now(),
+      headers: headers,
+    );
+    _tasks.insert(0, task);
+    await _saveTasks();
+    notifyListeners();
+    unawaited(_pumpQueue());
+    return task;
+  }
+
   Future<void> pauseTask(String taskId) async {
     final idx = _tasks.indexWhere((t) => t.id == taskId);
     if (idx == -1) return;
@@ -362,7 +406,10 @@ class DownloadManagerService extends ChangeNotifier {
         cancelToken: cancelToken,
         options: Options(
           responseType: ResponseType.stream,
-          headers: existingBytes > 0 ? {'Range': 'bytes=$existingBytes-'} : null,
+          headers: <String, dynamic>{
+            ...task.headers,
+            if (existingBytes > 0) 'Range': 'bytes=$existingBytes-',
+          },
           validateStatus: (s) => s != null && (s == 200 || s == 206 || s == 416),
         ),
       );
