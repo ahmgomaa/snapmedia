@@ -1,6 +1,5 @@
 import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
-import 'curated_catalog.dart';
 import '../models/media_item.dart';
 
 class OpenMediaApiService {
@@ -22,21 +21,15 @@ class OpenMediaApiService {
   Future<List<MediaItem>> search(String query) async {
     final trimmed = query.trim();
     if (trimmed.isEmpty) {
-      return CuratedCatalog.items;
+      return const <MediaItem>[];
     }
-
-    final localMatches = CuratedCatalog.search(trimmed);
 
     final results = await Future.wait([
       _searchInternetArchive(trimmed),
       _searchWikimedia(trimmed),
     ]);
 
-    final combined = <MediaItem>[
-      ...localMatches,
-      ...results[0],
-      ...results[1],
-    ];
+    final combined = <MediaItem>[...results[0], ...results[1]];
 
     final seen = <String>{};
     final deduped = <MediaItem>[];
@@ -254,7 +247,6 @@ class OpenMediaApiService {
       title: cleanTitle.isEmpty ? 'Direct Media Stream' : cleanTitle,
       author: uri.host,
       thumbnailUrl: '',
-      category: isAudio ? 'Music' : 'For You',
       sourceName: 'Direct URL',
       pageUrl: trimmed,
       previewStreamUrl: trimmed,
@@ -280,15 +272,11 @@ class OpenMediaApiService {
             ? rawCreator.toString().trim()
             : 'Internet Archive');
 
-    final mediatype = doc['mediatype']?.toString().toLowerCase() ?? 'movies';
-    final category = mediatype == 'audio' ? 'Music' : 'Trending';
-
     return MediaItem(
       id: identifier,
       title: title,
       author: author,
       thumbnailUrl: 'https://archive.org/services/img/$identifier',
-      category: category,
       sourceName: 'Archive.org',
       pageUrl: 'https://archive.org/details/$identifier',
       formats: const [],
@@ -481,7 +469,6 @@ class OpenMediaApiService {
           title: cleanTitle.isEmpty ? 'Wikimedia Media' : cleanTitle,
           author: 'Wikimedia Commons',
           thumbnailUrl: thumbUrl,
-          category: isAudio ? 'Music' : 'Nature & HD',
           sourceName: 'Wikimedia',
           pageUrl:
               'https://commons.wikimedia.org/wiki/${Uri.encodeComponent(titleRaw)}',

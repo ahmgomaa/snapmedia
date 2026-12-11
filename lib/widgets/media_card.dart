@@ -20,7 +20,6 @@ class MediaCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final durationText = FormatUtils.formatDuration(item.durationSeconds);
-    final viewsText = FormatUtils.formatCount(item.viewCount);
     final hasHd = item.formats.any((f) => f.qualityBadge == 'HD');
 
     return Card(
@@ -145,10 +144,7 @@ class MediaCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          [
-                            item.author,
-                            if (viewsText.isNotEmpty) viewsText,
-                          ].join(' • '),
+                          item.author,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.bodySmall?.copyWith(

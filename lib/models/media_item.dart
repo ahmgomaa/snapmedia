@@ -50,12 +50,10 @@ class MediaItem {
     required this.author,
     required this.thumbnailUrl,
     this.durationSeconds,
-    required this.category,
     required this.sourceName,
     this.pageUrl,
     this.previewStreamUrl,
     this.formats = const [],
-    this.viewCount,
   });
 
   final String id;
@@ -63,12 +61,10 @@ class MediaItem {
   final String author;
   final String thumbnailUrl;
   final int? durationSeconds;
-  final String category;
   final String sourceName;
   final String? pageUrl;
   final String? previewStreamUrl;
   final List<MediaFormatOption> formats;
-  final int? viewCount;
 
   bool get isAudioOnly =>
       formats.isNotEmpty && formats.every((f) => f.isAudio);
@@ -79,12 +75,10 @@ class MediaItem {
     String? author,
     String? thumbnailUrl,
     int? durationSeconds,
-    String? category,
     String? sourceName,
     String? pageUrl,
     String? previewStreamUrl,
     List<MediaFormatOption>? formats,
-    int? viewCount,
   }) {
     return MediaItem(
       id: id ?? this.id,
@@ -92,12 +86,10 @@ class MediaItem {
       author: author ?? this.author,
       thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
       durationSeconds: durationSeconds ?? this.durationSeconds,
-      category: category ?? this.category,
       sourceName: sourceName ?? this.sourceName,
       pageUrl: pageUrl ?? this.pageUrl,
       previewStreamUrl: previewStreamUrl ?? this.previewStreamUrl,
       formats: formats ?? this.formats,
-      viewCount: viewCount ?? this.viewCount,
     );
   }
 }

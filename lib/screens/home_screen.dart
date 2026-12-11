@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../models/media_item.dart';
-import '../services/curated_catalog.dart';
 import '../services/open_media_api_service.dart';
 import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
@@ -33,7 +32,6 @@ class _HomeScreenState extends State<HomeScreen> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
 
-  String _selectedCategory = CuratedCatalog.categories.first;
   bool _isSearching = false;
   bool _inspectingUrl = false;
   String _activeQuery = '';
@@ -124,8 +122,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final settings = context.watch<SettingsService>();
-    final displayItems = _searchResults ??
-        CuratedCatalog.filterByCategory(_selectedCategory);
+    final displayItems = _searchResults ?? const <MediaItem>[];
 
     final typedText = _searchController.text.trim();
     final showDirectUrlBanner = _looksLikeHttpUrl(typedText);
@@ -315,34 +312,6 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ),
-              )
-            else
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 44,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    itemCount: CuratedCatalog.categories.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      final cat = CuratedCatalog.categories[index];
-                      final selected = cat == _selectedCategory;
-                      return ChoiceChip(
-                        label: Text(cat),
-                        selected: selected,
-                        labelStyle: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          color: selected
-                              ? Colors.white
-                              : theme.textTheme.bodyMedium?.color,
-                        ),
-                        onSelected: (_) =>
-                            setState(() => _selectedCategory = cat),
-                      );
-                    },
-                  ),
-                ),
               ),
             if (_isSearching)
               const SliverFillRemaining(
@@ -361,7 +330,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Padding(
                     padding: EdgeInsets.all(24),
                     child: Text(
-                      'No matching open media found. Try another keyword or open a portal in the Browser tab.',
+                      'No matching open media found. Try another keyword, or open a page in the Browser tab.',
                       textAlign: TextAlign.center,
                     ),
                   ),
