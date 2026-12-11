@@ -144,7 +144,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('my files, the library in its normal state', (tester) async {
+  testWidgets('my files, the library in its normal state', tags: 'golden', (tester) async {
     await pumpLibrary(tester);
     await expectLater(
       find.byType(SnapMediaApp),
@@ -152,7 +152,7 @@ void main() {
     );
   });
 
-  testWidgets('my files, a selection with the action bar', (tester) async {
+  testWidgets('my files, a selection with the action bar', tags: 'golden', (tester) async {
     await pumpLibrary(tester);
 
     await tester.longPress(find.text('Big Buck Bunny (Blender Open Movie)'));

@@ -509,7 +509,8 @@ void main() {
       expect(textIgnoringIsolates('Download 1080p MP4'), findsOneWidget);
     });
 
-    testWidgets('golden: the sheet today, sound-only rows', (tester) async {
+    testWidgets('golden: the sheet today, sound-only rows', tags: 'golden',
+        (tester) async {
       await _loadRealFonts();
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
@@ -523,7 +524,7 @@ void main() {
     });
 
     testWidgets('golden: the sheet once the engine can join streams',
-        (tester) async {
+        tags: 'golden', (tester) async {
       await _loadRealFonts();
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;

@@ -3,6 +3,10 @@ name: Flutter
 on:
   push:
     branches: [ main ]
+  # A pull request is checked before it lands, not after: the same analyze and
+  # tests, so a red PR shows on the PR instead of on main.
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
 
 permissions:
