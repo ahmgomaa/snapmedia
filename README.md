@@ -124,18 +124,16 @@ The reason for two: yt-dlp brings a Python runtime and its own native libraries 
 of what this app is for is the four sites the extractors already handle. Keeping it in a second
 flavour means the small build stays small and the wide build exists for the long tail.
 
-What is true today, and is not what the flavour names suggest: the `ytdlp` flavour compiles and
-ships those libraries, but nothing initialises them and nothing downloads through them.
+What is wired today: `ExtractorBridge` calls `YtDlpEngine.initAsync()` at start-up when the
+flavour has the engine, `ExtractorService` is declared in `android/app/src/ytdlp/AndroidManifest.xml`
+with `foregroundServiceType="dataSync"` (the flavour's own manifest, because the class only exists
+there), and `Downloader` sends extractor items to that service instead of handing the page URL to
+the system download manager.
 
-- `YtDlpEngine.initAsync()` has no caller, so `ready` stays false. `FormatResolver` checks
-  `isAvailable()` (true in this flavour), waits three seconds in `awaitReady()`, and then falls
-  through to the page scrape.
-- `ExtractorService`, the foreground service that would run a yt-dlp download, is not declared in
-  `AndroidManifest.xml`, so it could not be started even if something called it.
-
-So at runtime the two flavours behave the same, and the `ytdlp` one is a larger APK. Either wire it
-up (call `initAsync` at start-up, declare the service, route extractor formats to it) or drop the
-flavour. The `native` flavour is the one that does what its name says.
+What is still unproven: no yt-dlp download has ever run. There is no device or emulator in the
+environment this was built in, so the engine starting, the service launching and a file landing in
+`Download/SnapMedia` are all compile-verified only. The `native` flavour is the one whose path has
+been exercised furthest, and even that only up to the HTTP layer.
 
 ### The architecture
 
