@@ -100,6 +100,23 @@ public final class StreamPlaylist {
         public final java.util.Map<String, List<AudioRendition>> audioGroups =
                 new java.util.LinkedHashMap<>();
 
+        /** The audio playlist for this variant when its audio is separate, else "". */
+        public String audioRenditionFor(Variant variant) {
+            if (!splitAudio(variant)) {
+                return "";
+            }
+            List<AudioRendition> renditions = audioGroups.get(variant.audioGroup);
+            if (renditions == null) {
+                return "";
+            }
+            for (AudioRendition rendition : renditions) {
+                if (!rendition.uri.isEmpty()) {
+                    return rendition.uri;
+                }
+            }
+            return "";
+        }
+
         /**
          * True when this variant's audio lives in a separate playlist, which would make the
          * download silent. A group that has a rendition without a URI carries its audio inside

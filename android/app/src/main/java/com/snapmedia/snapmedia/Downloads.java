@@ -115,13 +115,51 @@ public final class Downloads {
 
         final DownloadTask task = newTask(resolved, fileName, partPath);
         if (hls) {
+            // A stream becomes two tracks under one task: the video manifest and, when the stream
+            // keeps its audio apart, the audio rendition. Both are resumable; the muxer joins
+            // them. If the video turns out to carry its own audio, the audio track reports
+            // finished with no file and the video is published as it is.
             boolean dash = isDash(item.url);
+            DownloadTask video = new DownloadTask();
+            video.id = task.id + "_v";
+            video.url = item.url;
+            video.pageUrl = task.pageUrl;
+            video.title = task.title;
+            video.manifestUrl = item.url;
+            video.height = item.height;
+            video.extension = dash ? "mp4" : "ts";
+            video.mime = dash ? "video/mp4" : "video/mp2t";
+            video.headers = new java.util.LinkedHashMap<>(task.headers);
+            video.fileName = task.fileName;
+            video.partPath = DownloadStorage.partPath(app, task.fileName, video.id);
+            video.temporary = true;
+            video.allowSplitAudio = true;
+            video.createdAt = task.createdAt;
+            video.updatedAt = task.createdAt;
+
+            DownloadTask audio = new DownloadTask();
+            audio.id = task.id + "_a";
+            audio.url = item.url;
+            audio.pageUrl = task.pageUrl;
+            audio.title = task.title;
+            audio.manifestUrl = item.url;
+            audio.height = item.height;
+            audio.audioTrackOnly = true;
+            audio.extension = "m4a";
+            audio.mime = "audio/mp4";
+            audio.headers = new java.util.LinkedHashMap<>(task.headers);
+            audio.fileName = task.fileName + ".audio";
+            audio.partPath = DownloadStorage.partPath(app, task.fileName + ".audio", audio.id);
+            audio.temporary = true;
+            audio.createdAt = task.createdAt;
+            audio.updatedAt = task.createdAt;
+
+            task.video = video;
+            task.audio = audio;
+            task.partPath = "";
             task.manifestUrl = item.url;
-            task.extension = dash ? "mp4" : "ts";
-            task.mime = dash ? "video/mp4" : "video/mp2t";
-            task.fileName = NameAllocator.buildName(Downloader.titleWithQuality(item),
-                    task.extension);
-            task.partPath = DownloadStorage.partPath(app, task.fileName, task.id);
+            task.extension = video.extension;
+            task.mime = video.mime;
             task.height = item.height;
         }
         if (item.hasAudioTrack()) {

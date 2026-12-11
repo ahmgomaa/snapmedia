@@ -171,10 +171,26 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
                 throw new StreamException(DownloadError.STREAM_EMPTY,
                         context.getString(R.string.download_error_stream_empty));
             }
-            task.mime = "application/vnd.apple.mpegurl";
-            task.manifestUrl = variant.uri;
-            text = fetchText(variant.uri);
-            playlist = StreamPlaylist.parse(text, variant.uri);
+            if (task.audioTrackOnly) {
+                // The audio side of a split stream: follow the variant's audio rendition.
+                String rendition = playlist.audioRenditionFor(variant);
+                if (rendition.isEmpty()) {
+                    // The variant carries its own audio; there is nothing extra to fetch.
+                    task.state = DownloadTask.STATE_DONE;
+                    task.savedPath = "";
+                    task.updatedAt = System.currentTimeMillis();
+                    listener.onState(task);
+                    return;
+                }
+                task.manifestUrl = rendition;
+                text = fetchText(rendition);
+                playlist = StreamPlaylist.parse(text, rendition);
+            } else {
+                task.mime = "application/vnd.apple.mpegurl";
+                task.manifestUrl = variant.uri;
+                text = fetchText(variant.uri);
+                playlist = StreamPlaylist.parse(text, variant.uri);
+            }
         }
         if (playlist.segments.isEmpty()) {
             throw new StreamException(DownloadError.STREAM_EMPTY,
@@ -189,7 +205,7 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
             throw new StreamException(DownloadError.STREAM_ENCRYPTED,
                     context.getString(R.string.download_error_stream_encrypted));
         }
-        if (playlist.splitAudio(chosenVariant)) {
+        if (!task.audioTrackOnly && !task.allowSplitAudio && playlist.splitAudio(chosenVariant)) {
             // This variant's audio lives in its own playlist; saving the video alone would be a
             // silent download, which this app does not do.
             throw new StreamException(DownloadError.STREAM_UNSUPPORTED,
@@ -203,8 +219,13 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
         // fMP4 segments (with an init segment) are a plain MP4 once joined; TS segments are a
         // transport stream, which is what the file honestly is.
         boolean fmp4 = !TextUtils.isEmpty(playlist.initUri);
-        task.extension = fmp4 ? "mp4" : "ts";
-        task.mime = fmp4 ? "video/mp4" : "video/mp2t";
+        if (task.audioTrackOnly) {
+            task.extension = fmp4 ? "m4a" : "aac";
+            task.mime = fmp4 ? "audio/mp4" : "audio/aac";
+        } else {
+            task.extension = fmp4 ? "mp4" : "ts";
+            task.mime = fmp4 ? "video/mp4" : "video/mp2t";
+        }
         if (playlist.totalDuration() > 0 && task.totalBytes <= 0) {
             // Rough estimate from the bitrate so the progress bar has a scale; the real size is
             // whatever the segments add up to.
@@ -234,12 +255,25 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
             throw new StreamException(DownloadError.STREAM_ENCRYPTED,
                     context.getString(R.string.download_error_stream_encrypted));
         }
-        if (plan.hasSeparateAudio()) {
+        if (plan.hasSeparateAudio() && !task.audioTrackOnly && !task.allowSplitAudio) {
             // The audio lives in its own AdaptationSet; the video alone would be silent.
             throw new StreamException(DownloadError.STREAM_UNSUPPORTED,
                     context.getString(R.string.download_error_stream_split_audio));
         }
-        DashManifest.Track track = plan.pickVideo(task.height);
+        DashManifest.Track track;
+        if (task.audioTrackOnly) {
+            if (!plan.hasSeparateAudio()) {
+                // The video set already carries audio; nothing extra to fetch.
+                task.state = DownloadTask.STATE_DONE;
+                task.savedPath = "";
+                task.updatedAt = System.currentTimeMillis();
+                listener.onState(task);
+                return;
+            }
+            track = plan.pickAudio();
+        } else {
+            track = plan.pickVideo(task.height);
+        }
         if (track == null) {
             throw new StreamException(DownloadError.STREAM_EMPTY,
                     context.getString(R.string.download_error_stream_empty));
@@ -255,8 +289,13 @@ public final class SegmentDownload implements Download, DownloadEngine.Listener 
             throw new StreamException(DownloadError.STREAM_EMPTY,
                     context.getString(R.string.download_error_stream_empty));
         }
-        task.extension = "mp4";
-        task.mime = "video/mp4";
+        if (task.audioTrackOnly) {
+            task.extension = "m4a";
+            task.mime = "audio/mp4";
+        } else {
+            task.extension = "mp4";
+            task.mime = "video/mp4";
+        }
         task.updatedAt = System.currentTimeMillis();
         DownloadQueue.get(context).save();
     }

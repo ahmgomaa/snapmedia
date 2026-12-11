@@ -57,6 +57,16 @@ public final class DashManifest {
             return !audioTracks.isEmpty();
         }
 
+        public Track pickAudio() {
+            Track best = null;
+            for (Track track : audioTracks) {
+                if (best == null || track.bandwidth > best.bandwidth) {
+                    best = track;
+                }
+            }
+            return best;
+        }
+
         public Track pickVideo(int wantedHeight) {
             Track best = null;
             for (Track track : videoTracks) {
