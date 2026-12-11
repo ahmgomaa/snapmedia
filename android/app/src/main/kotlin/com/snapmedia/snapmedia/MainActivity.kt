@@ -44,6 +44,12 @@ class MainActivity : FlutterActivity() {
             }
     }
 
+    override fun onDestroy() {
+        // Let a running extraction finish writing, then retire the worker.
+        executor.shutdown()
+        super.onDestroy()
+    }
+
     private fun extractAudioTrack(
         inputPath: String,
         outputPath: String,
