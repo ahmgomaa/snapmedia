@@ -7,6 +7,8 @@ import 'package:snapmedia/main.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
 
+import '../support/fake_native_downloads.dart';
+
 /// The library tab at phone size, in the two states that carry the most
 /// layout: a normal list, and a running selection with its action bar. Run
 /// with `flutter test --update-goldens` to regenerate.
@@ -48,8 +50,7 @@ void main() {
 
   /// A library with one of everything, plus one download still in the queue so
   /// both tab counts are real numbers.
-  Map<String, Object> seededLibrary() => {
-        'snapmedia_download_tasks': jsonEncode([
+  List<Map<String, Object?>> seededFiles() => [
           {
             'id': 'dl_paused',
             'mediaTitle': 'Big Buck Bunny (Blender Open Movie)',
@@ -108,15 +109,23 @@ void main() {
             bytes: 9300000,
             createdAt: '2026-11-28T21:40:00.000Z',
           ),
-        ]),
-      };
+      ];
 
   Future<void> pumpLibrary(WidgetTester tester) async {
     tester.view.physicalSize = phone;
     tester.view.devicePixelRatio = dpr;
     addTearDown(tester.view.reset);
 
-    SharedPreferences.setMockInitialValues(seededLibrary());
+    // The engine holds the queue; the sidecar holds what only the picker knew.
+    final seeds = seededFiles().map(fromStoredTask).toList();
+    final engine = FakeNativeDownloads(
+      tasks: seeds.map((seed) => seed.task).toList(),
+    );
+    SharedPreferences.setMockInitialValues({
+      'snapmedia_task_meta': jsonEncode({
+        for (final seed in seeds) seed.task.id: seed.meta,
+      }),
+    });
 
     late final SettingsService settings;
     late final DownloadManagerService downloads;
@@ -126,7 +135,10 @@ void main() {
       final sharedPrefs = await SharedPreferences.getInstance();
       settings = SettingsService();
       await settings.init(sharedPrefs);
-      downloads = DownloadManagerService(settingsService: settings);
+      downloads = DownloadManagerService(
+        settingsService: settings,
+        native: engine,
+      );
       await downloads.init(sharedPrefs);
     });
 

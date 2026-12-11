@@ -12,6 +12,8 @@ import 'package:snapmedia/models/download_task.dart';
 import 'package:snapmedia/models/media_item.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
+
+import '../support/fake_native_downloads.dart';
 import 'package:snapmedia/theme/app_theme.dart';
 import 'package:snapmedia/widgets/download_task_card.dart';
 import 'package:snapmedia/widgets/format_picker_sheet.dart';
@@ -37,20 +39,35 @@ void main() {
   Future<void> pumpApp(
     WidgetTester tester, {
     Map<String, Object> prefs = const {},
+    List<Map<String, Object?>> tasks = const [],
     ThemeMode themeMode = ThemeMode.dark,
   }) async {
     tester.view.physicalSize = phone;
     tester.view.devicePixelRatio = dpr;
     addTearDown(tester.view.reset);
 
-    SharedPreferences.setMockInitialValues(prefs);
+    // The engine holds the queue; the sidecar holds what only the picker knew.
+    final seeds = tasks.map(fromStoredTask).toList();
+    final engine = FakeNativeDownloads(
+      tasks: seeds.map((seed) => seed.task).toList(),
+    );
+    SharedPreferences.setMockInitialValues({
+      ...prefs,
+      if (seeds.isNotEmpty)
+        'snapmedia_task_meta': jsonEncode({
+          for (final seed in seeds) seed.task.id: seed.meta,
+        }),
+    });
     final sharedPrefs = await SharedPreferences.getInstance();
 
     final settings = SettingsService();
     await settings.init(sharedPrefs);
     await settings.setThemeMode(themeMode);
 
-    final downloads = DownloadManagerService(settingsService: settings);
+    final downloads = DownloadManagerService(
+      settingsService: settings,
+      native: engine,
+    );
     await downloads.init(sharedPrefs);
 
     await tester.pumpWidget(
@@ -64,8 +81,7 @@ void main() {
 
   /// A queue as the app restores it from disk: one task stopped part way, one
   /// finished file.
-  Map<String, Object> seededQueue() => {
-        'snapmedia_download_tasks': jsonEncode([
+  List<Map<String, Object?>> seededQueue() => [
           {
             'id': 'dl_paused',
             'mediaTitle': 'Big Buck Bunny (Blender Open Movie)',
@@ -104,8 +120,7 @@ void main() {
             'errorMessage': null,
             'createdAt': '2026-12-11T08:40:00.000Z',
           },
-        ]),
-      };
+      ];
 
   testWidgets('home, nothing downloaded yet', (tester) async {
     await pumpApp(tester);
@@ -116,7 +131,7 @@ void main() {
   });
 
   testWidgets('home, queue restored with work in it', (tester) async {
-    await pumpApp(tester, prefs: seededQueue());
+    await pumpApp(tester, tasks: seededQueue());
     await expectLater(
       find.byType(SnapMediaApp),
       matchesGoldenFile('home_queue_dark.png'),
@@ -203,11 +218,23 @@ void main() {
     tester.view.devicePixelRatio = 3.0;
     addTearDown(tester.view.reset);
 
-    SharedPreferences.setMockInitialValues(seededQueue());
+    // The engine holds the queue; the sidecar holds what only the picker knew.
+    final seeds = seededQueue().map(fromStoredTask).toList();
+    final fakeEngine = FakeNativeDownloads(
+      tasks: seeds.map((seed) => seed.task).toList(),
+    );
+    SharedPreferences.setMockInitialValues({
+      'snapmedia_task_meta': jsonEncode({
+        for (final seed in seeds) seed.task.id: seed.meta,
+      }),
+    });
     final sharedPrefs = await SharedPreferences.getInstance();
     final settings = SettingsService();
     await settings.init(sharedPrefs);
-    final downloads = DownloadManagerService(settingsService: settings);
+    final downloads = DownloadManagerService(
+      settingsService: settings,
+      native: fakeEngine,
+    );
     await downloads.init(sharedPrefs);
 
     await tester.pumpWidget(

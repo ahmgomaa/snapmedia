@@ -95,12 +95,35 @@ class NativeEnqueueResult {
   bool get accepted => id.isNotEmpty;
 }
 
+/// What the manager needs from the download engine.
+///
+/// A small interface so the manager can be handed a fake in tests and never
+/// touch a platform channel there: an EventChannel with no platform side keeps
+/// a test binding open, and the golden suite hung on exactly that.
+abstract class NativeDownloadsClient {
+  /// The queue whenever it changed.
+  Stream<List<NativeTask>> get progress;
+
+  Future<NativeEnqueueResult> enqueue(Map<String, dynamic> item);
+  Future<void> pause(String id);
+  Future<void> resume(String id);
+  Future<void> cancel(String id);
+  Future<void> retry(String id);
+  Future<void> remove(String id);
+
+  /// Unparks everything the engine is holding for Wi-Fi.
+  Future<void> resumeAll();
+
+  Future<List<NativeTask>> tasks();
+  Future<NativeTask?> task(String id);
+}
+
 /// The Flutter side of the download engine.
 ///
 /// Nothing here transfers a byte: it asks the native queue to do the work and
 /// reads the queue back. The engine owns the transfer, the part files and the
 /// persistence; this is a view of it.
-class NativeDownloads {
+class NativeDownloads implements NativeDownloadsClient {
   NativeDownloads({
     MethodChannel? channel,
     EventChannel? events,
@@ -117,6 +140,7 @@ class NativeDownloads {
 
   /// The queue whenever it changed. One shared subscription, so several
   /// listeners cost one native poll.
+  @override
   Stream<List<NativeTask>> get progress {
     return _progress ??= _events
         .receiveBroadcastStream()
@@ -130,6 +154,7 @@ class NativeDownloads {
         .asBroadcastStream();
   }
 
+  @override
   Future<NativeEnqueueResult> enqueue(Map<String, dynamic> item) async {
     final reply = await _channel.invokeMapMethod<String, dynamic>(
       'enqueue',
@@ -146,16 +171,23 @@ class NativeDownloads {
     );
   }
 
+  @override
   Future<void> pause(String id) => _channel.invokeMethod<void>('pause', {'id': id});
+  @override
   Future<void> resume(String id) => _channel.invokeMethod<void>('resume', {'id': id});
+  @override
   Future<void> cancel(String id) => _channel.invokeMethod<void>('cancel', {'id': id});
+  @override
   Future<void> retry(String id) => _channel.invokeMethod<void>('retry', {'id': id});
+  @override
   Future<void> remove(String id) => _channel.invokeMethod<void>('remove', {'id': id});
 
   /// Unparks everything the engine is holding for Wi-Fi, which is what turning
   /// the restriction off has to do: no network change fires for a setting.
+  @override
   Future<void> resumeAll() => _channel.invokeMethod<void>('resumeAll');
 
+  @override
   Future<List<NativeTask>> tasks() async {
     final list = await _channel.invokeListMethod<dynamic>('tasks');
     if (list == null) return const [];
@@ -165,6 +197,7 @@ class NativeDownloads {
         .toList(growable: false);
   }
 
+  @override
   Future<NativeTask?> task(String id) async {
     final map = await _channel.invokeMapMethod<String, dynamic>('task', {'id': id});
     return map == null ? null : NativeTask.fromMap(map);

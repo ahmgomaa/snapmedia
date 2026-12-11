@@ -7,6 +7,8 @@ import 'package:snapmedia/services/download_manager_service.dart';
 import 'package:snapmedia/services/extractor_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
 
+import 'support/fake_native_downloads.dart';
+
 /// A TikTok photo post is a photo, not a video with a broken player.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -73,7 +75,11 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       final settings = SettingsService();
       await settings.init(prefs);
-      final manager = DownloadManagerService(settingsService: settings);
+      final engine = FakeNativeDownloads();
+      final manager = DownloadManagerService(
+        settingsService: settings,
+        native: engine,
+      );
       await manager.init(prefs);
 
       final task = await manager.enqueueDirect(
@@ -90,8 +96,13 @@ void main() {
 
       expect(task.isImage, isTrue);
       expect(task.container, 'jpg');
-      expect(task.savePath.endsWith('.jpg'), isTrue);
       expect(task.formatLabel, 'photo');
+      // The engine writes the file, so what matters here is that it was asked
+      // for a .jpg and told this is an image.
+      final request = engine.enqueued.single;
+      expect(request['extension'], 'jpg');
+      expect(request['mime'], 'image/jpeg');
+      expect(request['kind'], 2);
     });
   });
 }
