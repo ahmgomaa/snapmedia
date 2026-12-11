@@ -20,6 +20,8 @@ public final class DownloadError {
     public static final String FORBIDDEN = "forbidden";
     public static final String PUBLISH = "publish";
     public static final String CANCELED = "canceled";
+    /** Parked because the download is Wi-Fi only and the connection is metered. */
+    public static final String WAITING_WIFI = "waiting_wifi";
     public static final String UNKNOWN = "unknown";
 
     private DownloadError() {
@@ -53,6 +55,9 @@ public final class DownloadError {
         }
         if (PERMISSION.equals(code)) {
             return context.getString(R.string.download_error_permission);
+        }
+        if (WAITING_WIFI.equals(code)) {
+            return context.getString(R.string.download_error_waiting_wifi);
         }
         if (NETWORK.equals(code)) {
             return context.getString(R.string.download_error_network);

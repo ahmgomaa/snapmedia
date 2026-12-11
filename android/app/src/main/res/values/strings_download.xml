@@ -29,6 +29,8 @@
     <string name="download_state_failed">Failed</string>
     <string name="download_state_canceled">Canceled</string>
     <string name="download_state_waiting_network">Waiting for a connection</string>
+    <string name="download_state_waiting_wifi">Waiting for Wi-Fi</string>
+    <string name="download_error_waiting_wifi">Waiting for Wi-Fi. Turn off Wi-Fi only in Settings, or connect to Wi-Fi, and the download continues where it stopped.</string>
 
     <!-- Notification. -->
     <string name="dl_notif_channel">Downloads</string>

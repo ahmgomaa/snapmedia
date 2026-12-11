@@ -29,6 +29,7 @@ public final class DownloadLogicTest {
         segments();
         resumeMath();
         speed();
+        rateLimit();
         headers();
         taskJson();
         System.out.println("OK: " + checks + " checks passed");
@@ -162,6 +163,29 @@ public final class DownloadLogicTest {
         equal(-1L, new SpeedMeter().secondsRemaining(1024, 2000), "no eta without a speed");
         meter.reset();
         equal(0L, meter.bytesPerSecond(3000), "reset clears the window");
+    }
+
+    // ------------------------------------------------------------------ speed limit
+
+    private static void rateLimit() {
+        RateLimiter unlimited = new RateLimiter(0);
+        check(unlimited.unlimited(), "0 means no limit");
+        equal(0L, unlimited.reserve(10 * 1024 * 1024, 0), "an unlimited bucket never waits");
+
+        // 100 KB/s: the first 100KB is the burst, the rest waits at the configured rate.
+        RateLimiter limiter = new RateLimiter(100 * 1024);
+        check(!limiter.unlimited(), "a positive rate limits");
+        equal(0L, limiter.reserve(50 * 1024, 0), "a burst is allowed through");
+        long wait = limiter.reserve(100 * 1024, 0);
+        check(wait >= 480 && wait <= 520, "a 50KB deficit at 100KB/s waits about 500ms, got " + wait);
+
+        // A second of traffic refills the bucket, so the same chunk goes through at once.
+        equal(0L, limiter.reserve(10 * 1024, 1000), "the bucket refills at the configured rate");
+
+        // The debt is capped so one huge read cannot stall a download for a minute.
+        RateLimiter slow = new RateLimiter(1024);
+        long capped = slow.reserve(1024 * 1024, 0);
+        check(capped <= 2000L, "a big deficit is capped at the maximum wait, got " + capped);
     }
 
     // ------------------------------------------------------------------ headers

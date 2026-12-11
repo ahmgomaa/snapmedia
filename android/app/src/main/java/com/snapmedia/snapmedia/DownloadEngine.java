@@ -58,6 +58,7 @@ public final class DownloadEngine {
     private final Context context;
     private final DownloadTask task;
     private final Listener listener;
+    private volatile RateLimiter limiter;
     private final Object writeLock = new Object();
     private final SpeedMeter speed = new SpeedMeter();
     private final AtomicLong done = new AtomicLong();
@@ -75,6 +76,7 @@ public final class DownloadEngine {
         this.context = context.getApplicationContext();
         this.task = task;
         this.listener = listener;
+        this.limiter = DownloadSettings.limiter(this.context);
     }
 
     public void pause() {
@@ -113,6 +115,8 @@ public final class DownloadEngine {
     }
 
     private void run() throws IOException {
+        // The speed limit may have changed since the last download ran.
+        limiter = DownloadSettings.limiter(context);
         File part = new File(task.partPath);
         if (TextUtils.isEmpty(task.partPath)) {
             task.partPath = DownloadStorage.partPath(context, task.displayName(), task.id);
@@ -433,6 +437,9 @@ public final class DownloadEngine {
                     segment.done += read;
                     done.addAndGet(read);
                     readThisRound += read;
+                    if (!throttle(read)) {
+                        break;
+                    }
                     if (expected > 0 && readThisRound >= expected) {
                         break;
                     }
@@ -464,6 +471,32 @@ public final class DownloadEngine {
             }
             return !paused && !canceled && !restartFromZero;
         }
+    }
+
+    /**
+     * Books the chunk against the shared speed limit and waits for its turn. @return false when a
+     * pause or cancel arrived while waiting, so the reader can stop at once.
+     */
+    private boolean throttle(int bytes) {
+        RateLimiter active = limiter;
+        if (active == null || active.unlimited()) {
+            return true;
+        }
+        long wait = active.reserve(bytes, System.currentTimeMillis());
+        while (wait > 0) {
+            if (paused || canceled || restartFromZero) {
+                return false;
+            }
+            long slice = Math.min(wait, 100L);
+            try {
+                Thread.sleep(slice);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+            wait -= slice;
+        }
+        return !paused && !canceled && !restartFromZero;
     }
 
     private Thread startTicker() {

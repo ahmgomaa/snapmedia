@@ -19,7 +19,9 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.util.Log;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -27,9 +29,10 @@ import java.util.concurrent.Executors;
  * Keeps downloads alive when the app is not on screen: a foreground service with a real progress
  * notification, a wake lock while bytes are moving, and the queue as the single source of truth.
  *
- * The service runs one transfer at a time and pulls the next task from the queue when one ends.
- * Android can still kill the process; START_STICKY plus the persisted queue means the next start
- * resumes from the part file instead of starting over.
+ * The service runs as many files at once as the settings allow (one to four), pulls the next task
+ * from the queue when one ends, and holds a Wi-Fi-only task until the network is unmetered. Android
+ * can still kill the process; START_STICKY plus the persisted queue means the next start resumes
+ * from the part file instead of starting over.
  */
 public class DownloadService extends Service implements DownloadEngine.Listener {
 
@@ -55,8 +58,10 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
             });
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    private volatile DownloadEngine engine;
-    private volatile DownloadTask current;
+    /** Every transfer that is running right now, by task id. */
+    private final Map<String, DownloadEngine> engines = new LinkedHashMap<>();
+    /** The task the notification talks about, and the one its buttons act on. */
+    private volatile DownloadTask primary;
     private volatile boolean foreground;
     private PowerManager.WakeLock wakeLock;
     private ConnectivityManager.NetworkCallback networkCallback;
@@ -112,8 +117,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     @Override
     public void onDestroy() {
         control.execute(() -> {
-            DownloadEngine running = engine;
-            if (running != null) {
+            for (DownloadEngine running : engines.values()) {
                 running.pause();
             }
             DownloadQueue.get(this).saveNow();
@@ -151,13 +155,19 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     }
 
     private void pauseTask(String id) {
-        DownloadEngine running = engine;
-        if (running != null && (id == null || matches(id))) {
+        if (id == null) {
+            for (DownloadEngine running : engines.values()) {
+                running.pause();
+            }
+            return;
+        }
+        DownloadEngine running = engines.get(id);
+        if (running != null) {
             running.pause();
             return;
         }
         DownloadQueue queue = DownloadQueue.get(this);
-        DownloadTask task = id == null ? null : queue.find(id);
+        DownloadTask task = queue.find(id);
         if (task != null && task.state == DownloadTask.STATE_QUEUED) {
             task.state = DownloadTask.STATE_PAUSED;
             task.updatedAt = System.currentTimeMillis();
@@ -167,15 +177,19 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     }
 
     private void cancelTask(String id) {
-        // counts are refreshed by pump() and finishTask()
-
-        DownloadEngine running = engine;
-        if (running != null && (id == null || matches(id))) {
+        if (id == null) {
+            for (DownloadEngine running : engines.values()) {
+                running.cancel();
+            }
+            return;
+        }
+        DownloadEngine running = engines.get(id);
+        if (running != null) {
             running.cancel();
             return;
         }
         DownloadQueue queue = DownloadQueue.get(this);
-        DownloadTask task = id == null ? null : queue.find(id);
+        DownloadTask task = queue.find(id);
         if (task != null) {
             DownloadStorage.deletePart(task);
             if (task.state == DownloadTask.STATE_DONE) {
@@ -190,8 +204,7 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
 
     private void requeueTask(String id) {
         DownloadQueue queue = DownloadQueue.get(this);
-        DownloadTask task = id == null ? null : queue.find(id);
-        if (task == null) {
+        if (id == null) {
             // No id means "resume everything that can be resumed".
             for (DownloadTask candidate : queue.snapshot()) {
                 if (candidate.isResumable()) {
@@ -201,19 +214,16 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
             queue.save();
             return;
         }
-        if (task.state == DownloadTask.STATE_RUNNING || task.state == DownloadTask.STATE_SAVING) {
+        DownloadTask task = queue.find(id);
+        if (task == null) {
             return;
         }
-        if (task.state == DownloadTask.STATE_DONE) {
+        if (task.state == DownloadTask.STATE_RUNNING || task.state == DownloadTask.STATE_SAVING
+                || task.state == DownloadTask.STATE_DONE) {
             return;
         }
         task.requeue();
         queue.save();
-    }
-
-    private boolean matches(String id) {
-        DownloadTask task = current;
-        return task != null && id != null && id.equals(task.id);
     }
 
     // ---------------------------------------------------------------- the queue
@@ -229,30 +239,53 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     }
 
     private void pump() {
-        if (engine != null) {
-            refreshPendingCount();
-            updateNotification();
-            return;
-        }
-        DownloadQueue queue = DownloadQueue.get(this);
         refreshPendingCount();
-        DownloadTask next = queue.nextQueued();
-        if (next == null) {
-            goIdle();
-            return;
+        DownloadQueue queue = DownloadQueue.get(this);
+        int limit = DownloadSettings.maxConcurrent(this);
+        while (engines.size() < limit) {
+            DownloadTask next = queue.nextQueued();
+            if (next == null) {
+                break;
+            }
+            String hold = holdReason();
+            if (!hold.isEmpty()) {
+                park(next, hold);
+                break;
+            }
+            startTask(next);
         }
+        refreshPendingCount();
+        if (engines.isEmpty()) {
+            if (!queue.hasQueued()) {
+                goIdle();
+                return;
+            }
+        }
+        updateNotification();
+    }
+
+    /**
+     * Why a queued task must not start right now, or "" when it can. This is where Wi-Fi only is
+     * enforced, so the toggle on the settings screen holds for native downloads too.
+     */
+    private String holdReason() {
         if (!hasNetwork()) {
-            next.state = DownloadTask.STATE_PAUSED;
-            next.errorCode = DownloadError.NETWORK;
-            next.errorMessage = getString(R.string.download_error_network);
-            next.updatedAt = System.currentTimeMillis();
-            queue.save();
-            ExtractorHistory.progress(this, next.id, next.doneBytes, next.totalBytes, "paused", 0);
-            updateNotification();
-            goIdleIfNothingRunning();
-            return;
+            return DownloadError.NETWORK;
         }
-        startTask(next);
+        if (DownloadSettings.wifiOnly(this) && !isUnmetered()) {
+            return DownloadError.WAITING_WIFI;
+        }
+        return "";
+    }
+
+    private void park(DownloadTask task, String code) {
+        task.state = DownloadTask.STATE_PAUSED;
+        task.errorCode = code;
+        task.errorMessage = DownloadError.message(this, code, "");
+        task.bytesPerSecond = 0;
+        task.updatedAt = System.currentTimeMillis();
+        DownloadQueue.get(this).save();
+        ExtractorHistory.progress(this, task.id, task.doneBytes, task.totalBytes, "paused", 0);
     }
 
     private void startTask(DownloadTask task) {
@@ -260,31 +293,22 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         task.errorCode = "";
         task.errorMessage = "";
         task.updatedAt = System.currentTimeMillis();
-        current = task;
+        primary = task;
         acquireWakeLock();
-        updateNotification();
         DownloadQueue.get(this).save();
-        final DownloadEngine created = new DownloadEngine(this, task, this);
-        engine = created;
-        Thread thread = new Thread(created::start, "snapmedia-transfer");
+        DownloadEngine engine = new DownloadEngine(this, task, this);
+        engines.put(task.id, engine);
+        Thread thread = new Thread(engine::start, "snapmedia-transfer-" + engines.size());
         thread.setDaemon(true);
         thread.start();
     }
 
     private void goIdle() {
-        current = null;
-        engine = null;
+        primary = null;
         releaseWakeLock();
         updateNotification();
         stopForegroundCompat();
         stopSelf();
-    }
-
-    private void goIdleIfNothingRunning() {
-        DownloadQueue queue = DownloadQueue.get(this);
-        if (queue.activeCount() == 0 && !queue.hasQueued()) {
-            goIdle();
-        }
     }
 
     // ---------------------------------------------------------------- engine callbacks
@@ -317,10 +341,15 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     }
 
     private void finishTask(DownloadTask task) {
-        engine = null;
-        current = null;
-        refreshPendingCount();
-        releaseWakeLock();
+        engines.remove(task.id);
+        if (primary != null && primary.id.equals(task.id)) {
+            primary = null;
+            for (DownloadEngine running : engines.values()) {
+                primary = running.task();
+                break;
+            }
+        }
+        releaseWakeLockIfIdle();
         DownloadQueue queue = DownloadQueue.get(this);
         queue.save();
         switch (task.state) {
@@ -377,14 +406,12 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
     }
 
     private Notification buildNotification() {
-        DownloadTask task = current;
+        DownloadTask task = primary;
         Notification.Builder builder = builder()
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(openAppIntent());
-
-        int queued = pendingCount;
 
         if (task == null) {
             builder.setContentTitle(getString(R.string.app_name))
@@ -393,14 +420,24 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
             return builder.build();
         }
 
-        String title = getString(R.string.dl_notif_title_one, shorten(task.displayName()));
-        builder.setContentTitle(title);
+        if (engines.size() > 1) {
+            builder.setContentTitle(getString(R.string.dl_notif_title_many, engines.size()));
+        } else {
+            builder.setContentTitle(
+                    getString(R.string.dl_notif_title_one, shorten(task.displayName())));
+        }
 
         StringBuilder text = new StringBuilder();
         if (task.state == DownloadTask.STATE_SAVING) {
             text.append(getString(R.string.download_state_saving));
         } else if (task.state == DownloadTask.STATE_PAUSED) {
-            text.append(getString(R.string.download_state_paused));
+            if (DownloadError.WAITING_WIFI.equals(task.errorCode)) {
+                text.append(getString(R.string.download_state_waiting_wifi));
+            } else if (DownloadError.NETWORK.equals(task.errorCode)) {
+                text.append(getString(R.string.download_state_waiting_network));
+            } else {
+                text.append(getString(R.string.download_state_paused));
+            }
         } else {
             text.append(Formats.transfer(task.doneBytes, task.totalBytes));
             String speed = Formats.speed(task.bytesPerSecond);
@@ -411,8 +448,8 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
                 text.append(" - ").append(Formats.percent(task.doneBytes, task.totalBytes));
             }
         }
-        if (queued > 0) {
-            text.append(" - ").append(getString(R.string.dl_notif_queued_count, queued));
+        if (pendingCount > 0) {
+            text.append(" - ").append(getString(R.string.dl_notif_queued_count, pendingCount));
         }
         builder.setContentText(text.toString());
 
@@ -526,6 +563,13 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         }
     }
 
+    private void releaseWakeLockIfIdle() {
+        if (!engines.isEmpty()) {
+            return;
+        }
+        releaseWakeLock();
+    }
+
     private void releaseWakeLock() {
         if (wakeLock == null) {
             return;
@@ -558,6 +602,26 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         }
     }
 
+    /** True when the active network is not metered, which is what Wi-Fi only actually means. */
+    private boolean isUnmetered() {
+        ConnectivityManager manager =
+                (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (manager == null) {
+            return true;
+        }
+        try {
+            Network network = manager.getActiveNetwork();
+            if (network == null) {
+                return false;
+            }
+            NetworkCapabilities capabilities = manager.getNetworkCapabilities(network);
+            return capabilities != null
+                    && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED);
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
     private void registerNetworkCallback() {
         ConnectivityManager manager =
                 (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
@@ -568,6 +632,15 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
             @Override
             public void onAvailable(Network network) {
                 control.execute(DownloadService.this::resumeAfterNetwork);
+            }
+
+            @Override
+            public void onCapabilitiesChanged(Network network, NetworkCapabilities capabilities) {
+                // Moving from mobile data to Wi-Fi is a capability change, not a new network.
+                if (capabilities != null
+                        && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)) {
+                    control.execute(DownloadService.this::resumeAfterNetwork);
+                }
             }
         };
         try {
@@ -593,13 +666,20 @@ public class DownloadService extends Service implements DownloadEngine.Listener 
         networkCallback = null;
     }
 
-    /** A network came back: restart what was parked because the connection dropped. */
+    /**
+     * A network came back, or turned into an unmetered one: restart whatever was parked for the
+     * network or for Wi-Fi only.
+     */
     private void resumeAfterNetwork() {
         DownloadQueue queue = DownloadQueue.get(this);
         boolean changed = false;
         for (DownloadTask task : queue.snapshot()) {
-            if (task.state == DownloadTask.STATE_PAUSED
-                    && DownloadError.NETWORK.equals(task.errorCode)) {
+            if (task.state != DownloadTask.STATE_PAUSED) {
+                continue;
+            }
+            boolean parked = DownloadError.NETWORK.equals(task.errorCode)
+                    || DownloadError.WAITING_WIFI.equals(task.errorCode);
+            if (parked && holdReason().isEmpty()) {
                 task.requeue();
                 changed = true;
             }
