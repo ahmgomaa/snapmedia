@@ -65,6 +65,9 @@
     <string name="dl_notif_action_cancel">Cancel</string>
     <string name="dl_notif_action_retry">Retry</string>
     <string name="dl_notif_paused">Paused</string>
+    <string name="dl_notif_done_title">Download finished</string>
+    <string name="dl_notif_failed_title">Download failed</string>
+    <string name="dl_notif_action_open">Open</string>
     <string name="dl_notif_failed">Download failed</string>
     <string name="dl_notif_done">Saved in Download/SnapMedia</string>
 
