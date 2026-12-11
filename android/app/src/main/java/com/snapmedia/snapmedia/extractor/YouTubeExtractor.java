@@ -393,7 +393,10 @@ public class YouTubeExtractor implements SiteExtractor {
             if (format.kind != SiteFormat.VIDEO || format.hasAudio || !isMuxableVideo(format)) {
                 continue;
             }
-            format.withAudioTrack(bestAudio.url, bestAudio.mime, bestAudio.extension);
+            // The audio request is made from the same client that minted the URL, so it needs
+            // that client's User-Agent and the same Referer the video request carries.
+            format.withAudioTrack(bestAudio.url, bestAudio.mime, bestAudio.extension,
+                    bestAudio.headers);
         }
     }
 

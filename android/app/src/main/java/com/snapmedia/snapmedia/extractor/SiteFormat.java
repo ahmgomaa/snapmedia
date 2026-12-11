@@ -36,6 +36,13 @@ public class SiteFormat {
     public String audioUrl = "";
     public String audioMime = "";
     public String audioExtension = "";
+    /**
+     * The headers that audio URL needs. The media hosts are not always as forgiving as they look:
+     * a request without the User-Agent of the client that minted the URL, or without the Referer,
+     * can come back 403. These travel with the pair so the audio request is made exactly like the
+     * video one.
+     */
+    public final Map<String, String> audioHeaders = new HashMap<>();
     public final Map<String, String> headers = new HashMap<>();
 
     public SiteFormat(String url, String extension, String mime, int kind, int width, int height,
@@ -61,6 +68,16 @@ public class SiteFormat {
         audioUrl = url == null ? "" : url;
         audioMime = mime == null ? "" : mime;
         audioExtension = extension == null ? "" : extension;
+        return this;
+    }
+
+    /** Attaches the audio stream and the headers its request needs. */
+    public SiteFormat withAudioTrack(String url, String mime, String extension,
+                                     Map<String, String> headers) {
+        withAudioTrack(url, mime, extension);
+        if (headers != null) {
+            audioHeaders.putAll(headers);
+        }
         return this;
     }
 

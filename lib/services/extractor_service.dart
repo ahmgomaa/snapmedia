@@ -14,6 +14,10 @@ class ExtractorFormat {
     required this.headers,
     this.height = 0,
     this.hasAudio = true,
+    this.audioUrl = '',
+    this.audioMime = '',
+    this.audioExtension = '',
+    this.audioHeaders = const {},
   });
 
   final String label;
@@ -31,14 +35,27 @@ class ExtractorFormat {
   /// False for a DASH video stream with no audio track of its own.
   final bool hasAudio;
 
-  factory ExtractorFormat.fromMap(Map<dynamic, dynamic> map) {
-    final headers = <String, String>{};
-    final raw = map['headers'];
+  /// The audio stream to join onto this video-only format, empty when the
+  /// extractor found none that can be muxed with it.
+  final String audioUrl;
+  final String audioMime;
+  final String audioExtension;
+
+  /// Headers the audio request needs, the same client and Referer as the video.
+  final Map<String, String> audioHeaders;
+
+  static Map<String, String> _stringMap(Object? raw) {
+    final out = <String, String>{};
     if (raw is Map) {
       raw.forEach((key, value) {
-        headers['$key'] = '$value';
+        out['$key'] = '$value';
       });
     }
+    return out;
+  }
+
+  factory ExtractorFormat.fromMap(Map<dynamic, dynamic> map) {
+    final headers = _stringMap(map['headers']);
     return ExtractorFormat(
       label: '${map['label'] ?? ''}',
       url: '${map['url'] ?? ''}',
@@ -50,6 +67,10 @@ class ExtractorFormat {
       headers: headers,
       height: (map['height'] as num?)?.toInt() ?? 0,
       hasAudio: map['hasAudio'] != false,
+      audioUrl: '${map['audioUrl'] ?? ''}',
+      audioMime: '${map['audioMime'] ?? ''}',
+      audioExtension: '${map['audioExtension'] ?? ''}',
+      audioHeaders: _stringMap(map['audioHeaders']),
     );
   }
 }
@@ -212,6 +233,10 @@ extension ExtractorResultMedia on ExtractorResult {
           sizeBytes: format.sizeBytes > 0 ? format.sizeBytes : null,
           qualityBadge: format.quality.isEmpty ? null : format.quality,
           headers: format.headers,
+          audioUrl: format.audioUrl,
+          audioMime: format.audioMime,
+          audioExtension: format.audioExtension,
+          audioHeaders: format.audioHeaders,
           // Without these the picker cannot group by resolution and treats a
           // silent DASH stream as if it had sound.
           height: format.height,
