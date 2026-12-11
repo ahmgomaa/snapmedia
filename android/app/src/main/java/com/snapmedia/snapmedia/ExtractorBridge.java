@@ -166,16 +166,6 @@ public final class ExtractorBridge implements MethodChannel.MethodCallHandler, E
             case "recentDownloads":
                 result.success(ExtractorHistory.read(context).toString());
                 return;
-            case "openPicker": {
-                String link = call.argument("url");
-                if (TextUtils.isEmpty(link)) {
-                    result.error("INVALID_ARGS", "url is required", null);
-                    return;
-                }
-                ShareReceiverActivity.open(context, link);
-                result.success(true);
-                return;
-            }
             default:
                 result.notImplemented();
         }

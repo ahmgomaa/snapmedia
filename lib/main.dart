@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'l10n/app_localizations.dart';
 import 'screens/app_shell.dart';
 import 'screens/browser_screen.dart';
+import 'screens/share_picker_screen.dart';
 import 'services/clipboard_link_offer.dart';
 import 'services/deep_link_service.dart';
 import 'services/download_manager_service.dart';
@@ -26,10 +27,15 @@ Future<void> main() async {
   );
   await downloadManager.init(prefs);
 
+  // A share from another app starts this process with a link; that path shows
+  // the quality sheet over the sending app instead of the app shell.
+  final sharedLink = await ShareBridge.initialLink();
+
   runApp(
     SnapMediaApp(
       settingsService: settingsService,
       downloadManager: downloadManager,
+      sharedLink: sharedLink,
     ),
   );
 }
@@ -42,6 +48,7 @@ class SnapMediaApp extends StatelessWidget {
     this.linkIntake,
     this.clipboardOffer,
     this.deepLinks,
+    this.sharedLink = '',
   });
 
   final SettingsService settingsService;
@@ -51,6 +58,10 @@ class SnapMediaApp extends StatelessWidget {
   final LinkIntakeService? linkIntake;
   final ClipboardLinkOffer? clipboardOffer;
   final DeepLinkService? deepLinks;
+
+  /// The link this launch was started with, when it came from the share
+  /// target. Empty for a normal launch.
+  final String sharedLink;
 
   @override
   Widget build(BuildContext context) {
@@ -99,7 +110,9 @@ class SnapMediaApp extends StatelessWidget {
             // English only: an Arabic system language resolves to English
             // rather than to an Arabic layout.
             supportedLocales: const <Locale>[Locale('en')],
-            home: const AppShell(),
+            home: sharedLink.isEmpty
+                ? const AppShell()
+                : SharePickerScreen(link: sharedLink),
           );
         },
       ),
