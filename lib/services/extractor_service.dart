@@ -212,6 +212,11 @@ extension ExtractorResultMedia on ExtractorResult {
           sizeBytes: format.sizeBytes > 0 ? format.sizeBytes : null,
           qualityBadge: format.quality.isEmpty ? null : format.quality,
           headers: format.headers,
+          // Without these the picker cannot group by resolution and treats a
+          // silent DASH stream as if it had sound.
+          height: format.height,
+          hasAudio: format.hasAudio,
+          isImage: format.isImage,
         ),
       );
     }

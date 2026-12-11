@@ -143,7 +143,12 @@ class FormatChoices {
         audio.add(option);
         continue;
       }
-      final key = option.height > 0 ? option.height : -1;
+      // A page scan can find several unrelated clips with no height at all.
+      // Keying them all to one row would hide every clip but the first, so
+      // each unknown-height option gets a row of its own.
+      final key = option.height > 0
+          ? option.height
+          : -(formats.indexOf(option) + 2);
       final choice = byHeight[key] ??
           FormatChoice(
             height: key,

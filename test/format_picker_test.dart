@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:snapmedia/models/format_choices.dart';
 import 'package:snapmedia/models/media_item.dart';
 import 'package:snapmedia/services/download_manager_service.dart';
+import 'package:snapmedia/services/extractor_service.dart';
 import 'package:snapmedia/services/settings_service.dart';
 import 'package:snapmedia/theme/app_theme.dart';
 import 'package:snapmedia/widgets/format_picker_sheet.dart';
@@ -271,6 +272,75 @@ void main() {
       final choices = FormatChoices.from(webmOnly, canMux: true);
       expect(choices.video, isEmpty);
       expect(choices.audio, hasLength(1));
+    });
+
+    test('site formats keep their height and audio flag on the way in', () {
+      // The extractor reports these; dropping them collapsed every YouTube
+      // resolution into one row and made silent streams look playable.
+      final result = ExtractorResult(
+        title: 'A clip',
+        author: 'Somebody',
+        thumbnailUrl: '',
+        site: 'YouTube',
+        logLine: '',
+        formats: [
+          ExtractorFormat.fromMap({
+            'label': '720p MP4',
+            'url': 'https://example.invalid/720.mp4',
+            'container': 'mp4',
+            'kind': 'video',
+            'height': 720,
+            'hasAudio': true,
+            'sizeBytes': 1000,
+            'headers': <String, String>{},
+          }),
+          ExtractorFormat.fromMap({
+            'label': '1080p MP4',
+            'url': 'https://example.invalid/1080.mp4',
+            'container': 'mp4',
+            'kind': 'video',
+            'height': 1080,
+            'hasAudio': false,
+            'sizeBytes': 2000,
+            'headers': <String, String>{},
+          }),
+        ],
+      );
+
+      final item = result.toMediaItem(siteName: 'YouTube', url: 'u');
+      expect(item, isNotNull);
+      final formats = item!.formats;
+      expect(formats.map((f) => f.height), [720, 1080]);
+      expect(formats.map((f) => f.hasAudio), [true, false]);
+      // And with the silent one excluded, the picker shows only the 720p row.
+      final choices = FormatChoices.from(formats);
+      expect(choices.video.map((c) => c.height), [720]);
+    });
+
+    test('keeps unrelated clips apart when nothing reports a height', () {
+      const clipA = MediaFormatOption(
+        id: 'a',
+        label: 'clip-a.mp4',
+        container: 'mp4',
+        isAudio: false,
+        requiresAudioExtraction: false,
+        url: 'https://example.invalid/a.mp4',
+      );
+      const clipB = MediaFormatOption(
+        id: 'b',
+        label: 'clip-b.mp4',
+        container: 'mp4',
+        isAudio: false,
+        requiresAudioExtraction: false,
+        url: 'https://example.invalid/b.mp4',
+      );
+
+      final choices = FormatChoices.from([clipA, clipB]);
+      expect(choices.video, hasLength(2));
+      expect(
+        choices.video.map((c) => c.streamIn(null).id),
+        containsAll(<String>['a', 'b']),
+      );
     });
 
     test('recommends the best option at or below 1080p', () {
