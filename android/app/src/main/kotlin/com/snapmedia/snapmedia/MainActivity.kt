@@ -119,9 +119,14 @@ class MainActivity : FlutterActivity() {
     override fun onRequestPermissionsResult(
         requestCode: Int,
         permissions: Array<out String>,
-        grantResults: IntArray
+        grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        // Two branches added a permission callback and merging them left two
+        // identical overrides, which does not compile. One callback now does
+        // both jobs: explain a denial, and answer the in-app request that is
+        // waiting on the result.
+        DownloadNotifications.explainIfDenied(this, requestCode, grantResults)
         if (requestCode != notificationPermissionRequest) return
         val pending = pendingPermissionResult ?: return
         pendingPermissionResult = null
@@ -238,12 +243,4 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray,
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        DownloadNotifications.explainIfDenied(this, requestCode, grantResults)
-    }
 }
