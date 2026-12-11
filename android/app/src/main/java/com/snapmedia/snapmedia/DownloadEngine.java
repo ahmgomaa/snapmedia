@@ -195,6 +195,9 @@ public final class DownloadEngine {
             task.connections = 1;
             task.segments = SegmentPlan.split(task.totalBytes, 1);
             task.doneBytes = 0;
+            // The segment workers start from zero, and the ticker reads this counter: without it
+            // the progress bar keeps showing the bytes from before the restart.
+            done.set(0);
             openFile(part);
             setState(DownloadTask.STATE_RUNNING);
             Thread second = startTicker();
