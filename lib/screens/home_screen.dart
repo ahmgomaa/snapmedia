@@ -7,6 +7,7 @@ import '../l10n/l10n.dart';
 import '../models/failure_cause.dart';
 import '../services/direct_url_inspector.dart';
 import '../services/download_manager_service.dart';
+import '../models/media_item.dart';
 import '../services/extractor_service.dart';
 import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
@@ -151,6 +152,9 @@ class _HomeScreenState extends State<HomeScreen> {
           context,
           item: item,
           onDownloadStarted: widget.onDownloadQueued,
+          // The picker can join a video-only stream to the audio the site
+          // paired with it, and only the caller knows how to queue that.
+          onMuxedDownload: (video, audio) => _downloadPair(item, video, audio),
         );
         return;
       }
@@ -162,6 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
         context,
         item: item,
         onDownloadStarted: widget.onDownloadQueued,
+        onMuxedDownload: (video, audio) => _downloadPair(item, video, audio),
       );
     } catch (e) {
       if (!mounted) return;
@@ -225,6 +230,18 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
     );
+  }
+
+  /// A pick that has to be joined: the engine fetches the video stream and its
+  /// audio stream and muxes them into one file with sound.
+  Future<void> _downloadPair(
+    MediaItem item,
+    MediaFormatOption video,
+    MediaFormatOption audio,
+  ) {
+    return context
+        .read<DownloadManagerService>()
+        .enqueueDownload(item: item, format: video, audio: audio);
   }
 
   // -------------------------------------------------------------- build
@@ -401,7 +418,11 @@ class _HomeScreenState extends State<HomeScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            context.l10n.directLinkDetected,
+                            // A page a site extractor claims is that site's
+                            // video, not a file: say which site, not "direct
+                            // link", because the two take different paths.
+                            ExtractorSites.match(typed)?.name ??
+                                context.l10n.directLinkDetected,
                             style: theme.textTheme.titleSmall,
                           ),
                           Text(

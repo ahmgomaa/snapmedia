@@ -8,6 +8,7 @@ import '../l10n/l10n.dart';
 import '../l10n/failure_messages.dart';
 import '../models/failure_cause.dart';
 import '../models/media_item.dart';
+import '../services/download_manager_service.dart';
 import '../services/extractor_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/format_picker_sheet.dart';
@@ -286,7 +287,20 @@ class _BrowserScreenState extends State<BrowserScreen> {
       context,
       item: item,
       onDownloadStarted: widget.onDownloadQueued,
+      onMuxedDownload: (video, audio) => _downloadPair(item, video, audio),
     );
+  }
+
+  /// A pick that has to be joined: the engine fetches the video stream and its
+  /// audio stream and muxes them into one file with sound.
+  Future<void> _downloadPair(
+    MediaItem item,
+    MediaFormatOption video,
+    MediaFormatOption audio,
+  ) {
+    return context
+        .read<DownloadManagerService>()
+        .enqueueDownload(item: item, format: video, audio: audio);
   }
 
   void _onDownloadPressed() {
@@ -513,6 +527,7 @@ class _BrowserScreenState extends State<BrowserScreen> {
       context,
       item: item,
       onDownloadStarted: widget.onDownloadQueued,
+      onMuxedDownload: (video, audio) => _downloadPair(item, video, audio),
     );
   }
 
