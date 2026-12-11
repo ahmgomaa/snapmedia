@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -32,6 +33,34 @@ class _RetryAfter416Adapter implements HttpClientAdapter {
     }
     return ResponseBody.fromBytes(
       List<int>.filled(32, 7),
+      200,
+      headers: {
+        Headers.contentLengthHeader: ['32'],
+        Headers.contentTypeHeader: ['video/mp4'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+
+/// Hands back a body stream the test feeds by hand, so a transfer can be held
+/// mid-flight while a pause and a resume land in the same tick.
+class _ControlledAdapter implements HttpClientAdapter {
+  final List<StreamController<Uint8List>> controllers = [];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final controller = StreamController<Uint8List>();
+    controllers.add(controller);
+    return ResponseBody(
+      controller.stream,
       200,
       headers: {
         Headers.contentLengthHeader: ['32'],
@@ -377,6 +406,68 @@ void main() {
       expect(task.status, DownloadStatus.completed);
       expect(await File(savePath).exists(), isTrue);
       // The claim was released, so the slot is free again.
+      expect(manager.activeQueueTasks, isEmpty);
+    });
+
+
+    test('a resume in the same tick as a pause still starts the download',
+        () async {
+      final dir = await Directory.systemTemp.createTemp('snapmedia_same_tick');
+      addTearDown(() async {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      });
+      final savePath = '${dir.path}/clip.mp4';
+
+      SharedPreferences.setMockInitialValues({
+        'snapmedia_download_tasks': jsonEncode([
+          {
+            ..._taskJson(id: 'dl_tick', status: 'paused'),
+            'savePath': savePath,
+          },
+        ]),
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final settings = SettingsService();
+      await settings.init(prefs);
+
+      final adapter = _ControlledAdapter();
+      final manager = DownloadManagerService(
+        settingsService: settings,
+        dio: Dio(BaseOptions())..httpClientAdapter = adapter,
+      );
+      await manager.init(prefs);
+
+      // Start it and let the transfer hang on the first body stream.
+      await manager.resumeTask('dl_tick');
+      for (var i = 0; i < 200 && adapter.controllers.isEmpty; i++) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(adapter.controllers, hasLength(1));
+
+      // The user gesture: tap pause, then tap play, without waiting in between.
+      final paused = manager.pauseTask('dl_tick');
+      final resumed = manager.resumeTask('dl_tick');
+      await Future.wait([paused, resumed]);
+
+      // The resume must not be swallowed while the paused transfer unwinds.
+      for (var i = 0; i < 400 && adapter.controllers.length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(adapter.controllers, hasLength(2));
+
+      adapter.controllers.last.add(Uint8List.fromList(List<int>.filled(32, 7)));
+      await adapter.controllers.last.close();
+
+      for (var i = 0; i < 400; i++) {
+        final status = manager.taskById('dl_tick')?.status;
+        if (status == DownloadStatus.completed ||
+            status == DownloadStatus.failed) {
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+
+      expect(manager.taskById('dl_tick')?.status, DownloadStatus.completed);
       expect(manager.activeQueueTasks, isEmpty);
     });
 
