@@ -1,3 +1,6 @@
+@Tags(['golden'])
+library;
+
 import 'dart:async';
 import 'dart:io';
 
@@ -11,9 +14,14 @@ import 'package:snapmedia/services/player_controller_service.dart';
 import 'package:snapmedia/theme/app_theme.dart';
 import 'package:snapmedia/widgets/queue_sheet.dart';
 
-/// Screenshots of the player: playing, the queue, and a file that is not there
-/// any more. Rendered by the real widget tree at the same phone size as the
-/// rest of the goldens. Run with `flutter test --update-goldens` to regenerate.
+/// Screenshots of the player: part way through a file, the queue, and a file
+/// that is not there any more. Rendered by the real widget tree at the same
+/// phone size as the rest of the goldens.
+///
+/// Tagged `golden` like the others, so a plain `flutter test` skips them:
+///
+///   flutter test --tags golden --run-skipped                  # compare
+///   flutter test --tags golden --run-skipped --update-goldens  # regenerate
 void main() {
   const phone = Size(1080, 2400);
   const dpr = 2.625;
