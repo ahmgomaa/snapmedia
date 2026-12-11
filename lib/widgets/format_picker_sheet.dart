@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 import '../models/media_item.dart';
 import '../services/download_manager_service.dart';
 import '../services/open_media_api_service.dart';
-import '../services/vault_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 import 'media_thumbnail.dart';
@@ -45,7 +44,6 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
   late MediaItem _resolvedItem;
   bool _loadingFormats = false;
   String? _selectedFormatId;
-  bool _saveToPrivate = false;
 
   @override
   void initState() {
@@ -75,7 +73,6 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final vault = context.watch<VaultService>();
     final audioOptions =
         _resolvedItem.formats.where((f) => f.isAudio).toList();
     final videoOptions =
@@ -194,35 +191,6 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
                               _buildFormatGrid(videoOptions),
                               const SizedBox(height: 16),
                             ],
-                            Material(
-                              color: theme.colorScheme.surfaceContainerHighest
-                                  .withValues(alpha: 0.45),
-                              borderRadius: BorderRadius.circular(14),
-                              clipBehavior: Clip.antiAlias,
-                              child: SwitchListTile(
-                                value: _saveToPrivate,
-                                onChanged: (val) =>
-                                    setState(() => _saveToPrivate = val),
-                                secondary: Icon(
-                                  _saveToPrivate
-                                      ? Icons.lock_rounded
-                                      : Icons.lock_open_rounded,
-                                  color: _saveToPrivate
-                                      ? AppTheme.accentGold
-                                      : null,
-                                ),
-                                title: const Text(
-                                  'Save to Private Folder',
-                                  style: TextStyle(fontWeight: FontWeight.w600),
-                                ),
-                                subtitle: Text(
-                                  vault.isPinConfigured
-                                      ? 'Protected by your 4-digit Vault PIN'
-                                      : 'Set a 4-digit PIN in Private Folder to lock',
-                                  style: theme.textTheme.bodySmall,
-                                ),
-                              ),
-                            ),
                           ],
                         ),
             ),
@@ -378,7 +346,6 @@ class _FormatPickerSheetState extends State<FormatPickerSheet> {
     await manager.enqueueDownload(
       item: _resolvedItem,
       format: option,
-      isPrivate: _saveToPrivate,
     );
     if (!mounted) return;
     Navigator.of(context).pop();

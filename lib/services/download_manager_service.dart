@@ -5,22 +5,20 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/download_task.dart';
 import '../models/media_item.dart';
 import '../utils/format_utils.dart';
 import 'audio_extractor_service.dart';
 import 'settings_service.dart';
-import 'vault_service.dart';
 
 class DownloadManagerService extends ChangeNotifier {
   DownloadManagerService({
     required SettingsService settingsService,
-    required VaultService vaultService,
     AudioExtractorService? audioExtractor,
     Dio? dio,
   })  : _settings = settingsService,
-        _vault = vaultService,
         _audioExtractor = audioExtractor ?? AudioExtractorService(),
         _dio = dio ??
             Dio(
@@ -34,7 +32,6 @@ class DownloadManagerService extends ChangeNotifier {
   static const String _keyTasks = 'snapmedia_download_tasks';
 
   final SettingsService _settings;
-  final VaultService _vault;
   final AudioExtractorService _audioExtractor;
   final Dio _dio;
 
@@ -50,12 +47,8 @@ class DownloadManagerService extends ChangeNotifier {
           t.status != DownloadStatus.canceled)
       .toList();
 
-  List<DownloadTask> get publicCompletedTasks => _tasks
-      .where((t) => t.status == DownloadStatus.completed && !t.isPrivate)
-      .toList();
-
-  List<DownloadTask> get privateCompletedTasks => _tasks
-      .where((t) => t.status == DownloadStatus.completed && t.isPrivate)
+  List<DownloadTask> get completedTasks => _tasks
+      .where((t) => t.status == DownloadStatus.completed)
       .toList();
 
   int get activeBadgeCount => _tasks
@@ -145,11 +138,8 @@ class DownloadManagerService extends ChangeNotifier {
   Future<DownloadTask> enqueueDownload({
     required MediaItem item,
     required MediaFormatOption format,
-    required bool isPrivate,
   }) async {
-    final targetDir = isPrivate
-        ? await _vault.ensureVaultDirectory()
-        : await _vault.ensurePublicDownloadsDirectory();
+    final targetDir = await _downloadsDirectory();
 
     final baseName = FormatUtils.sanitizeFileName(item.title);
     final suffix = DateTime.now().millisecondsSinceEpoch % 100000;
@@ -168,7 +158,6 @@ class DownloadManagerService extends ChangeNotifier {
       requiresAudioExtraction: format.requiresAudioExtraction,
       url: format.url,
       savePath: savePath,
-      isPrivate: isPrivate,
       status: DownloadStatus.queued,
       totalBytes: format.sizeBytes ?? 0,
       createdAt: DateTime.now(),
@@ -192,11 +181,8 @@ class DownloadManagerService extends ChangeNotifier {
     required String sourceName,
     required Map<String, String> headers,
     String thumbnailUrl = '',
-    bool isPrivate = false,
   }) async {
-    final targetDir = isPrivate
-        ? await _vault.ensureVaultDirectory()
-        : await _vault.ensurePublicDownloadsDirectory();
+    final targetDir = await _downloadsDirectory();
     final baseName = FormatUtils.sanitizeFileName(title);
     final suffix = DateTime.now().millisecondsSinceEpoch % 100000;
     final ext = container.isEmpty ? 'mp4' : container.toLowerCase();
@@ -212,7 +198,6 @@ class DownloadManagerService extends ChangeNotifier {
       requiresAudioExtraction: false,
       url: url,
       savePath: savePath,
-      isPrivate: isPrivate,
       status: DownloadStatus.queued,
       totalBytes: sizeBytes,
       createdAt: DateTime.now(),
@@ -321,26 +306,6 @@ class DownloadManagerService extends ChangeNotifier {
     unawaited(_pumpQueue());
   }
 
-  Future<void> moveTaskPrivacy(String taskId, bool toPrivate) async {
-    final idx = _tasks.indexWhere((t) => t.id == taskId);
-    if (idx == -1) return;
-    final task = _tasks[idx];
-    if (task.status != DownloadStatus.completed || task.isPrivate == toPrivate) {
-      return;
-    }
-
-    final newPath = await _vault.moveFile(
-      sourcePath: task.savePath,
-      toPrivateVault: toPrivate,
-    );
-    _tasks[idx] = task.copyWith(
-      savePath: newPath,
-      isPrivate: toPrivate,
-    );
-    await _saveTasks();
-    notifyListeners();
-  }
-
   Future<void> _pumpQueue() async {
     final runningCount = _tasks
         .where((t) =>
@@ -368,6 +333,16 @@ class DownloadManagerService extends ChangeNotifier {
 
     await _saveTasks();
     notifyListeners();
+  }
+
+  /// Every download lands in one folder inside the app's own storage.
+  Future<Directory> _downloadsDirectory() async {
+    final docDir = await getApplicationDocumentsDirectory();
+    final dir = Directory(p.join(docDir.path, 'downloads'));
+    if (!await dir.exists()) {
+      await dir.create(recursive: true);
+    }
+    return dir;
   }
 
   String _tempVideoFilePath(DownloadTask task) {
@@ -607,12 +582,9 @@ class DownloadManagerService extends ChangeNotifier {
     await _prefs?.setString(_keyTasks, encoded);
   }
 
-  Future<({int publicBytes, int privateBytes, int publicCount, int privateCount})>
-      computeStorageStats() async {
-    var pubBytes = 0;
-    var privBytes = 0;
-    var pubCount = 0;
-    var privCount = 0;
+  Future<({int totalBytes, int totalCount})> computeStorageStats() async {
+    var totalBytes = 0;
+    var totalCount = 0;
 
     for (final task in _tasks) {
       if (task.status != DownloadStatus.completed) continue;
@@ -623,20 +595,10 @@ class DownloadManagerService extends ChangeNotifier {
           size = await f.length();
         }
       } catch (_) {}
-      if (task.isPrivate) {
-        privBytes += size;
-        privCount++;
-      } else {
-        pubBytes += size;
-        pubCount++;
-      }
+      totalBytes += size;
+      totalCount++;
     }
-    return (
-      publicBytes: pubBytes,
-      privateBytes: privBytes,
-      publicCount: pubCount,
-      privateCount: privCount,
-    );
+    return (totalBytes: totalBytes, totalCount: totalCount);
   }
 
   @override

@@ -7,7 +7,6 @@ import 'services/download_manager_service.dart';
 import 'services/open_media_api_service.dart';
 import 'services/player_controller_service.dart';
 import 'services/settings_service.dart';
-import 'services/vault_service.dart';
 import 'theme/app_theme.dart';
 
 Future<void> main() async {
@@ -17,19 +16,14 @@ Future<void> main() async {
   final settingsService = SettingsService();
   await settingsService.init(prefs);
 
-  final vaultService = VaultService();
-  await vaultService.init(prefs);
-
   final downloadManager = DownloadManagerService(
     settingsService: settingsService,
-    vaultService: vaultService,
   );
   await downloadManager.init(prefs);
 
   runApp(
     SnapMediaApp(
       settingsService: settingsService,
-      vaultService: vaultService,
       downloadManager: downloadManager,
     ),
   );
@@ -39,13 +33,11 @@ class SnapMediaApp extends StatelessWidget {
   const SnapMediaApp({
     super.key,
     required this.settingsService,
-    required this.vaultService,
     required this.downloadManager,
     this.apiService,
   });
 
   final SettingsService settingsService;
-  final VaultService vaultService;
   final DownloadManagerService downloadManager;
   final OpenMediaApiService? apiService;
 
@@ -54,7 +46,6 @@ class SnapMediaApp extends StatelessWidget {
     return MultiProvider(
       providers: [
         ChangeNotifierProvider<SettingsService>.value(value: settingsService),
-        ChangeNotifierProvider<VaultService>.value(value: vaultService),
         ChangeNotifierProvider<DownloadManagerService>.value(
           value: downloadManager,
         ),

@@ -23,7 +23,6 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _selectedIndex = 0;
   bool _hasOpenedBrowser = false;
-  int _downloadsInitialTab = 0;
   int _downloadsTabNonce = 0;
 
   void _openUrlInBrowser(String url) {
@@ -47,9 +46,8 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
-  void _showDownloadsTab({int tab = 0}) {
+  void _showDownloadsTab() {
     setState(() {
-      _downloadsInitialTab = tab;
       _downloadsTabNonce++;
       _selectedIndex = 3;
     });
@@ -103,12 +101,9 @@ class _AppShellState extends State<AppShell> {
               : const SizedBox.shrink(),
           DownloadsScreen(
             key: ValueKey('downloads_tab_$_downloadsTabNonce'),
-            initialTabIndex: _downloadsInitialTab,
             onPlayTask: _playDownloadedTask,
           ),
-          SettingsScreen(
-            onOpenPrivateVault: () => _showDownloadsTab(tab: 2),
-          ),
+          const SettingsScreen(),
         ],
       ),
       bottomNavigationBar: Column(

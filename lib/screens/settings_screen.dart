@@ -2,25 +2,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 import '../services/download_manager_service.dart';
 import '../services/settings_service.dart';
-import '../services/vault_service.dart';
 import '../theme/app_theme.dart';
 import '../utils/format_utils.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({
-    super.key,
-    required this.onOpenPrivateVault,
-  });
-
-  final VoidCallback onOpenPrivateVault;
+  const SettingsScreen({super.key});
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  ({int publicBytes, int privateBytes, int publicCount, int privateCount})?
-      _stats;
+  ({int totalBytes, int totalCount})? _stats;
 
   @override
   void initState() {
@@ -94,88 +87,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Future<void> _showChangePinDialog(VaultService vault) async {
-    final oldCtrl = TextEditingController();
-    final newCtrl = TextEditingController();
-    String? errorMsg;
-
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Change Vault PIN'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: oldCtrl,
-                keyboardType: TextInputType.number,
-                maxLength: 4,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Current 4-digit PIN',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: newCtrl,
-                keyboardType: TextInputType.number,
-                maxLength: 4,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'New 4-digit PIN',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              if (errorMsg != null)
-                Text(
-                  errorMsg!,
-                  style: const TextStyle(color: AppTheme.primaryRed),
-                ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () async {
-                final ok = await vault.changePin(oldCtrl.text, newCtrl.text);
-                if (!ctx.mounted) return;
-                if (ok) {
-                  Navigator.of(ctx).pop();
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Vault PIN updated')),
-                  );
-                } else {
-                  setDialogState(() {
-                    errorMsg = 'Current PIN incorrect or new PIN invalid.';
-                  });
-                }
-              },
-              child: const Text('Update PIN'),
-            ),
-          ],
-        ),
-      ),
-    );
-    oldCtrl.dispose();
-    newCtrl.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsService>();
-    final vault = context.watch<VaultService>();
     final theme = Theme.of(context);
 
-    final pubBytes = _stats?.publicBytes ?? 0;
-    final privBytes = _stats?.privateBytes ?? 0;
-    final totalBytes = pubBytes + privBytes;
-    final pubRatio = totalBytes > 0 ? pubBytes / totalBytes : 0.0;
+    final storedBytes = _stats?.totalBytes ?? 0;
+    final storedCount = _stats?.totalCount ?? 0;
 
     final speedLabel = settings.speedLimitKbps == 0
         ? 'Unlimited'
@@ -220,46 +138,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Refresh storage meter',
+                        tooltip: 'Refresh storage total',
                         onPressed: _refreshStats,
                         icon: const Icon(Icons.refresh_rounded, size: 18),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(6),
-                    child: LinearProgressIndicator(
-                      value: totalBytes > 0 ? pubRatio : 0,
-                      minHeight: 8,
-                      backgroundColor: AppTheme.accentGold.withValues(alpha: 0.25),
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppTheme.primaryRed,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          'Public: ${_stats?.publicCount ?? 0} (${FormatUtils.formatBytes(pubBytes)})',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'Vault: ${_stats?.privateCount ?? 0} (${FormatUtils.formatBytes(privBytes)})',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.end,
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ),
-                    ],
+                  const SizedBox(height: 8),
+                  Text(
+                    '$storedCount file(s) · ${FormatUtils.formatBytes(storedBytes)}',
+                    style: theme.textTheme.bodyMedium,
                   ),
                 ],
               ),
@@ -334,66 +222,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          _sectionLabel(context, 'Privacy & Vault'),
+          _sectionLabel(context, 'Data'),
           Card(
             elevation: 0,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
               side: BorderSide(color: theme.dividerColor.withValues(alpha: 0.14)),
             ),
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.pin_rounded,
-                      color: AppTheme.accentGold),
-                  title: Text(
-                    vault.isPinConfigured
-                        ? 'Change Vault PIN'
-                        : 'Set Private Vault PIN',
-                  ),
-                  subtitle: Text(
-                    vault.isPinConfigured
-                        ? 'Update your 4-digit security code'
-                        : 'Open Private Folder to create a 4-digit PIN',
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    if (vault.isPinConfigured) {
-                      _showChangePinDialog(vault);
-                    } else {
-                      widget.onOpenPrivateVault();
-                    }
-                  },
-                ),
-                if (vault.isPinConfigured && vault.isUnlocked) ...[
-                  const Divider(height: 1),
-                  ListTile(
-                    leading: const Icon(Icons.lock_rounded),
-                    title: const Text('Lock Vault Now'),
-                    onTap: () {
-                      vault.lock();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Private Vault locked')),
-                      );
-                    },
-                  ),
-                ],
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.history_toggle_off_rounded),
-                  title: const Text('Clear Search History'),
-                  subtitle: Text(
-                    '${settings.searchHistory.length} saved search term(s)',
-                  ),
-                  onTap: () async {
-                    await settings.clearSearchHistory();
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Search history cleared')),
-                    );
-                  },
-                ),
-              ],
+            child: ListTile(
+              leading: const Icon(Icons.history_toggle_off_rounded),
+              title: const Text('Clear Search History'),
+              subtitle: Text(
+                '${settings.searchHistory.length} saved search term(s)',
+              ),
+              onTap: () async {
+                await settings.clearSearchHistory();
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Search history cleared')),
+                );
+              },
             ),
           ),
           const SizedBox(height: 14),
