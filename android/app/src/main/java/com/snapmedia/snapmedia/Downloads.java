@@ -139,6 +139,15 @@ public final class Downloads {
         DownloadService.command(context, DownloadService.ACTION_RESUME, id);
     }
 
+    /**
+     * Puts every paused or failed task back in the queue. The settings screen calls this when
+     * Wi-Fi only is switched off, so the tasks it was holding start without waiting for a network
+     * change.
+     */
+    public static void resumeAll(Context context) {
+        DownloadService.command(context, DownloadService.ACTION_RESUME, null);
+    }
+
     public static void cancel(Context context, String id) {
         DownloadService.command(context, DownloadService.ACTION_CANCEL, id);
     }
