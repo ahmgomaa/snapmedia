@@ -52,4 +52,30 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(tester.getSize(find.byType(MediaThumbnail)), const Size(64, 44));
   });
+
+  testWidgets('a non-finite pixel ratio does not crash the build', (
+    tester,
+  ) async {
+    // round() throws on NaN and infinity, so the product is checked before it
+    // is rounded, not only clamped after.
+    for (final ratio in <double>[double.nan, double.infinity, 0]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.darkTheme,
+          home: Scaffold(
+            body: Center(
+              child: MediaThumbnail(
+                thumbnailUrl: '',
+                width: 64,
+                height: 44,
+                devicePixelRatio: ratio,
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(tester.takeException(), isNull, reason: 'ratio $ratio');
+      expect(tester.getSize(find.byType(MediaThumbnail)), const Size(64, 44));
+    }
+  });
 }

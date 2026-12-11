@@ -35,6 +35,18 @@ class MediaThumbnail extends StatelessWidget {
   /// Longest edge we are willing to decode or store for a thumbnail.
   static const int _maxDecodeEdge = 1440;
 
+  /// The decode width for a layout width times a pixel ratio.
+  ///
+  /// A caller-supplied ratio or width can be NaN or infinite, and `round()`
+  /// throws on both, so the product is checked before it is rounded rather
+  /// than only clamped afterwards.
+  static int _decodeEdge(double layoutWidthTimesRatio) {
+    if (!layoutWidthTimesRatio.isFinite || layoutWidthTimesRatio <= 0) {
+      return _fallbackWidth.round();
+    }
+    return layoutWidthTimesRatio.round().clamp(1, _maxDecodeEdge);
+  }
+
   @override
   Widget build(BuildContext context) {
     // Widget tests and goldens run without a network: draw the placeholder.
@@ -50,7 +62,7 @@ class MediaThumbnail extends StatelessWidget {
     // for both a width and a height would squeeze a 16:9 still into the slot's
     // shape; the height then follows the source aspect ratio and BoxFit.cover
     // crops instead of distorting.
-    final decodeWidth = (layoutWidth * dpr).round().clamp(1, _maxDecodeEdge);
+    final decodeWidth = _decodeEdge(layoutWidth * dpr);
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(borderRadius),
