@@ -21,12 +21,18 @@ lists the HTML5 video and audio it finds there.
 
 ## What works today
 
+Read this as what has actually been run and seen, not as what the code intends.
+
 | Site | Status |
 | --- | --- |
-| TikTok | Resolves. The public page ships the whole item as JSON, so the picker lists the real bitrate ladder with sizes. Verified against live pages. |
-| X (Twitter) | Resolves through the guest-token path; formats come from the mp4 variants. Endpoint verified live. |
-| Facebook | Written (page HTML scrape for `hd_src` / `sd_src` / `playable_url`). Not yet verified against a live video. |
-| YouTube | InnerTube client ladder, response parsing and the signature/`n` decipher in Rhino are written. It does **not** resolve yet: YouTube wants a PoToken, and the hidden-WebView token minter is not built. |
+| TikTok | Resolves through the public page JSON (`__UNIVERSAL_DATA_FOR_REHYDRATION__`): the bitrate ladder with real byte sizes. The page format and the field names were verified live from a Linux machine with a plain HTTP request; the extractor itself has not been run on a device. |
+| X (Twitter) | Two paths: the public syndication endpoint first (no token), then the guest-token GraphQL call. The guest-token endpoint was verified live. The GraphQL path depends on a query id that is a constant in the code and that X rotates, so expect it to need updating; it has not been run on a device. |
+| Facebook | Page HTML scrape for `hd_src` / `sd_src` / `playable_url`, with the video embed player as the fallback when the page comes back behind a login wall. Verified on one public video, and only through the embed branch. Not run on a device. |
+| YouTube | InnerTube client ladder, response parsing and the signature / `n` decipher in Rhino are written. It does **not** resolve yet: YouTube wants a PoToken and the hidden-WebView token minter is not built. |
+
+Nothing here has been exercised end to end on an Android device: there is no phone or emulator in
+the environment the code was written in. The HTTP shapes above were checked with direct requests;
+the Java and the app flow are compile-verified only.
 
 Anything else falls back to the direct-media and page-HTML detection that ships with the app.
 
